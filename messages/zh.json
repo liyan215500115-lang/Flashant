@@ -6,7 +6,9 @@
     "cancel": "取消",
     "delete": "删除",
     "confirm": "确认",
-    "back": "返回"
+    "back": "返回",
+    "switchToDark": "切换到深色模式",
+    "switchToLight": "切换到浅色模式"
   },
   "nav": {
     "workspace": "工作台",
@@ -346,7 +348,8 @@
     "updateError": "更新失败，请重试",
     "logoReturn": "上传 logo 后，返回「{name}」继续叠。",
     "logoReturnFallback": "这个项目",
-    "logoReturnAction": "返回项目"
+    "logoReturnAction": "返回项目",
+    "avatarHint": "点击上传 · JPEG、PNG · 最大 5MB"
   },
   "billing": {
     "title": "套餐与用量",
@@ -590,7 +593,7 @@
       "currentPlan": "当前套餐",
       "getStarted": "开始使用",
       "learnMore": "了解更多",
-      "goToWorkspace": "前往工作台",
+      "goToWorkspace": "管理套餐",
       "plans": {
         "free": {
           "name": "Free",
@@ -621,7 +624,12 @@
       }
     },
     "footer": {
-      "copyright": "© 2026 闪象 AI. 保留所有权利。"
+      "copyright": "© 2026 闪象 AI. 保留所有权利。",
+      "privacy": "隐私政策",
+      "terms": "服务条款",
+      "acceptableUse": "可接受使用",
+      "contact": "联系我们",
+      "legalNav": "法律信息"
     },
     "heroCards": {
       "before": "原图",

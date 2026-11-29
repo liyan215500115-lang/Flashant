@@ -6,7 +6,9 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "confirm": "Confirm",
-    "back": "Back"
+    "back": "Back",
+    "switchToDark": "다크 모드로 전환",
+    "switchToLight": "라이트 모드로 전환"
   },
   "nav": {
     "workspace": "작업 공간",
@@ -104,10 +106,10 @@
     "regenerate": "Regenerate",
     "publish": "Publish",
     "delete": "Delete",
-    "publishSingle": "Publish",
+    "publishSingle": "게시",
     "regenerateSingle": "Regenerate",
-    "deleteSingle": "Delete",
-    "noTemplate": "No template",
+    "deleteSingle": "삭제",
+    "noTemplate": "템플릿 없음",
     "confirmDeleteTitle": "Confirm Delete",
     "confirmDeleteDescSingle": "? This action cannot be undone. Generated images and task data will be permanently deleted.",
     "confirmDeleteDescMulti": "This action cannot be undone. Generated images and task data will be permanently deleted.",
@@ -131,8 +133,8 @@
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New Project",
-    "imagesCount": "{count} images",
-    "resultsCount": "{count} results",
+    "imagesCount": "{count}장의 상품 이미지",
+    "resultsCount": "{count}개 결과",
     "searchPlaceholder": "Search projects...",
     "allStatus": "All statuses",
     "sortNewest": "Newest first",
@@ -335,7 +337,8 @@
     "updateError": "Update failed, please try again",
     "logoReturn": "로고를 올린 뒤 「{name}」(으)로 돌아가 계속 얹으세요.",
     "logoReturnFallback": "이 프로젝트",
-    "logoReturnAction": "프로젝트로 돌아가기"
+    "logoReturnAction": "프로젝트로 돌아가기",
+    "avatarHint": "클릭하여 업로드 · JPEG, PNG · 최대 5MB"
   },
   "billing": {
     "title": "Plan & Usage",
@@ -585,7 +588,7 @@
       "currentPlan": "현재 플랜",
       "getStarted": "시작하기",
       "learnMore": "자세히",
-      "goToWorkspace": "작업 공간으로",
+      "goToWorkspace": "요금제 관리",
       "plans": {
         "free": {
           "name": "무료",
@@ -616,7 +619,12 @@
       }
     },
     "footer": {
-      "copyright": "© 2026 Flashant. All rights reserved."
+      "copyright": "© 2026 Flashant. All rights reserved.",
+      "privacy": "개인정보",
+      "terms": "약관",
+      "acceptableUse": "이용 정책",
+      "contact": "문의",
+      "legalNav": "법적 고지"
     }
   },
   "generate": {

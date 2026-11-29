@@ -6,7 +6,9 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "confirm": "Confirm",
-    "back": "Back"
+    "back": "Back",
+    "switchToDark": "Passa alla modalità scura",
+    "switchToLight": "Passa alla modalità chiara"
   },
   "nav": {
     "workspace": "Area di lavoro",
@@ -104,10 +106,10 @@
     "regenerate": "Regenerate",
     "publish": "Publish",
     "delete": "Delete",
-    "publishSingle": "Publish",
+    "publishSingle": "Pubblica",
     "regenerateSingle": "Regenerate",
-    "deleteSingle": "Delete",
-    "noTemplate": "No template",
+    "deleteSingle": "Elimina",
+    "noTemplate": "Nessun modello",
     "confirmDeleteTitle": "Confirm Delete",
     "confirmDeleteDescSingle": "? This action cannot be undone. Generated images and task data will be permanently deleted.",
     "confirmDeleteDescMulti": "This action cannot be undone. Generated images and task data will be permanently deleted.",
@@ -131,8 +133,8 @@
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New Project",
-    "imagesCount": "{count} images",
-    "resultsCount": "{count} results",
+    "imagesCount": "{count} immagini",
+    "resultsCount": "{count} risultati",
     "searchPlaceholder": "Search projects...",
     "allStatus": "All statuses",
     "sortNewest": "Newest first",
@@ -335,7 +337,8 @@
     "updateError": "Update failed, please try again",
     "logoReturn": "Dopo aver caricato il logo, torna a «{name}» per continuare.",
     "logoReturnFallback": "questo progetto",
-    "logoReturnAction": "Torna al progetto"
+    "logoReturnAction": "Torna al progetto",
+    "avatarHint": "Clicca per caricare · JPEG, PNG · Max 5 MB"
   },
   "billing": {
     "title": "Plan & Usage",
@@ -585,7 +588,7 @@
       "currentPlan": "Piano attuale",
       "getStarted": "Inizia",
       "learnMore": "Scopri di più",
-      "goToWorkspace": "Vai all'area di lavoro",
+      "goToWorkspace": "Gestisci piano",
       "plans": {
         "free": {
           "name": "Gratis",
@@ -616,7 +619,12 @@
       }
     },
     "footer": {
-      "copyright": "© 2026 Flashant. Tutti i diritti riservati."
+      "copyright": "© 2026 Flashant. Tutti i diritti riservati.",
+      "privacy": "Privacy",
+      "terms": "Termini",
+      "acceptableUse": "Uso accettabile",
+      "contact": "Contatto",
+      "legalNav": "Note legali"
     }
   },
   "generate": {

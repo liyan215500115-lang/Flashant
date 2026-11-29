@@ -259,7 +259,6 @@ export default async function LandingPage() {
                   t("landing.pricing.plans.business.feature3"),
                   t("landing.pricing.plans.business.feature4"),
                   t("landing.pricing.plans.business.feature5"),
-                  t("landing.pricing.plans.business.feature6"),
                 ],
                 highlighted: false,
               },

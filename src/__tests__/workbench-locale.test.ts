@@ -108,6 +108,9 @@ describe("workbench locale strings", () => {
     expect(studioPage).toContain("<StudioPageHeader");
     expect(studioPage).not.toContain("View project");
     expect(studioHeader).toContain('t("studio.viewProject")');
+    expect(studioHeader).toContain('t("sidebar.studio")');
+    expect(studioHeader).not.toContain("editingTitle");
+    expect(studioHeader).not.toContain('t("studio.title")');
     expect(studioHeader).toContain('href={`/projects/${projectId}`}');
     expect(studioHeader).not.toContain("next/link");
     expect(studioHeader).not.toContain("View project");
@@ -129,5 +132,48 @@ describe("workbench locale strings", () => {
       const detail = JSON.parse(readFileSync(path.join(ROOT, "messages", name), "utf8")).detail;
       for (const key of keys) expect(detail[key], `${name} ${key}`).toBeTruthy();
     }
+  });
+
+  it("localizes the reviewed chrome strings in every catalog", () => {
+    const keys = [
+      "common.switchToDark",
+      "common.switchToLight",
+      "batch.publishSingle",
+      "batch.deleteSingle",
+      "batch.noTemplate",
+      "products.imagesCount",
+      "products.resultsCount",
+      "settings.avatarHint",
+      "landing.footer.privacy",
+      "landing.footer.terms",
+      "landing.footer.acceptableUse",
+      "landing.footer.contact",
+      "landing.pricing.goToWorkspace",
+      "sidebar.dashboard",
+      "sidebar.studio",
+    ];
+    const files = readdirSync(path.join(ROOT, "messages")).filter((name) => name.endsWith(".json"));
+    expect(files).toHaveLength(10);
+    for (const name of files) {
+      const messages = JSON.parse(readFileSync(path.join(ROOT, "messages", name), "utf8"));
+      for (const key of keys) {
+        const value = translate(messages, key);
+        expect(value, `${name} ${key}`).not.toBe(key);
+        expect(value.trim(), `${name} ${key}`).not.toBe("");
+      }
+    }
+    expect(translate(zh, "batch.deleteSingle")).toBe("删除");
+    expect(translate(zh, "batch.publishSingle")).toBe("发布");
+    expect(translate(zh, "batch.noTemplate")).toBe("未选择模板");
+    expect(translate(zh, "landing.pricing.goToWorkspace")).toBe("管理套餐");
+    expect(translate(zh, "landing.footer.privacy")).toBe("隐私政策");
+    expect(translate(zh, "settings.avatarHint")).toContain("点击上传");
+    expect(translate(zh, "common.switchToDark")).toBe("切换到深色模式");
+    expect(translate(zh, "sidebar.dashboard")).toBe("工作台");
+    expect(translate(zh, "sidebar.studio")).toBe("工作室");
+    expect(translate(en, "landing.pricing.goToWorkspace")).toBe("Manage plan");
+    expect(translate(en, "common.switchToDark")).toBe("Switch to dark mode");
+    expect(translate(zh, "products.imagesCount")).toContain("张");
+    expect(translate(zh, "products.resultsCount")).toContain("个");
   });
 });

@@ -71,6 +71,23 @@ describe("site cleanup locks", () => {
     expect(officialPricingHref(false)).toBe("/register");
     expect(officialPricingHref(true)).toBe("/settings/billing");
     expect(source("src/components/landing/pricing-cards.tsx")).toContain("officialPricingHref");
+    expect(source("src/components/landing/pricing-cards.tsx")).toContain("goToWorkspaceLabel");
+    expect(zh.landing.pricing.goToWorkspace).toBe("管理套餐");
+    expect(en.landing.pricing.goToWorkspace).toBe("Manage plan");
+    expect(source("src/app/page.tsx")).not.toContain("plans.business.feature6");
+    expect(source("src/components/legal/site-footer.tsx")).toContain('key: "landing.footer.privacy"');
+    expect(source("src/components/legal/site-footer.tsx")).toContain("t(link.key)");
+    expect(source("src/components/legal/site-footer.tsx")).not.toContain('label: "Privacy"');
+    expect(source("src/components/ui/breadcrumb.tsx")).toContain('t("sidebar.dashboard")');
+    expect(source("src/components/ui/breadcrumb.tsx")).not.toContain(">Home<");
+    expect(source("src/components/theme-toggle.tsx")).toContain('t("common.switchToDark")');
+    expect(source("src/components/theme-toggle.tsx")).not.toContain('"Switch to dark mode"');
+    expect(source("src/components/settings/profile-edit-card.tsx")).not.toContain("Click to upload");
+    expect(source("src/app/(dashboard)/dashboard/page.tsx")).not.toContain("No template");
+    expect(source("src/app/(dashboard)/dashboard/page.tsx")).not.toContain("imgs");
+    expect(source("src/app/(dashboard)/projects/page.tsx")).not.toContain('title="Delete"');
+    expect(source("src/app/(dashboard)/projects/page.tsx")).not.toContain('title="Publish"');
+    expect(source("src/app/(dashboard)/projects/page.tsx")).not.toContain("regenerate");
   });
 
   it("drops retired platforms and the 14-platform claim from homepage and onboarding copy", () => {

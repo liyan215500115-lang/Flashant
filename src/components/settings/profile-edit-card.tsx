@@ -24,6 +24,7 @@ interface Labels {
   passwordMinLength: string;
   wrongPassword: string;
   updateError: string;
+  avatarHint: string;
 }
 
 interface ProfileEditCardProps {
@@ -203,7 +204,7 @@ export function ProfileEditCard({ email, currentName, currentImage, labels }: Pr
               {currentName || "User"}
             </p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Click to upload · JPEG, PNG · Max 5MB
+              {labels.avatarHint}
             </p>
           </div>
           <input

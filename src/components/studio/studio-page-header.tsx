@@ -5,7 +5,6 @@ import { useT } from "@/components/i18n-provider";
 import "./studio-page-header.css";
 
 export function StudioPageHeader({
-  editing,
   projectId,
 }: {
   editing: boolean;
@@ -15,7 +14,7 @@ export function StudioPageHeader({
   return (
     <header className="studio-page-head" data-testid="studio-page-head">
       <div className="studio-page-head-row">
-        <h1>{editing ? t("studio.editingTitle") : t("studio.title")}</h1>
+        <h1>{t("sidebar.studio")}</h1>
         {projectId ? (
           <a className="studio-view-project" href={`/projects/${projectId}`} data-testid="view-project">
             {t("studio.viewProject")}

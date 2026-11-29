@@ -6,7 +6,9 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "confirm": "Confirm",
-    "back": "Back"
+    "back": "Back",
+    "switchToDark": "ダークモードに切り替え",
+    "switchToLight": "ライトモードに切り替え"
   },
   "nav": {
     "workspace": "ワークスペース",
@@ -104,10 +106,10 @@
     "regenerate": "Regenerate",
     "publish": "Publish",
     "delete": "Delete",
-    "publishSingle": "Publish",
+    "publishSingle": "公開",
     "regenerateSingle": "Regenerate",
-    "deleteSingle": "Delete",
-    "noTemplate": "No template",
+    "deleteSingle": "削除",
+    "noTemplate": "テンプレート未選択",
     "confirmDeleteTitle": "Confirm Delete",
     "confirmDeleteDescSingle": "? This action cannot be undone. Generated images and task data will be permanently deleted.",
     "confirmDeleteDescMulti": "This action cannot be undone. Generated images and task data will be permanently deleted.",
@@ -131,8 +133,8 @@
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New Project",
-    "imagesCount": "{count} images",
-    "resultsCount": "{count} results",
+    "imagesCount": "{count} 枚の商品画像",
+    "resultsCount": "{count} 件の結果",
     "searchPlaceholder": "Search projects...",
     "allStatus": "All statuses",
     "sortNewest": "Newest first",
@@ -335,7 +337,8 @@
     "updateError": "Update failed, please try again",
     "logoReturn": "ロゴをアップロードしたら、「{name}」に戻って重ねてください。",
     "logoReturnFallback": "このプロジェクト",
-    "logoReturnAction": "プロジェクトに戻る"
+    "logoReturnAction": "プロジェクトに戻る",
+    "avatarHint": "クリックしてアップロード · JPEG、PNG · 最大 5MB"
   },
   "billing": {
     "title": "Plan & Usage",
@@ -585,7 +588,7 @@
       "currentPlan": "現在のプラン",
       "getStarted": "はじめる",
       "learnMore": "詳しく見る",
-      "goToWorkspace": "ワークスペースへ",
+      "goToWorkspace": "プランを管理",
       "plans": {
         "free": {
           "name": "無料",
@@ -616,7 +619,12 @@
       }
     },
     "footer": {
-      "copyright": "© 2026 Flashant. All rights reserved."
+      "copyright": "© 2026 Flashant. All rights reserved.",
+      "privacy": "プライバシー",
+      "terms": "利用規約",
+      "acceptableUse": "利用規定",
+      "contact": "お問い合わせ",
+      "legalNav": "法務"
     }
   },
   "generate": {

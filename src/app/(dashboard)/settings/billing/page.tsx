@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Zap } from "lucide-react";
 import { PlanComparison } from "@/components/settings/plan-comparison";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
+import { billingUsageCopy } from "@/lib/billing-plan-label";
 import zh from "../../../../../messages/zh.json";
 import en from "../../../../../messages/en.json";
 
@@ -58,6 +59,20 @@ export default async function BillingPage() {
 
   const currentTier = subscription?.planTier ?? "FREE";
   const isCancelAtPeriodEnd = subscription?.cancelAtPeriodEnd ?? false;
+  const usageCopy = billingUsageCopy({
+    periodStart: subscription?.currentPeriodStart,
+    tier: currentTier,
+    cycleLabel: t("billing.billingCycle"),
+    periodText: subscription?.currentPeriodStart
+      ? subscription.currentPeriodStart.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US")
+      : "",
+    labels: {
+      free: t("landing.pricing.freePlan"),
+      pro: t("landing.pricing.plans.pro.name"),
+      business: t("landing.pricing.plans.business.name"),
+      fallback: currentTier,
+    },
+  });
 
   return (
     <div className="max-w-[720px] mx-auto">
@@ -76,9 +91,7 @@ export default async function BillingPage() {
         <CardHeader>
           <CardTitle>{t("billing.monthlyUsage")}</CardTitle>
           <CardDescription>
-            {subscription?.currentPeriodStart
-              ? `${t("billing.billingCycle")}: ${subscription.currentPeriodStart.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US")}`
-              : t("landing.pricing.freePlan")}
+            {usageCopy.caption}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -90,7 +103,7 @@ export default async function BillingPage() {
               </span>
             </div>
             <Badge variant="default">
-              {currentTier === "FREE" ? "Free" : currentTier === "PRO" ? "Pro" : "Business"}
+              {usageCopy.badge}
             </Badge>
           </div>
 
