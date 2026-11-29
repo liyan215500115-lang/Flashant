@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, Image, Trash2, RefreshCw, Send, Package, Layers, Sparkles } from "lucide-react";
+import { Plus, Image, Trash2, Send, Package, Layers, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/components/i18n-provider";
 import { FilterCombo, type FilterOption } from "@/components/projects/filter-combo";
@@ -90,17 +90,6 @@ export default function ProductsPage() {
         return next;
       });
     }
-  }
-
-  async function handleRegenerate(id: string) {
-    toast.success("Regeneration queued");
-    try {
-      await fetch("/api/products/batch", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "regenerate", ids: [id] }),
-      });
-      fetchProjects();
-    } catch { toast.error(t("error.loadFailed")); }
   }
 
   async function handlePublish(id: string) {
@@ -251,10 +240,6 @@ export default function ProductsPage() {
                       <Send size={13} />
                     </button>
                   )}
-                  <button onClick={(e) => { e.preventDefault(); handleRegenerate(project.id); }}
-                    className="p-1.5 rounded-lg bg-white dark:bg-zinc-700 shadow-sm border border-zinc-200/80 dark:border-zinc-600 text-zinc-500 hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-900/20 transition-colors cursor-pointer" title="Regenerate">
-                    <RefreshCw size={13} />
-                  </button>
                   <button onClick={(e) => { e.preventDefault(); handleDelete(project.id); }}
                     className="p-1.5 rounded-lg bg-white dark:bg-zinc-700 shadow-sm border border-zinc-200/80 dark:border-zinc-600 text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer" title="Delete">
                     <Trash2 size={13} />

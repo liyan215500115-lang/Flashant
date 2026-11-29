@@ -113,13 +113,6 @@ export function ControlPanel({
             className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:border-brand-500 focus:outline-none transition-all">
             <option value="">{t("generate.platformNone")}</option>
             <option value="SHOPIFY">Shopify</option>
-            <option value="AMAZON">Amazon</option>
-            <option value="TIKTOK_SHOP">TikTok Shop</option>
-            <option value="ETSY">Etsy</option>
-            <option value="EBAY">eBay</option>
-            <option value="WALMART">Walmart</option>
-            <option value="MERCADO_LIBRE">Mercado Libre</option>
-            <option value="LAZADA">Lazada</option>
           </select>
         </div>
         <div className="flex flex-col gap-1.5 justify-end">

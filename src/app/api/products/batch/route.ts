@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "ids array is required" }, { status: 400 });
   }
 
-  if (!["delete", "publish", "regenerate"].includes(action)) {
+  if (!["delete", "publish"].includes(action)) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
 
@@ -43,25 +43,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ deleted: ids.length });
   }
 
-  if (action === "publish") {
-    // Only publish projects in GENERATED state
-    const publishable = projects.filter((p) => p.status === "GENERATED");
-    if (publishable.length > 0) {
-      await db.imageProject.updateMany({
-        where: { id: { in: publishable.map((p) => p.id) } },
-        data: { status: "PUBLISHED" },
-      });
-    }
-    const skipped = projects.length - publishable.length;
-    return NextResponse.json({ published: publishable.length, skipped });
-  }
-
-  if (action === "regenerate") {
-    // Reset projects to DRAFT so they can be regenerated
+  // Only publish projects in GENERATED state
+  const publishable = projects.filter((p) => p.status === "GENERATED");
+  if (publishable.length > 0) {
     await db.imageProject.updateMany({
-      where: { id: { in: ids }, userId },
-      data: { status: "DRAFT" },
+      where: { id: { in: publishable.map((p) => p.id) } },
+      data: { status: "PUBLISHED" },
     });
-    return NextResponse.json({ regenerated: ids.length });
   }
+  const skipped = projects.length - publishable.length;
+  return NextResponse.json({ published: publishable.length, skipped });
 }

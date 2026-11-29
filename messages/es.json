@@ -430,11 +430,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Select target platform and scene mode. AI auto-matches platform image specs and generates compliant product images",
-    "step2Tip": "14 major e-commerce platforms supported, auto-adapts size and background",
+    "step2Desc": "Elige un estilo. Solo se publica en Shopify, y también puedes generar sin una especificación.",
+    "step2Tip": "Solo Shopify sigue conectado. Generar sin especificación está bien.",
     "step3Title": "One-Click Publish or Download",
-    "step3Desc": "Generated images can be published directly to Shopify / TikTok Shop, or downloaded locally for manual upload",
-    "step3Tip": "Publishable platforms auto-sync, others one-click download"
+    "step3Desc": "Descarga primero las imágenes. Publicar en Shopify es opcional.",
+    "step3Tip": "Descargar es la acción principal. Publicar en Shopify es opcional."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -481,7 +481,7 @@
     },
     "trustCloud": {
       "title": "Primero descarga. Publica en Shopify cuando estés listo.",
-      "subtitle": "Las descargas conservan la imagen original. Las notas de tamaño y nombre de archivo para Amazon, TikTok Shop y otras plataformas son solo de referencia: no redimensionan, no convierten el formato ni hacen que la ficha cumpla las normas.",
+      "subtitle": "Las descargas conservan la imagen original. Solo se publica en Shopify, y la descarga no cambia el tamaño.",
       "badge": "Primero descarga",
       "more": "+10 más",
       "modalTitle": "Plataformas"
@@ -533,7 +533,7 @@
       },
       "step2": {
         "title": "Elige un estilo",
-        "desc": "Elige un look. Puedes añadir una plataforma de destino para notas de tamaño y nombre de archivo."
+        "desc": "Elige el estilo. Publicar es solo en Shopify, y también puedes generar sin especificación."
       },
       "step3": {
         "title": "Descarga",
@@ -563,7 +563,7 @@
         },
         "compliance": {
           "label": "Normas de la ficha",
-          "old": "Tú revisas cada plataforma",
+          "old": "Tú revisas la ficha de Shopify",
           "new": "Notas de tamaño y nombre de archivo al exportar; tú sigues revisando la ficha"
         }
       },
@@ -592,7 +592,7 @@
           "desc": "Para empezar",
           "feature1": "10 / mes",
           "feature2": "5 plantillas de escena",
-          "feature3": "Notas de tamaño y nombre de archivo para las principales plataformas",
+          "feature3": "Notas de tamaño y nombre de archivo para Shopify",
           "feature4": "Ayuda de prompt con IA"
         },
         "pro": {

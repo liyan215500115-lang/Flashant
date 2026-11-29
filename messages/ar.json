@@ -430,11 +430,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Select target platform and scene mode. AI auto-matches platform image specs and generates compliant product images",
-    "step2Tip": "14 major e-commerce platforms supported, auto-adapts size and background",
+    "step2Desc": "اختر أسلوبًا. النشر متاح إلى Shopify فقط، ويمكنك التوليد دون تحديد مواصفات.",
+    "step2Tip": "Shopify هو المتجر المتصل الوحيد. التوليد دون مواصفات ممكن.",
     "step3Title": "One-Click Publish or Download",
-    "step3Desc": "Generated images can be published directly to Shopify / TikTok Shop, or downloaded locally for manual upload",
-    "step3Tip": "Publishable platforms auto-sync, others one-click download"
+    "step3Desc": "نزّل الصور أولًا. النشر إلى Shopify اختياري.",
+    "step3Tip": "التنزيل هو الإجراء الأساسي. النشر إلى Shopify اختياري."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -481,7 +481,7 @@
     },
     "trustCloud": {
       "title": "التنزيل أولًا. انشر على Shopify عندما تكون جاهزًا.",
-      "subtitle": "تحتفظ التنزيلات بالصورة الأصلية. ملاحظات المقاس واسم الملف لـ Amazon وTikTok Shop والمنصات الأخرى للمرجعية فقط — فهي لا تغيّر المقاس ولا تحوّل الصيغة ولا تجعل بطاقة المنتج مطابقة للقواعد.",
+      "subtitle": "تحتفظ التنزيلات بالصورة الأصلية. النشر إلى Shopify فقط، والتنزيل لا يغيّر المقاس.",
       "badge": "التنزيل أولًا",
       "more": "+10 أخرى",
       "modalTitle": "المنصات"
@@ -533,7 +533,7 @@
       },
       "step2": {
         "title": "اختر نمطًا",
-        "desc": "اختر مظهرًا. يمكنك إضافة منصة مستهدفة لملاحظات المقاس واسم الملف."
+        "desc": "اختر المظهر. النشر إلى Shopify فقط، ويمكنك التوليد دون مواصفات."
       },
       "step3": {
         "title": "تنزيل",
@@ -563,7 +563,7 @@
         },
         "compliance": {
           "label": "قواعد البطاقة",
-          "old": "تراجع أنت كل منصة",
+          "old": "تراجع بطاقة Shopify بنفسك",
           "new": "ملاحظات المقاس واسم الملف عند التصدير؛ وما زلت تراجع البطاقة"
         }
       },
@@ -592,7 +592,7 @@
           "desc": "للبداية",
           "feature1": "10 / شهر",
           "feature2": "5 قوالب مشاهد",
-          "feature3": "ملاحظات المقاس واسم الملف للمنصات الرئيسية",
+          "feature3": "ملاحظات المقاس واسم الملف لـ Shopify",
           "feature4": "مساعدة مطالبات بالذكاء الاصطناعي"
         },
         "pro": {

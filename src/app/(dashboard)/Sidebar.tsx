@@ -1,19 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import {
   LayoutDashboard,
   Sparkles,
-  Plug,
   FolderOpen,
   Settings,
-  Plus,
   LogOut,
   Package,
   CreditCard,
   ChevronUp,
+  Menu,
+  X,
 } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const router = useRouter();
+  const [mobileOpen, setMobileOpen] = useState(false);
   const { data: session } = useSession();
   const user = session?.user as { name?: string; role?: string; image?: string | null } | undefined;
   const { t } = useT();
@@ -58,8 +59,44 @@ export function Sidebar() {
     },
   ];
 
+  const flatItems = navGroups.flatMap((group) => group.items);
+
   return (
-    <aside className="flex flex-col h-screen flex-shrink-0 w-[232px] bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-700/60">
+    <>
+    <div className="md:hidden fixed top-0 inset-x-0 z-40 border-b border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900">
+      <div className="flex items-center justify-between px-4 h-14">
+        <Link href="/" className="inline-block">
+          <Logo size={22} />
+        </Link>
+        <button
+          type="button"
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-app-nav"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-md text-zinc-600 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          onClick={() => setMobileOpen((open) => !open)}
+        >
+          {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+        </button>
+      </div>
+      {mobileOpen && (
+        <nav id="mobile-app-nav" data-testid="mobile-app-nav" className="px-3 pb-3 flex flex-col gap-1">
+          {flatItems.map((item) => {
+            const Icon = item.icon;
+            return (
+            <a
+              key={item.href}
+              href={item.href}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+            >
+              <Icon size={16} strokeWidth={1.5} />
+              <span>{item.label}</span>
+            </a>
+            );
+          })}
+        </nav>
+      )}
+    </div>
+    <aside className="hidden md:flex flex-col h-screen flex-shrink-0 w-[232px] bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-700/60">
       {/* Brand */}
       <div className="px-4 pt-5 pb-4">
         <Link href="/" className="inline-block">
@@ -81,7 +118,7 @@ export function Sidebar() {
                   : pathname.startsWith(item.href);
               const Icon = item.icon;
               return (
-                <Link
+                <a
                   key={item.href}
                   href={item.href}
                   className={`group/nav relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
@@ -95,7 +132,7 @@ export function Sidebar() {
                   )}
                   <Icon size={16} strokeWidth={1.5} className="transition-transform duration-200 group-hover/nav:scale-110" />
                   <span>{item.label}</span>
-                </Link>
+                </a>
               );
             })}
           </div>
@@ -131,11 +168,11 @@ export function Sidebar() {
             <ChevronUp size={12} className="text-zinc-400 shrink-0" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" sideOffset={8}>
-            <DropdownMenuItem onClick={() => router.push("/settings")}>
+            <DropdownMenuItem onClick={() => { window.location.assign("/settings"); }}>
               <Settings size={14} />
               {t("sidebar.settings")}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => router.push("/settings/billing")}>
+            <DropdownMenuItem onClick={() => { window.location.assign("/settings/billing"); }}>
               <CreditCard size={14} />
               {t("settings.billing")}
             </DropdownMenuItem>
@@ -148,5 +185,6 @@ export function Sidebar() {
         </DropdownMenu>
       </div>
     </aside>
+    </>
   );
 }

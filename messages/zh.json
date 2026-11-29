@@ -442,11 +442,11 @@
     "step1Desc": "拖拽或点击上传产品原图，支持 JPG / PNG / WebP，单张不超过 20MB",
     "step1Tip": "上传清晰的正面产品照效果最佳",
     "step2Title": "AI 智能生成",
-    "step2Desc": "选择目标平台和场景模式，AI 会自动匹配各平台的图片规格，生成符合要求的产品图",
-    "step2Tip": "支持 14 个主流电商平台，自动适配尺寸和背景",
+    "step2Desc": "选择场景风格。发布只支持 Shopify，也可以不指定规格，直接生成。",
+    "step2Tip": "目前只连接 Shopify。不指定规格也可以直接生成。",
     "step3Title": "先下载",
     "step3Desc": "请先下载生成的图片。连接 Shopify 店铺后可以选择发布，发布不是必须步骤。",
-    "step3Tip": "下载是主要操作。发布到 Shopify 为可选项，TikTok Shop 不支持一键发布。"
+    "step3Tip": "下载是主要操作。发布到 Shopify 为可选项。"
   },
   "error": {
     "unauthorized": "请先登录",
@@ -486,7 +486,7 @@
     },
     "trustCloud": {
       "title": "先下载。连上 Shopify 后再发布。",
-      "subtitle": "下载保留原图。Amazon、TikTok Shop 等平台的尺寸和文件名说明仅供参考，不会自动改尺寸、转格式，也不等于商品已合规。",
+      "subtitle": "下载保留原图。发布只支持 Shopify，下载不会按店铺尺寸改图。",
       "badge": "先下载",
       "more": "+10 个",
       "modalTitle": "平台"
@@ -537,8 +537,8 @@
         "desc": "拖入产品照。PNG、JPG、WebP 都可以，单张不超过 20MB。"
       },
       "step2": {
-        "title": "选风格和平台",
-        "desc": "选好你想要的效果。如果指定了目标平台，会附上尺寸和文件名说明。"
+        "title": "选风格",
+        "desc": "选好你想要的效果。发布只支持 Shopify，也可以不指定规格直接生成。"
       },
       "step3": {
         "title": "下载",
@@ -568,7 +568,7 @@
         },
         "compliance": {
           "label": "上架规范",
-          "old": "需自行核对各平台规则",
+          "old": "需自行核对 Shopify 上架要求",
           "new": "导出时附尺寸和文件名说明，仍需自行核对"
         }
       },
@@ -597,7 +597,7 @@
           "desc": "试用体验",
           "feature1": "10 次 AI 生图 / 月",
           "feature2": "5 种场景模板",
-          "feature3": "主流平台尺寸与文件名参考",
+          "feature3": "Shopify 尺寸与文件名参考",
           "feature4": "AI 提示词辅助"
         },
         "pro": {

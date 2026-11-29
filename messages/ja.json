@@ -430,11 +430,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Select target platform and scene mode. AI auto-matches platform image specs and generates compliant product images",
-    "step2Tip": "14 major e-commerce platforms supported, auto-adapts size and background",
+    "step2Desc": "スタイルを選びます。公開先は Shopify だけです。仕様を指定せずに生成することもできます。",
+    "step2Tip": "接続できる店舗は Shopify だけです。仕様なしでも生成できます。",
     "step3Title": "One-Click Publish or Download",
-    "step3Desc": "Generated images can be published directly to Shopify / TikTok Shop, or downloaded locally for manual upload",
-    "step3Tip": "Publishable platforms auto-sync, others one-click download"
+    "step3Desc": "先に画像をダウンロードしてください。Shopify への公開は任意です。",
+    "step3Tip": "主な操作はダウンロードです。Shopify への公開は任意です。"
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -481,7 +481,7 @@
     },
     "trustCloud": {
       "title": "まずダウンロード。準備ができたら Shopify に公開。",
-      "subtitle": "ダウンロードは元の画像のままです。Amazon、TikTok Shop、その他のプラットフォーム向けのサイズとファイル名の注記は参考情報です。サイズ変更や形式変換はせず、出品が規約に合うことも保証しません。",
+      "subtitle": "ダウンロードは元の画像のままです。公開先は Shopify だけで、ダウンロードはサイズを変えません。",
       "badge": "まずダウンロード",
       "more": "ほか10",
       "modalTitle": "プラットフォーム"
@@ -533,7 +533,7 @@
       },
       "step2": {
         "title": "スタイルを選ぶ",
-        "desc": "見た目を選びます。サイズとファイル名の注記が必要なら、対象プラットフォームを追加できます。"
+        "desc": "見た目を選びます。公開先は Shopify だけで、仕様を指定せずに生成することもできます。"
       },
       "step3": {
         "title": "ダウンロード",
@@ -563,7 +563,7 @@
         },
         "compliance": {
           "label": "出品ルール",
-          "old": "各プラットフォームは自分で確認",
+          "old": "Shopify の掲載内容は自分で確認します",
           "new": "書き出し時にサイズとファイル名の注記。出品内容は引き続き自分で確認"
         }
       },
@@ -592,7 +592,7 @@
           "desc": "まず試す",
           "feature1": "月10回",
           "feature2": "シーンテンプレート5種",
-          "feature3": "主要プラットフォーム向けのサイズとファイル名の注記",
+          "feature3": "Shopify 向けのサイズとファイル名の注記",
           "feature4": "AIプロンプト補助"
         },
         "pro": {

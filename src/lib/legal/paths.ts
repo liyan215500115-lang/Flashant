@@ -6,6 +6,14 @@ export const PUBLIC_LEGAL_PATHS = [
   "/aup",
 ] as const;
 
+/** Auth pages that must stay reachable without a session. */
+export const PUBLIC_AUTH_PATHS = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+] as const;
+
 /** Discovery files that must be readable without a session. */
 export const PUBLIC_CRAWLER_PATHS = ["/robots.txt", "/sitemap.xml"] as const;
 

@@ -67,6 +67,9 @@ export default async function LandingPage() {
           workspace: t("nav.workspace"),
           settings: t("settings.title"),
           signOut: t("nav.signOut"),
+          studio: t("sidebar.studio"),
+          projects: t("sidebar.products"),
+          assets: t("sidebar.assetsCenter"),
           currentPlan: t("billing.currentTier"),
           language: t("landing.nav.language"),
         }}
