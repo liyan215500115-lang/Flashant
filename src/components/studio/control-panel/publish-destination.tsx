@@ -4,7 +4,7 @@ import { Image, Ruler, FileImage, FileType, Globe } from "lucide-react";
 import { Select, SelectTrigger, SelectPopover, SelectItem } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/i18n-provider";
-import { PLATFORM_LIST, type PlatformImageSpec } from "@/lib/platform-specs";
+import { PLATFORM_LIST, PUBLISHABLE_PLATFORMS, type PlatformImageSpec } from "@/lib/platform-specs";
 import { usePlatformSpec } from "@/lib/use-platform-specs";
 
 function SpecBadge({ children }: { children: React.ReactNode }) {
@@ -91,7 +91,7 @@ export function PublishDestination({ value, onChange, language, onLanguageChange
         />
         <SelectPopover>
           <SelectItem value="">{t("generate.platformNone")}</SelectItem>
-          {PLATFORM_LIST.map((p) => (
+          {PUBLISHABLE_PLATFORMS.map((p) => (
             <LocalizedSelectItem key={p.platform} spec={p} />
           ))}
         </SelectPopover>

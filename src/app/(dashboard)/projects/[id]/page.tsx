@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ImageEditor } from "@/components/project/image-editor";
@@ -430,22 +429,22 @@ export default function ProductDetailPage() {
     return (
       <div className="project-detail">
         <div className="pd-canvas">
-          <Link href="/projects" className="pd-back" data-testid="back-to-projects">
+          <a href="/projects" className="pd-back" data-testid="back-to-projects">
             <span className="pd-back-icon" aria-hidden="true">
               <ArrowLeft size={16} strokeWidth={2} />
             </span>
             {t("sidebar.products")}
-          </Link>
+          </a>
           <Card className="border-destructive/50 bg-destructive/5">
             <CardContent className="p-6">
               <p className="text-sm text-destructive font-medium">{t("detail.projectNotFound")}</p>
             </CardContent>
           </Card>
           <div className="mt-4">
-            <Link href="/projects" className="pd-btn pd-btn-outline">
+            <a href="/projects" className="pd-btn pd-btn-outline">
               <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
               {t("detail.backToWorkspace")}
-            </Link>
+            </a>
           </div>
         </div>
       </div>
@@ -598,13 +597,16 @@ export default function ProductDetailPage() {
     if (!exportChoice) return;
     const pending = exportChoice;
     setExportChoice(null);
-    await rememberChoice(choice);
     if (pending.kind === "publish") {
-      router.push(choice === "logo"
+      // Do not wait on the preference write, and do not use router.push.
+      // Both can hang the same way the header link did, and the page stays put.
+      void rememberChoice(choice);
+      window.location.assign(choice === "logo"
         ? `/projects/${detailProject.id}/publish?variant=logo`
         : `/projects/${detailProject.id}/publish`);
       return;
     }
+    await rememberChoice(choice);
     if (choice === "clean") {
       runCleanDownload(pending.imageIds);
       return;

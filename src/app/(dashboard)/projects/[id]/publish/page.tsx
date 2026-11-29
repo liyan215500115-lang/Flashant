@@ -15,8 +15,6 @@ import {
   ExternalLink,
   Store,
   Download,
-  Ruler,
-  FileImage,
   Send,
 } from "lucide-react";
 import { displayForGeneratedImage } from "@/lib/generated-image-display";
@@ -112,7 +110,6 @@ export default function PublishPage() {
       spec,
       localized: {
         name: t("platforms." + spec.platform + ".name"),
-        background: t("platforms." + spec.platform + ".background"),
       },
     })),
     [t]
@@ -123,13 +120,6 @@ export default function PublishPage() {
     const entry = localizedSpecs.find((s) => s.spec.platform === spec.platform);
     const name = entry?.localized.name;
     return name && name !== key ? name : spec.name;
-  }
-
-  function getLocalizedBackground(spec: typeof PLATFORM_LIST[number]): string {
-    const key = "platforms." + spec.platform + ".background";
-    const entry = localizedSpecs.find((s) => s.spec.platform === spec.platform);
-    const bg = entry?.localized.background;
-    return bg && bg !== key ? bg : spec.background;
   }
 
   const publishableSelected = PLATFORM_LIST.filter(
@@ -337,13 +327,14 @@ export default function PublishPage() {
                   "Shopify can send the selected images to your store. Nothing else on this page can."
                 )}
               </p>
-              <div className="flex flex-col gap-3 mb-5">
+              <div className="flex flex-col gap-3">
                 {PLATFORM_LIST.filter((spec) => spec.publishable).map((spec) => {
                   const isSelected = selectedPlatforms.has(spec.platform);
                   return (
                     <div key={spec.platform}>
                       <button
                         type="button"
+                        data-testid={`publish-platform-${spec.platform}`}
                         onClick={() => togglePlatform(spec.platform)}
                         className="flex items-center justify-between p-3 rounded-lg border transition-all cursor-pointer w-full"
                         style={{
@@ -362,64 +353,6 @@ export default function PublishPage() {
                         </div>
                         {isSelected && <Check size={16} style={{ color: "#2563EB" }} />}
                       </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-2">
-                {label("publish.specOnlyGroup", "Spec and filename only")}
-              </h3>
-              <p className="text-xs text-muted-foreground mb-2">
-                {label(
-                  "publish.specOnlyHint",
-                  "Amazon, TikTok Shop, and the other platforms here are not one-click publish. Choosing one does not create a compliant image. Download keeps the original file and only adds the platform name to the filename."
-                )}
-              </p>
-              <div className="flex flex-col gap-3">
-                {PLATFORM_LIST.filter((spec) => !spec.publishable).map((spec) => {
-                  const isSelected = selectedPlatforms.has(spec.platform);
-                  return (
-                    <div key={spec.platform}>
-                      <button
-                        type="button"
-                        onClick={() => togglePlatform(spec.platform)}
-                        className="flex items-center justify-between p-3 rounded-lg border transition-all cursor-pointer w-full"
-                        style={{
-                          borderColor: isSelected ? "#2563EB" : "var(--border)",
-                          background: isSelected ? "var(--accent)" : "var(--card)",
-                        }}
-                      >
-                        <div className="flex items-center gap-3">
-                          <Store size={18} className="text-muted-foreground" />
-                          <div className="text-left">
-                            <span className="text-sm font-medium">{getLocalizedName(spec)}</span>
-                            <Badge variant="outline" className="ml-2 text-[10px]">
-                              {label("publish.badgeFilename", "Filename only")}
-                            </Badge>
-                          </div>
-                        </div>
-                        {isSelected && <Check size={16} style={{ color: "#2563EB" }} />}
-                      </button>
-                      {isSelected && (
-                        <div className="mt-2 ml-10 flex flex-wrap gap-1.5 text-[10px] text-zinc-500">
-                          <span className="inline-flex items-center gap-1 bg-zinc-100 dark:bg-zinc-700 rounded px-2 py-0.5">
-                            <Ruler size={9} />
-                            {spec.dimensions}
-                          </span>
-                          <span className="inline-flex items-center gap-1 bg-zinc-100 dark:bg-zinc-700 rounded px-2 py-0.5">
-                            <FileImage size={9} />
-                            {spec.formats.join(" / ")}
-                          </span>
-                          <span className="text-zinc-400 dark:text-zinc-500">
-                            {label(
-                              "publish.specReference",
-                              "Reference only — download does not apply this spec."
-                            )}{" "}
-                            {t("platforms.maxImagesLabel").replace("{max}", String(spec.maxImages)).replace("{background}", getLocalizedBackground(spec))}
-                          </span>
-                        </div>
-                      )}
                     </div>
                   );
                 })}
