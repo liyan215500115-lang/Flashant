@@ -120,7 +120,7 @@
   "workspace": {
     "title": "Workspace",
     "emptyTitle": "No projects yet",
-    "emptyDesc": "ارفع صورة المنتج، وأنشئ صور المشاهد، ثم نزّلها. النشر إلى Shopify اختياري.",
+    "emptyDesc": "ارفع صورة المنتج، وأنشئ صور المشاهد، ثم نزّلها لأي منصة — أو انشرها على Shopify بنقرة واحدة.",
     "createFirst": "Create your first project",
     "noName": "Untitled",
     "images": "product images",
@@ -269,7 +269,8 @@
   },
   "publish": {
     "title": "Publish Images",
-    "desc": "Select images and platforms, publish to your store with one click",
+    "desc": "نزّل صورك لأي منصة. اربط Shopify لتنشر في متجرك بنقرة واحدة. يحتفظ التنزيل بالملف الأصلي ولا يغيّر حجمه أو صيغته.",
+    "publishableHint": "ينشر النقر الواحد الصور المحددة إلى متجر Shopify. لأي منصة أخرى، نزّل الملف وارفعه بنفسك.",
     "selectImages": "Select Images",
     "selectPlatforms": "Select Platforms",
     "noImages": "No generated images yet. Generate product images first.",
@@ -300,7 +301,7 @@
     "email": "Email",
     "username": "Username",
     "platformConnections": "Platform Connections",
-    "platformDesc": "اربط متجر Shopify لنشر الصور فيه.",
+    "platformDesc": "نزّل صورك وانشرها على أي منصة. اربط Shopify لتنشر في متجرك بنقرة واحدة.",
     "connected": "Connected",
     "connectShopify": "Connect Shopify",
     "brandPresets": "Brand Presets",
@@ -432,11 +433,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "اختر أسلوبًا. النشر متاح إلى Shopify فقط، ويمكنك التوليد دون تحديد مواصفات.",
-    "step2Tip": "Shopify هو المتجر المتصل الوحيد. التوليد دون مواصفات ممكن.",
-    "step3Title": "التنزيل أولًا",
-    "step3Desc": "نزّل الصور أولًا. النشر إلى Shopify اختياري.",
-    "step3Tip": "التنزيل هو الإجراء الأساسي. النشر إلى Shopify اختياري."
+    "step2Desc": "اختر أسلوبًا. نزّل الصور لأي منصة، أو اربط Shopify لتنشر بنقرة واحدة. يمكنك أيضًا التوليد دون تحديد مواصفات.",
+    "step2Tip": "اربط Shopify لتنشر بنقرة واحدة. التوليد دون مواصفات ممكن.",
+    "step3Title": "نزّل واستخدم على أي منصة",
+    "step3Desc": "نزّل صورك واستخدمها على أي منصة بيع. بعد ربط Shopify، يمكنك أيضًا النشر في متجرك بنقرة واحدة.",
+    "step3Tip": "نزّل لأي منصة، أو انشر على Shopify بنقرة واحدة."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -714,8 +715,8 @@
   },
   "integrations": {
     "title": "Integrations",
-    "desc": "اربط متجر Shopify. هذا هو مسار النشر بنقرة واحدة الوحيد.",
-    "shopifyOnly": "يمكن النشر بنقرة واحدة. للمنصات الأخرى، نزّل الملفات ثم ارفعها بنفسك.",
+    "desc": "نزّل صورك لأي منصة. اربط Shopify لتنشر في متجرك بنقرة واحدة.",
+    "shopifyOnly": "نشر بنقرة واحدة إلى Shopify. لأي منصة أخرى، نزّل الملف وارفعه بنفسك.",
     "connectedSuccess": "تم ربط Shopify. يمكنك نشر الصور من المشروع.",
     "connectError": "فشل ربط Shopify. تحقق من نطاق المتجر ثم أعد المحاولة.",
     "connected": "Connected",

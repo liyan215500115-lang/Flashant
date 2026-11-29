@@ -120,7 +120,7 @@
   "workspace": {
     "title": "Workspace",
     "emptyTitle": "No projects yet",
-    "emptyDesc": "Sube una imagen de producto, genera escenas y luego descárgalas. Publicar en Shopify es opcional.",
+    "emptyDesc": "Sube una foto de producto, genera imágenes de escena y descárgalas para cualquier plataforma, o publícalas en Shopify con un clic.",
     "createFirst": "Create your first project",
     "noName": "Untitled",
     "images": "product images",
@@ -269,7 +269,8 @@
   },
   "publish": {
     "title": "Publish Images",
-    "desc": "Select images and platforms, publish to your store with one click",
+    "desc": "Descarga tus imágenes para cualquier plataforma. Conecta Shopify para publicarlas en tu tienda con un clic. La descarga guarda el archivo original y no cambia su tamaño ni su formato.",
+    "publishableHint": "La publicación con un clic envía las imágenes seleccionadas a tu tienda de Shopify. Para cualquier otra plataforma, descárgalas y súbelas tú.",
     "selectImages": "Select Images",
     "selectPlatforms": "Select Platforms",
     "noImages": "No generated images yet. Generate product images first.",
@@ -300,7 +301,7 @@
     "email": "Email",
     "username": "Username",
     "platformConnections": "Platform Connections",
-    "platformDesc": "Conecta tu tienda de Shopify para publicar las imágenes allí.",
+    "platformDesc": "Descarga tus imágenes y publícalas en cualquier plataforma. Conecta Shopify para publicarlas en tu tienda con un clic.",
     "connected": "Connected",
     "connectShopify": "Connect Shopify",
     "brandPresets": "Brand Presets",
@@ -432,11 +433,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Elige un estilo. Solo se publica en Shopify, y también puedes generar sin una especificación.",
-    "step2Tip": "Solo Shopify sigue conectado. Generar sin especificación está bien.",
-    "step3Title": "Primero descarga",
-    "step3Desc": "Descarga primero las imágenes. Publicar en Shopify es opcional.",
-    "step3Tip": "Descargar es la acción principal. Publicar en Shopify es opcional."
+    "step2Desc": "Elige un estilo. Descarga las imágenes para cualquier plataforma, o conecta Shopify para publicar con un clic. También puedes generar sin una especificación.",
+    "step2Tip": "Conecta Shopify para publicar con un clic. Generar sin especificación está bien.",
+    "step3Title": "Descarga y úsalas en cualquier plataforma",
+    "step3Desc": "Descarga tus imágenes y úsalas en cualquier plataforma de venta. Cuando Shopify esté conectado, también puedes publicarlas en tu tienda con un clic.",
+    "step3Tip": "Descarga para cualquier plataforma, o publica en Shopify con un clic."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -714,8 +715,8 @@
   },
   "integrations": {
     "title": "Integrations",
-    "desc": "Conecta tu tienda de Shopify. Es la única vía de publicación con un clic.",
-    "shopifyOnly": "Publicación con un clic. En las demás plataformas, descarga y súbelas tú.",
+    "desc": "Descarga tus imágenes para cualquier plataforma. Conecta Shopify para publicarlas en tu tienda con un clic.",
+    "shopifyOnly": "Publicación en Shopify con un clic. Para cualquier otra plataforma, descárgala y súbela tú.",
     "connectedSuccess": "Shopify está conectado. Puedes publicar imágenes desde un proyecto.",
     "connectError": "No se pudo conectar con Shopify. Revisa el dominio de la tienda e inténtalo de nuevo.",
     "connected": "Connected",

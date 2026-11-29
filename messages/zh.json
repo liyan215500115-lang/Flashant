@@ -120,7 +120,7 @@
   "workspace": {
     "title": "工作台",
     "emptyTitle": "还没有项目",
-    "emptyDesc": "上传产品图，生成场景图后先下载。发布到 Shopify 为可选项。",
+    "emptyDesc": "上传产品图，生成场景图。下载后可用于任意平台，也可一键发到 Shopify。",
     "createFirst": "创建第一个项目",
     "noName": "未命名项目",
     "images": "张产品图",
@@ -270,7 +270,7 @@
   },
   "publish": {
     "title": "发布商品图",
-    "desc": "先下载图片。发布到 Shopify 是可选项，且需要先连接店铺。下载保存原始文件，不会按平台尺寸重新导出。",
+    "desc": "成片可下载后用于任意平台。连接 Shopify，即可一键发布到店铺。下载保存原始文件，不会按平台尺寸重新导出。",
     "selectImages": "选择图片",
     "selectPlatforms": "选择平台",
     "noImages": "暂无已生成的图片。请先生成商品图。",
@@ -287,7 +287,7 @@
     "publishToPlatforms": "发布到 {platforms}",
     "downloadUnchanged": "下载保存原始 PNG，不会按所选平台的尺寸或格式重新导出。",
     "publishableGroup": "可一键发布",
-    "publishableHint": "只有 Shopify 可以把选中的图片发到你的店铺。",
+    "publishableHint": "一键发布会把选中的图片发到 Shopify 店铺。其他平台请下载后自行上传。",
     "specOnlyGroup": "仅规格参考 / 文件名",
     "specOnlyHint": "Amazon、TikTok Shop 及其他平台不能一键发布。选择它们不会导出符合平台要求的图片。下载仍保存原始文件，只在文件名前加上平台名。",
     "specReference": "仅供参考，下载不会套用该规格。",
@@ -311,7 +311,7 @@
     "email": "邮箱",
     "username": "用户名",
     "platformConnections": "平台连接",
-    "platformDesc": "连接 Shopify 店铺后，可以把图片发布到店铺。",
+    "platformDesc": "成片可下载，发布到任意平台；连上 Shopify，即可一键发到店铺。",
     "connected": "已连接",
     "connectShopify": "连接 Shopify",
     "brandPresets": "品牌预设",
@@ -444,11 +444,11 @@
     "step1Desc": "拖拽或点击上传产品原图，支持 JPG / PNG / WebP，单张不超过 20MB",
     "step1Tip": "上传清晰的正面产品照效果最佳",
     "step2Title": "AI 智能生成",
-    "step2Desc": "选择场景风格。发布只支持 Shopify，也可以不指定规格，直接生成。",
-    "step2Tip": "目前只连接 Shopify。不指定规格也可以直接生成。",
-    "step3Title": "先下载",
-    "step3Desc": "请先下载生成的图片。连接 Shopify 店铺后可以选择发布，发布不是必须步骤。",
-    "step3Tip": "下载是主要操作。发布到 Shopify 为可选项。"
+    "step2Desc": "选择场景风格。成片下载后可用于任意平台，连上 Shopify 即可一键发布。也可以不指定规格，直接生成。",
+    "step2Tip": "连上 Shopify 即可一键发布。不指定规格也可以直接生成。",
+    "step3Title": "下载成片，用于任意平台",
+    "step3Desc": "下载生成的图片，用于任意销售平台。连接 Shopify 后，也可以一键发布到店铺。",
+    "step3Tip": "下载后可用于任意平台；连接 Shopify 即可一键发布。"
   },
   "error": {
     "unauthorized": "请先登录",
@@ -725,8 +725,8 @@
   },
   "integrations": {
     "title": "平台链接",
-    "desc": "连接 Shopify 店铺。这是目前唯一的一键发布渠道。",
-    "shopifyOnly": "可一键发布。其他平台请下载后自行上传。",
+    "desc": "成片可下载后用于任意平台。连接 Shopify，即可一键发布到店铺。",
+    "shopifyOnly": "可一键发布到店铺。其他平台请下载后自行上传。",
     "connectedSuccess": "Shopify 已连接。你可以在项目里发布图片。",
     "connectError": "Shopify 连接失败。请检查店铺域名后重试。",
     "connected": "已连接",
