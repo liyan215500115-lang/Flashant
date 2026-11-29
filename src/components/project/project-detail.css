@@ -286,11 +286,67 @@
 
 .project-detail .pd-gallery-bar {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin: 0 0 16px;
   flex-wrap: wrap;
+}
+
+.project-detail .pd-gallery-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.project-detail .pd-logo-open {
+  height: 32px;
+}
+
+.project-detail .pd-logo-toggle {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--pd-radius-control);
+  background: transparent;
+  color: var(--pd-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.project-detail .pd-logo-toggle:hover,
+.project-detail .pd-logo-toggle.is-on {
+  color: var(--pd-text);
+  background: var(--pd-raised);
+}
+
+.project-detail .pd-logo-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.project-detail .pd-logo-mark,
+.project-detail .pd-logo-pad {
+  position: absolute;
+  display: block;
+}
+
+.project-detail .pd-logo-mark {
+  object-fit: contain;
+  max-width: none;
+}
+
+.project-detail .pd-logo-pad {
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.project-detail .pd-shot.is-logo-preview .pd-shot-dock {
+  display: none;
 }
 
 .project-detail .pd-gallery-bar h2 {
@@ -734,6 +790,398 @@ html.can-hover .project-detail .pd-shot:focus-within .pd-shot-dock {
 .dark .project-detail .pd-act {
   background: #18181b;
   color: #f4f4f5;
+}
+
+.project-detail .pd-overlay-root {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+.project-detail .pd-dim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(17, 17, 17, 0.36);
+  cursor: pointer;
+}
+
+.project-detail .pd-sheet {
+  position: absolute;
+  z-index: 1;
+  background: var(--pd-surface);
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(17, 17, 17, 0.12);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.project-detail .pd-guide-sheet,
+.project-detail .pd-choice-sheet {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100vw - 32px));
+  padding: 28px 28px 24px;
+}
+
+.project-detail .pd-guide-sheet h2,
+.project-detail .pd-choice-sheet h2,
+.project-detail .pd-logo-side h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.project-detail .pd-guide-sheet p,
+.project-detail .pd-help {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--pd-muted);
+  line-height: 1.5;
+}
+
+.project-detail .pd-logo-sheet {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(980px, calc(100vw - 48px));
+}
+
+.project-detail .pd-logo-sheet-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+  min-height: 520px;
+}
+
+.project-detail .pd-logo-preview {
+  background: #ececec;
+  min-height: 480px;
+  position: relative;
+}
+
+.project-detail .pd-logo-stage {
+  position: absolute;
+  inset: 24px;
+  border-radius: var(--pd-radius-media);
+  overflow: hidden;
+  background: #ececec;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.project-detail .pd-logo-frame {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  height: 100%;
+  width: auto;
+}
+
+.project-detail .pd-logo-frame > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.project-detail .pd-logo-side {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 24px 16px;
+  min-width: 0;
+}
+
+.project-detail .pd-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 20px;
+}
+
+.project-detail .pd-brand-logos {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-detail .pd-brand-logos button {
+  height: 36px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.project-detail .pd-brand-logos button.is-on {
+  border-color: var(--pd-brand-600);
+  background: #eff6ff;
+}
+
+.project-detail .pd-brand-logos img {
+  height: 28px;
+  width: auto;
+  max-width: 140px;
+  object-fit: contain;
+  display: block;
+}
+
+.project-detail .pd-brand-row > a {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--pd-muted);
+  text-decoration: none;
+}
+
+.project-detail .pd-opt-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0 0 8px;
+}
+
+.project-detail .pd-corner-grid {
+  display: grid;
+  grid-template-columns: 40px 40px;
+  gap: 6px;
+  margin: 0 0 20px;
+}
+
+.project-detail .pd-corner-grid button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--pd-control);
+  border-radius: 6px;
+  background: var(--pd-surface);
+  position: relative;
+  cursor: pointer;
+}
+
+.project-detail .pd-corner-grid button i {
+  position: absolute;
+  width: 10px;
+  height: 6px;
+  background: #c4c4c4;
+  border-radius: 1px;
+}
+
+.project-detail .pd-corner-grid button[data-pos="tl"] i { top: 6px; left: 6px; }
+.project-detail .pd-corner-grid button[data-pos="tr"] i { top: 6px; right: 6px; }
+.project-detail .pd-corner-grid button[data-pos="bl"] i { bottom: 6px; left: 6px; }
+.project-detail .pd-corner-grid button[data-pos="br"] i { bottom: 6px; right: 6px; }
+
+.project-detail .pd-corner-grid button.is-on {
+  border-color: var(--pd-brand-600);
+  background: #eff6ff;
+}
+
+.project-detail .pd-corner-grid button.is-on i { background: var(--pd-text); }
+
+.project-detail .pd-size-row {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 20px;
+}
+
+.project-detail .pd-size-row button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--pd-control);
+  border-radius: var(--pd-radius-control);
+  background: var(--pd-surface);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.project-detail .pd-size-row button.is-on {
+  border-color: var(--pd-text);
+  background: var(--pd-text);
+  color: #fff;
+}
+
+.project-detail .pd-plate-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 20px;
+  font-size: 13px;
+}
+
+.project-detail .pd-apply-thumbs {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 8px;
+  flex-wrap: wrap;
+}
+
+.project-detail .pd-apply-thumbs button {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+  background: #ececec;
+  cursor: pointer;
+}
+
+.project-detail .pd-apply-thumbs button.is-on { border-color: var(--pd-brand-600); }
+
+.project-detail .pd-apply-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.project-detail .pd-tick {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pd-brand-600);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.project-detail .pd-mini-tag {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  background: rgba(17, 17, 17, 0.72);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.project-detail .pd-sheet-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 16px;
+  flex-wrap: wrap;
+}
+
+.project-detail .pd-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+
+.project-detail .pd-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #e5e5e5;
+  border-radius: var(--pd-radius-control);
+  background: var(--pd-surface);
+  color: var(--pd-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.project-detail .pd-choice.is-on {
+  border-color: var(--pd-brand-600);
+  background: #eff6ff;
+}
+
+.project-detail .pd-radio {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--pd-control);
+  flex: 0 0 16px;
+  position: relative;
+}
+
+.project-detail .pd-choice.is-on .pd-radio { border-color: var(--pd-brand-600); }
+
+.project-detail .pd-choice.is-on .pd-radio::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--pd-brand-600);
+}
+
+.project-detail .pd-choice-label { flex: 1; font-size: 14px; font-weight: 500; }
+
+.project-detail .pd-choice-mini {
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+  flex: 0 0 64px;
+  background: #ececec;
+}
+
+.project-detail .pd-choice-mini > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@media (max-width: 800px) {
+  .project-detail .pd-logo-open,
+  .project-detail .pd-logo-toggle {
+    height: 44px;
+  }
+
+  .project-detail .pd-logo-sheet,
+  .project-detail .pd-guide-sheet,
+  .project-detail .pd-choice-sheet {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    max-height: 92vh;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .project-detail .pd-logo-sheet-grid {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .project-detail .pd-logo-preview {
+    min-height: 240px;
+    height: 42vw;
+  }
+
+  .project-detail .pd-logo-stage { inset: 16px; }
+  .project-detail .pd-logo-side { padding: 16px 16px 8px; }
+
+  .project-detail .pd-sheet-actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--pd-surface);
+    padding: 12px 0;
+  }
+
+  .project-detail .pd-sheet-actions .pd-btn {
+    min-height: 44px;
+    height: 44px;
+  }
 }
 
 .dark .project-detail .pd-status.is-pending {

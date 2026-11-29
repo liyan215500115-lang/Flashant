@@ -9,16 +9,20 @@ import { I18nProvider } from "@/components/i18n-provider";
 import type { JsonMessage } from "@/lib/translate";
 
 const downloadUrls = vi.hoisted(() => vi.fn(async () => ({ failed: 0, total: 1 })));
+const downloadBlob = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
+const replace = vi.hoisted(() => vi.fn());
+const searchParams = vi.hoisted(() => ({ value: "" }));
 
 vi.mock("@/lib/download-image", () => ({
   downloadUrls,
-  downloadBlob: vi.fn(),
+  downloadBlob,
 }));
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "proj_lotion" }),
-  useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ push, replace, prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(searchParams.value),
 }));
 
 import ProductDetailPage from "@/app/(dashboard)/projects/[id]/page";
@@ -70,14 +74,33 @@ describe("project detail page paths", () => {
   let root: Root | null = null;
   let container: HTMLDivElement | null = null;
   let quotaOpen = true;
+  let brandPresets: { id: string; name: string; logoUrl: string | null }[] = [];
 
   beforeEach(() => {
     downloadUrls.mockClear();
     downloadUrls.mockResolvedValue({ failed: 0, total: 1 });
+    downloadBlob.mockClear();
     push.mockClear();
+    replace.mockClear();
+    searchParams.value = "";
+    brandPresets = [];
     quotaOpen = true;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.includes("/api/brand-presets")) {
+        return Response.json({ presets: brandPresets });
+      }
+      if (url.includes("/logo-overlay") && init?.method === "PUT") {
+        return Response.json({ logoOverlay: JSON.parse(String(init.body)) });
+      }
+      if (url.includes("/logo-export") && init?.method === "POST") {
+        return new Response(new Uint8Array([9, 9, 9]), {
+          headers: {
+            "content-type": "image/png",
+            "content-disposition": 'attachment; filename="flashant-logo.png"',
+          },
+        });
+      }
       if (url.includes("/api/quota")) {
         if (!quotaOpen) return new Response("no", { status: 500 });
         return Response.json(QUOTA_OK);
@@ -301,5 +324,142 @@ describe("project detail page paths", () => {
     expect(downloadUrls).not.toHaveBeenCalled();
     select.click();
     await waitFor(() => button("action-done") !== null);
+  });
+
+  it("keeps download and publish direct when the account has no logo", async () => {
+    currentProject = project({ originals: 1, generated: 2 });
+    render();
+    await waitFor(() => button("action-overlay") !== null);
+    expect(container?.querySelector("[data-testid='project-toolbar'] [data-testid='action-overlay']")).toBeNull();
+    expect(button("action-overlay")?.className).toContain("pd-btn-outline");
+    (button("action-download") as HTMLButtonElement).click();
+    await act(async () => { await Promise.resolve(); });
+    expect(container?.querySelector("[data-testid='logo-choice']")).toBeNull();
+    expect(downloadUrls).toHaveBeenCalledTimes(1);
+    expect(button("action-publish")?.getAttribute("href")).toBe("/projects/proj_lotion/publish");
+  });
+
+  it("asks before download or publish when a logo exists, and defaults to the clean file", async () => {
+    brandPresets = [{ id: "brand_1", name: "雾桐", logoUrl: "https://cdn.example/logo.png" }];
+    currentProject = project({ originals: 1, generated: 2 });
+    render();
+    await waitFor(() => button("action-overlay") !== null);
+    (button("action-download") as HTMLButtonElement).click();
+    await waitFor(() => container?.querySelector("[data-testid='logo-choice']") !== null);
+    expect(container?.textContent).toContain("下载原文件（无 logo）");
+    expect(container?.textContent).toContain("下载带 logo 的版本");
+    expect(container?.textContent).toContain("两种都要（两个文件夹）");
+    expect(container?.textContent).not.toContain("下载原图");
+    expect(container?.querySelector("[data-testid='logo-choice-clean']")?.getAttribute("data-checked")).toBe("true");
+    expect(downloadUrls).not.toHaveBeenCalled();
+
+    (container?.querySelector("[data-testid='logo-choice-confirm']") as HTMLButtonElement).click();
+    await act(async () => { await Promise.resolve(); });
+    expect(downloadUrls).toHaveBeenCalledTimes(1);
+    expect(downloadBlob).not.toHaveBeenCalled();
+
+    downloadUrls.mockClear();
+    (button("action-publish") as HTMLAnchorElement).click();
+    await waitFor(() => container?.querySelector("[data-testid='logo-choice']")?.getAttribute("data-kind") === "publish");
+    expect(button("action-publish")?.tagName).toBe("A");
+    expect(button("action-publish")?.getAttribute("href")).toBe("/projects/proj_lotion/publish");
+    expect(container?.textContent).toContain("发布原文件（无 logo）");
+    expect(container?.textContent).toContain("发布带 logo 的版本");
+    expect(container?.textContent).not.toContain("两种都要");
+    expect(container?.textContent).not.toContain("发布原图");
+    expect(push).not.toHaveBeenCalled();
+    (container?.querySelector("[data-testid='logo-choice-cancel']") as HTMLButtonElement).click();
+    await act(async () => { await Promise.resolve(); });
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("downloads the logo version only after that choice is confirmed", async () => {
+    brandPresets = [{ id: "brand_1", name: "雾桐", logoUrl: "https://cdn.example/logo.png" }];
+    currentProject = project({ originals: 1, generated: 1 });
+    render();
+    await waitFor(() => button("action-download") !== null);
+    (container?.querySelector("[data-testid='shot-download']") as HTMLButtonElement).click();
+    await waitFor(() => (container?.textContent ?? "").includes("下载这张成片"));
+    (container?.querySelector("[data-testid='logo-choice-logo']") as HTMLButtonElement).click();
+    await act(async () => { await Promise.resolve(); });
+    expect(container?.querySelector("[data-testid='logo-choice-logo']")?.getAttribute("data-checked")).toBe("true");
+    (container?.querySelector("[data-testid='logo-choice-confirm']") as HTMLButtonElement).click();
+    await act(async () => { await Promise.resolve(); });
+    expect(downloadUrls).not.toHaveBeenCalled();
+    expect(downloadBlob).toHaveBeenCalled();
+  });
+
+  it("does not open a choice sheet or fire downloads from disabled controls", async () => {
+    brandPresets = [{ id: "brand_1", name: "雾桐", logoUrl: "https://cdn.example/logo.png" }];
+    currentProject = project({ originals: 0, generated: 0 });
+    render();
+    await waitFor(() => (container?.textContent ?? "").includes("叠 logo"));
+    const download = button("action-download") as HTMLButtonElement;
+    const publish = button("action-publish") as HTMLButtonElement;
+    expect(download.disabled).toBe(true);
+    expect(publish.disabled).toBe(true);
+    expect(button("action-studio")?.getAttribute("data-emphasis")).toBe("primary");
+    download.click();
+    publish.click();
+    expect(downloadUrls).not.toHaveBeenCalled();
+    expect(container?.querySelector("[data-testid='logo-choice']")).toBeNull();
+    (button("action-overlay") as HTMLButtonElement).click();
+    await waitFor(() => (container?.textContent ?? "").includes("先生成成片，再把 logo 叠上去。"));
+    expect(button("logo-panel-studio")?.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
+    expect(button("logo-panel-studio")?.getAttribute("data-emphasis")).toBe("primary");
+    expect(container?.querySelector("[data-testid='logo-choice']")).toBeNull();
+  });
+
+  it("links to settings with a return path and opens the panel when coming back", async () => {
+    currentProject = project({ originals: 1, generated: 2 });
+    render();
+    await waitFor(() => button("action-overlay") !== null);
+    (button("action-overlay") as HTMLButtonElement).click();
+    await waitFor(() => (container?.textContent ?? "").includes("还没有品牌 logo"));
+    const link = button("logo-settings-link");
+    expect(link?.tagName).toBe("A");
+    expect(link?.getAttribute("href")).toBe("/settings?return=%2Fprojects%2Fproj_lotion#brand-presets");
+    expect(link?.querySelector("button")).toBeNull();
+
+    act(() => { root?.unmount(); });
+    searchParams.value = "overlay=open";
+    root = createRoot(container!);
+    render();
+    await waitFor(() => container?.querySelector("[data-testid='logo-panel']") !== null);
+    expect(replace).toHaveBeenCalledWith("/projects/proj_lotion", { scroll: false });
+  });
+
+  it("hides tile actions while the logo preview is on", async () => {
+    brandPresets = [{ id: "brand_1", name: "雾桐", logoUrl: "https://cdn.example/logo.png" }];
+    currentProject = project({ originals: 1, generated: 2 });
+    render();
+    await waitFor(() => button("logo-preview-toggle") !== null);
+    expect(button("logo-preview-toggle")?.textContent).toBe("预览 logo");
+    (button("logo-preview-toggle") as HTMLButtonElement).click();
+    await waitFor(() => button("logo-preview-toggle")?.textContent === "退出预览");
+    expect(container?.textContent).not.toContain("查看原图");
+    expect(container?.querySelector("[data-testid='shot-download']")).toBeNull();
+    expect(container?.querySelector("[data-testid='shot-edit']")).toBeNull();
+    expect(container?.querySelector("[data-testid='logo-mark']")).not.toBeNull();
+  });
+
+  it("opens the same panel from selection with the chosen shots pre-checked", async () => {
+    brandPresets = [{ id: "brand_1", name: "雾桐", logoUrl: "https://cdn.example/logo.png" }];
+    currentProject = project({ originals: 1, generated: 2 });
+    render();
+    await waitFor(() => button("action-select") !== null);
+    (button("action-select") as HTMLButtonElement).click();
+    await waitFor(() => button("action-overlay-selected") !== null);
+    const batch = button("action-overlay-selected") as HTMLButtonElement;
+    expect(batch.disabled).toBe(true);
+    batch.click();
+    expect(container?.querySelector("[data-testid='logo-panel']")).toBeNull();
+    (container?.querySelector("[data-kind='generated'] [data-testid='shot-open']") as HTMLButtonElement).click();
+    await act(async () => { await Promise.resolve(); });
+    expect(batch.disabled).toBe(false);
+    batch.click();
+    await waitFor(() => container?.querySelector("[data-testid='logo-panel']") !== null);
+    const checked = container?.querySelector("[data-testid='logo-apply'][aria-pressed='true']");
+    expect(checked?.getAttribute("data-shot-id")).toBe("gen_1");
   });
 });

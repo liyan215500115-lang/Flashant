@@ -10,7 +10,8 @@ import { releaseGeneratingProject } from "@/lib/project-status";
 export const maxDuration = 300;
 import { PLATFORM_SPECS } from "@/lib/platform-specs";
 import { getSignedGetUrl } from "@/lib/s3";
-import { overlayLogo, fetchImageBuffer } from "@/lib/overlay-logo";
+import { fetchImageBuffer } from "@/lib/overlay-logo";
+import { brandStylePromptSuffix } from "@/lib/logo-overlay";
 import { uploadBuffer, hasS3Config } from "@/lib/s3";
 import { captionSpecText, isInfoShot } from "@/lib/generate/info-shots";
 import { BLANKET_TEXT_BAN, PRESERVE_PRODUCT_LETTERING, shotPreservesProductLettering } from "@/lib/generate/product-lettering";
@@ -321,46 +322,23 @@ async function reuploadGeneratedImage(input: {
 }
 
 /**
- * Re-upload a generated image to R2 (so it doesn't expire) and optionally apply a
- * brand logo overlay for non-FREE users. Returns the final URL and updates the
- * generatedImage DB record in place.
+ * Re-upload a generated image so the provider URL cannot expire.
+ * The stored file stays clean. Logo overlay is a later export step and must
+ * not be written back onto generatedImage.url.
  * `sourceBuffer` is the image to store, including a spec caption already drawn on it.
  */
 async function postProcessImage(
   imageUrl: string,
   mimeType: string,
   generatedImageId: string,
-  brandPreset: { logoUrl?: string | null } | null,
-  quotaTier: string,
   sourceBuffer?: Buffer,
 ): Promise<string> {
-  let finalUrl = await reuploadGeneratedImage({
+  return reuploadGeneratedImage({
     sourceUrl: imageUrl,
     buffer: sourceBuffer,
     mimeType,
     generatedImageId,
   });
-
-  // Apply brand logo overlay if present (non-FREE users)
-  const presetLogo = brandPreset?.logoUrl;
-  if (presetLogo && quotaTier !== "FREE") {
-    try {
-      const imageBuf = await fetchImageBuffer(finalUrl);
-      const logoUrl = await getSignedGetUrl(presetLogo).catch(() => presetLogo);
-      const logoBuf = await fetchImageBuffer(logoUrl);
-      const overlaid = await overlayLogo(imageBuf, logoBuf);
-      if (hasS3Config()) {
-        const { publicUrl: newUrl } = await uploadBuffer(overlaid, "image/png", "generated/");
-        await db.generatedImage.update({
-          where: { id: generatedImageId },
-          data: { url: newUrl, s3Key: newUrl },
-        });
-        finalUrl = newUrl;
-      }
-    } catch { /* keep un-overlaid image */ }
-  }
-
-  return finalUrl;
 }
 
 /**
@@ -1028,8 +1006,6 @@ export async function generateDetailPack(input: {
           providerUrl,
           "image/png",
           imageId,
-          null,
-          "FREE",
           captioned ?? (posterJob && source ? source : undefined),
         );
       } catch (error) {
@@ -1606,11 +1582,7 @@ export async function POST(req: Request) {
       where: { id: brandPresetId, userId },
     });
     if (brandPreset) {
-      const colors = (brandPreset.colors as string[]) ?? [];
-      const colorHint = colors.length > 0
-        ? `, brand colors: ${colors.slice(0, 3).join(", ")}`
-        : "";
-      prompt = `${prompt}, brand identity: "${brandPreset.name}"${colorHint}, consistent with brand visual style, professional product photography`;
+      prompt = `${prompt}${brandStylePromptSuffix(brandPreset)}`;
     }
   }
 
@@ -1885,8 +1857,6 @@ export async function POST(req: Request) {
             output.url,
             output.mimeType ?? "image/png",
             placeholder.id,
-            brandPreset,
-            spendTier,
           );
           generatedIds.push(placeholder.id);
           producedCount += 1;
@@ -2001,8 +1971,6 @@ export async function POST(req: Request) {
           output.url,
           output.mimeType ?? "image/png",
           placeholder.id,
-          brandPreset,
-          spendTier,
         );
         generatedIds.push(placeholder.id);
         producedCount += 1;

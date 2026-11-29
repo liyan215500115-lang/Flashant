@@ -74,6 +74,8 @@ model ImageProject {
   activePackKey         String?
   activePackStartedAt   DateTime?
   activePackSettled     Boolean            @default(false)
+  /// Finishing recipe only. Composited pixels are never stored on image rows.
+  logoOverlay           Json?
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
