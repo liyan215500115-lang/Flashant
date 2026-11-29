@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,7 @@ interface Project {
 export default function PublishPage() {
   const { t } = useT();
   const params = useParams<{ id: string }>();
+  const publishLogo = useSearchParams().get("variant") === "logo";
 
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
@@ -187,6 +188,7 @@ export default function PublishPage() {
           imageProjectId: project!.id,
           generatedImageIds: Array.from(selectedImages),
           platforms: publishableSelected.map((p) => p.platform),
+          ...(publishLogo ? { overlay: true } : {}),
         }),
       });
 
@@ -248,6 +250,11 @@ export default function PublishPage() {
         <p className="text-sm text-muted-foreground mt-1">
           {t("publish.desc")}
         </p>
+        {publishLogo && (
+          <p className="text-sm text-zinc-700 mt-2" data-testid="publish-logo-note">
+            {t("publish.logoVersionNote")}
+          </p>
+        )}
       </div>
 
       {error && (

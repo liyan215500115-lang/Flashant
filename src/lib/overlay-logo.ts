@@ -1,40 +1,84 @@
 import "server-only";
 import sharp from "sharp";
+import {
+  LOGO_OPACITY,
+  LOGO_PAD_ALPHA,
+  LOGO_PAD_RADIUS,
+  logoPlacement,
+  type LogoCorner,
+  type LogoSizeTier,
+} from "@/lib/logo-overlay";
+
+export interface OverlayLogoOptions {
+  corner?: LogoCorner;
+  size?: LogoSizeTier;
+  lightPad?: boolean;
+}
 
 /**
- * Overlay a brand logo onto a generated product image.
- * Logo placed in top-left corner with 24px margin, 120px wide (keeps aspect ratio).
- * Returns a PNG buffer.
+ * Composite a logo onto a copy of an image. Returns a new PNG buffer.
+ * Callers must not write this buffer back over the stored original.
+ * Default: bottom-right, 20% of the short side, 5% margin, fully opaque, no pad.
  */
 export async function overlayLogo(
   imageBuffer: Buffer,
   logoBuffer: Buffer,
-  options?: { logoWidth?: number; margin?: number }
+  options?: OverlayLogoOptions,
 ): Promise<Buffer> {
-  const logoWidth = options?.logoWidth ?? 120;
-  const margin = options?.margin ?? 24;
+  const base = sharp(imageBuffer, { failOn: "none" });
+  const imageMeta = await base.metadata();
+  const logoMeta = await sharp(logoBuffer, { failOn: "none" }).metadata();
+  const imageWidth = imageMeta.width ?? 1;
+  const imageHeight = imageMeta.height ?? 1;
+  const placement = logoPlacement({
+    imageWidth,
+    imageHeight,
+    logoWidth: logoMeta.width ?? 1,
+    logoHeight: logoMeta.height ?? 1,
+    corner: options?.corner ?? "br",
+    size: options?.size ?? "m",
+    lightPad: options?.lightPad ?? false,
+  });
 
-  // Resize logo to target width, maintaining aspect ratio
-  const resizedLogo = await sharp(logoBuffer)
-    .resize({ width: logoWidth, withoutEnlargement: true })
-    .ensureAlpha(0.6) // 60% opacity for subtle watermark feel
+  if (placement.opacity !== LOGO_OPACITY) {
+    throw new Error("logo overlay opacity must stay fully opaque");
+  }
+
+  const logoWidth = Math.max(1, Math.round(placement.logo.width));
+  const logoHeight = Math.max(1, Math.round(placement.logo.height));
+  const resizedLogo = await sharp(logoBuffer, { failOn: "none" })
+    .resize({ width: logoWidth, height: logoHeight, fit: "fill" })
+    .ensureAlpha()
     .png()
     .toBuffer();
 
-  // Get resized logo dimensions
-  const logoMeta = await sharp(resizedLogo).metadata();
+  const layers: sharp.OverlayOptions[] = [];
+  if (placement.pad) {
+    const padWidth = Math.max(1, Math.round(placement.pad.width));
+    const padHeight = Math.max(1, Math.round(placement.pad.height));
+    const radius = Math.min(LOGO_PAD_RADIUS, Math.floor(Math.min(padWidth, padHeight) / 2));
+    const svg = Buffer.from(
+      `<svg width="${padWidth}" height="${padHeight}" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="${padWidth}" height="${padHeight}" rx="${radius}" ry="${radius}" fill="#ffffff" fill-opacity="${LOGO_PAD_ALPHA}"/></svg>`,
+    );
+    layers.push({
+      input: svg,
+      left: clampOffset(Math.round(placement.pad.left), imageWidth, padWidth),
+      top: clampOffset(Math.round(placement.pad.top), imageHeight, padHeight),
+    });
+  }
 
-  // Composite logo onto image
-  return sharp(imageBuffer)
-    .composite([
-      {
-        input: resizedLogo,
-        top: margin,
-        left: margin,
-      },
-    ])
-    .png()
-    .toBuffer();
+  layers.push({
+    input: resizedLogo,
+    left: clampOffset(Math.round(placement.logo.left), imageWidth, logoWidth),
+    top: clampOffset(Math.round(placement.logo.top), imageHeight, logoHeight),
+  });
+
+  return sharp(imageBuffer, { failOn: "none" }).composite(layers).png().toBuffer();
+}
+
+function clampOffset(offset: number, imageSpan: number, markSpan: number): number {
+  const max = Math.max(0, imageSpan - markSpan);
+  return Math.min(max, Math.max(0, offset));
 }
 
 /**

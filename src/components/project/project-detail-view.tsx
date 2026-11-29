@@ -17,7 +17,9 @@ import {
 } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 import { AiEditLink } from "@/components/project/ai-edit-link";
+import { LogoMark } from "@/components/project/logo-mark";
 import { QuotaRemainingBadge } from "@/components/project/quota-badge";
+import type { LogoCorner, LogoSizeTier } from "@/lib/logo-overlay";
 import "./project-detail.css";
 import { fillTemplate } from "@/lib/generated-image-display";
 import {
@@ -176,6 +178,8 @@ export function ProjectDetailView({
   generating,
   viewport: viewportProp,
   onDownloadAll,
+  publishAsks,
+  onPublishAsk,
   onEnterSelect,
   onExitSelect,
   onDeleteProject,
@@ -187,11 +191,18 @@ export function ProjectDetailView({
   onAddText,
   onRegenerateSelected,
   onBatchDelete,
+  onOpenOverlay,
+  onOverlaySelected,
+  onToggleLogoPreview,
+  showLogoPreviewToggle,
+  logoPreview,
+  logoMark,
   onReorder,
   onDropOriginal,
   onShotLoad,
   onShotError,
   footer,
+  overlay,
 }: {
   projectId: string;
   title: string;
@@ -205,6 +216,8 @@ export function ProjectDetailView({
   generating: boolean;
   viewport?: DetailViewport;
   onDownloadAll: () => void;
+  publishAsks: boolean;
+  onPublishAsk: () => void;
   onEnterSelect: () => void;
   onExitSelect: () => void;
   onDeleteProject: () => void;
@@ -216,11 +229,18 @@ export function ProjectDetailView({
   onAddText: () => void;
   onRegenerateSelected: () => void;
   onBatchDelete: () => void;
+  onOpenOverlay: () => void;
+  onOverlaySelected: () => void;
+  onToggleLogoPreview: () => void;
+  showLogoPreviewToggle: boolean;
+  logoPreview: boolean;
+  logoMark: { url: string; corner: LogoCorner; size: LogoSizeTier; lightPad: boolean; imageIds: ReadonlySet<string> } | null;
   onReorder?: (fromId: string, toId: string) => void;
   onDropOriginal?: (payload: { url: string; name: string; productImageId: string }) => void;
   onShotLoad?: (id: string) => void;
   onShotError?: (id: string) => void;
   footer?: ReactNode;
+  overlay?: ReactNode;
 }) {
   const { t } = useT();
   const measured = useDetailViewport();
@@ -315,6 +335,15 @@ export function ProjectDetailView({
                 <button
                   type="button"
                   className="pd-btn pd-btn-outline"
+                  data-testid="action-overlay-selected"
+                  disabled={selectedCount === 0}
+                  onClick={() => run(selectedCount > 0, onOverlaySelected)}
+                >
+                  {t("detail.logoOverlay")}
+                </button>
+                <button
+                  type="button"
+                  className="pd-btn pd-btn-outline"
                   data-testid="action-add-text"
                   disabled={selectedCount === 0}
                   onClick={() => run(selectedCount > 0, onAddText)}
@@ -364,6 +393,11 @@ export function ProjectDetailView({
                     href={`/projects/${projectId}/publish`}
                     className="pd-btn pd-btn-outline"
                     data-testid="action-publish"
+                    onClick={(event) => {
+                      if (!publishAsks) return;
+                      event.preventDefault();
+                      onPublishAsk();
+                    }}
                   >
                     <ShoppingBag size={16} strokeWidth={1.8} aria-hidden="true" />
                     {t("detail.publishShopify")}
@@ -424,7 +458,28 @@ export function ProjectDetailView({
                 </span>
               )}
             </h2>
-            {generating && <p className="pd-generating">{t("detail.generating")}</p>}
+            <div className="pd-gallery-actions">
+              {generating && <p className="pd-generating">{t("detail.generating")}</p>}
+              {showLogoPreviewToggle && (
+                <button
+                  type="button"
+                  className={logoPreview ? "pd-logo-toggle is-on" : "pd-logo-toggle"}
+                  data-testid="logo-preview-toggle"
+                  aria-pressed={logoPreview}
+                  onClick={onToggleLogoPreview}
+                >
+                  {logoPreview ? t("detail.logoPreviewExit") : t("detail.logoPreview")}
+                </button>
+              )}
+              <button
+                type="button"
+                className="pd-btn pd-btn-outline pd-logo-open"
+                data-testid="action-overlay"
+                onClick={onOpenOverlay}
+              >
+                {t("detail.logoOverlay")}
+              </button>
+            </div>
           </header>
 
           {empty === "full" ? (
@@ -436,7 +491,7 @@ export function ProjectDetailView({
                 return (
                   <li key={shot.id}>
                     <div
-                      className={`pd-shot${editMode ? " is-select" : ""}${selected ? " is-selected" : ""}`}
+                      className={`pd-shot${editMode ? " is-select" : ""}${selected ? " is-selected" : ""}${logoPreview ? " is-logo-preview" : ""}`}
                       data-testid="shot"
                       data-shot-id={shot.id}
                       data-kind={shot.kind}
@@ -469,6 +524,16 @@ export function ProjectDetailView({
                             {t("detail.imageUnavailable")}
                           </span>
                         )}
+                        {logoPreview && logoMark && shot.src && logoMark.imageIds.has(shot.id) && (
+                          <LogoMark
+                            logoUrl={logoMark.url}
+                            corner={logoMark.corner}
+                            size={logoMark.size}
+                            lightPad={logoMark.lightPad}
+                            frameWidth={1000}
+                            frameHeight={1000}
+                          />
+                        )}
                       </button>
                       {shot.kind === "original" && (
                         <span className="pd-shot-tag">{t("detail.originalBadge")}</span>
@@ -478,7 +543,7 @@ export function ProjectDetailView({
                           <Check size={14} strokeWidth={2.4} />
                         </span>
                       )}
-                      {!editMode && (
+                      {!editMode && !logoPreview && (
                         <div className="pd-shot-dock">
                           {shot.src && (
                             <button
@@ -550,6 +615,7 @@ export function ProjectDetailView({
         </section>
         {footer}
       </div>
+      {overlay}
     </div>
   );
 }

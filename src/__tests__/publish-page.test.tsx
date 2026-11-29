@@ -10,6 +10,7 @@ import { NextRequest } from "next/server";
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "proj_lotion" }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 import PublishPage from "@/app/(dashboard)/projects/[id]/publish/page";

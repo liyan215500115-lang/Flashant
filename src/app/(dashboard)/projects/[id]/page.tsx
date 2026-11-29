@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,6 +11,19 @@ import {
   ProjectDetailView,
   type DetailShotModel,
 } from "@/components/project/project-detail-view";
+import { LogoChoiceSheet } from "@/components/project/logo-choice-sheet";
+import { LogoMark } from "@/components/project/logo-mark";
+import { LogoOverlayPanel } from "@/components/project/logo-overlay-panel";
+import {
+  activeBrandLogo,
+  defaultLogoOverlay,
+  initialApplyIds,
+  logoPanelMode,
+  overlayAppliesToImage,
+  parseLogoOverlay,
+  type LogoExportChoice,
+  type LogoOverlaySettings,
+} from "@/lib/logo-overlay";
 
 import {
   AlertCircle,
@@ -75,11 +88,18 @@ interface Task {
   createdAt: string;
 }
 
+interface BrandLogo {
+  id: string;
+  logoUrl: string | null;
+}
+
 interface Project {
   id: string;
   title: string;
   status: string;
   errorMessage: string | null;
+  brandPresetId?: string | null;
+  logoOverlay?: unknown;
   productImages: ProductImage[];
   generatedImages: GeneratedImage[];
   promptTemplate: { id: string; name: string; nameZh: string; category: string } | null;
@@ -88,6 +108,7 @@ interface Project {
 
 export default function ProductDetailPage() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -98,7 +119,14 @@ export default function ProductDetailPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [editingImage, setEditingImage] = useState<{ url: string; name: string; productImageId: string } | null>(null);
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ id: string; src: string; kind: "original" | "generated"; width: number; height: number } | null>(null);
+  const [brandLogos, setBrandLogos] = useState<BrandLogo[]>([]);
+  const [overlaySettings, setOverlaySettings] = useState<LogoOverlaySettings | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelSelection, setPanelSelection] = useState<string[] | null>(null);
+  const [logoPreview, setLogoPreview] = useState(false);
+  const [overlaySaving, setOverlaySaving] = useState(false);
+  const [exportChoice, setExportChoice] = useState<{ kind: "download" | "publish"; imageIds: string[] } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [brokenIds, setBrokenIds] = useState<Set<string>>(new Set());
   const [loadedIds, setLoadedIds] = useState<Set<string>>(new Set());
@@ -141,7 +169,8 @@ export default function ProductDetailPage() {
   }
 
   const fetchProject = useCallback(async () => {
-    const loaded = await loadProjectWithRetry({
+    const [loaded, presetPayload] = await Promise.all([
+      loadProjectWithRetry({
       hasVisibleProject: () => Boolean(projectRef.current),
       fetchProject: async () => {
         const res = await fetch(`/api/products/${params.id}`);
@@ -150,10 +179,17 @@ export default function ProductDetailPage() {
         if (!data?.project?.id) return null;
         return data.project as Project;
       },
-    });
+    }),
+      fetch("/api/brand-presets")
+        .then(async (res) => (res.ok ? res.json() : { presets: [] }))
+        .catch(() => ({ presets: [] })),
+    ]);
+    const presets = Array.isArray(presetPayload?.presets) ? presetPayload.presets as BrandLogo[] : [];
+    setBrandLogos(presets.filter((preset) => Boolean(preset.logoUrl)));
     if (loaded.ok) {
       projectRef.current = loaded.project;
       setProject(loaded.project);
+      setOverlaySettings(parseLogoOverlay(loaded.project.logoOverlay, loaded.project.brandPresetId ?? null));
       setError(projectGenerationError(loaded.project, t("error.generateFailed"), locale));
       setLoading(false);
       return;
@@ -167,6 +203,14 @@ export default function ProductDetailPage() {
   useEffect(() => {
     fetchProject();
   }, [fetchProject]);
+
+  const openOverlay = searchParams.get("overlay") === "open";
+  useEffect(() => {
+    if (!openOverlay || !project?.id) return;
+    setPanelSelection(null);
+    setPanelOpen(true);
+    router.replace(`/projects/${project.id}`, { scroll: false });
+  }, [openOverlay, project?.id, router]);
 
   const refreshQuota = useCallback(() => {
     const request = quotaRequest.current + 1;
@@ -491,25 +535,129 @@ export default function ProductDetailPage() {
     });
   }
 
-  function downloadOne(id: string) {
-    const img = succeededImages.find((image) => image.id === id);
-    if (img) {
-      const src = downloadableGeneratedSrc(img, loadState) ?? displayForGeneratedImage(img).src;
-      if (!src) return;
-      void downloadUrls([{ url: src, fileName: `flashant-${img.id.slice(0, 8)}.png` }]).then(({ failed }) => {
-        if (failed > 0) toast.error(t("detail.downloadFailed"));
-      });
-      return;
-    }
-    const original = detailProject.productImages.find((pi) => pi.id === id);
-    if (!original?.originalUrl) return;
-    void downloadUrls([{
-      url: original.originalUrl,
-      fileName: original.fileName || `flashant-${id.slice(0, 8)}.png`,
-    }]).then(({ failed }) => {
-      if (failed > 0) toast.error(t("detail.downloadFailed"));
+  const recipe = overlaySettings ?? parseLogoOverlay(project.logoOverlay, project.brandPresetId ?? null);
+  const activeLogo = activeBrandLogo(brandLogos, recipe.brandPresetId);
+  const hasLogo = Boolean(activeLogo?.logoUrl);
+  const succeededIds = succeededImages.map((image) => image.id);
+  const logoImageIds = new Set(
+    shots
+      .filter((shot) => overlayAppliesToImage({
+        imageId: shot.id,
+        kind: shot.kind,
+        settings: recipe,
+        succeededIds,
+      }))
+      .map((shot) => shot.id),
+  );
+
+  function cleanFiles(ids: string[]) {
+    return ids.flatMap((id) => {
+      const img = succeededImages.find((image) => image.id === id);
+      if (img) {
+        const src = downloadableGeneratedSrc(img, loadState) ?? displayForGeneratedImage(img).src;
+        return src ? [{ url: src, fileName: `flashant-${img.id.slice(0, 8)}.png` }] : [];
+      }
+      const original = detailProject.productImages.find((pi) => pi.id === id);
+      if (!original?.originalUrl) return [];
+      return [{ url: original.originalUrl, fileName: original.fileName || `flashant-${id.slice(0, 8)}.png` }];
     });
   }
+
+  function runCleanDownload(ids: string[]) {
+    const items = cleanFiles(ids);
+    if (items.length === 0) return;
+    void downloadUrls(items).then(({ failed }) => {
+      if (failed > 0) {
+        toast.error(items.length > 1 ? fill("detail.downloadSomeFailed", { count: failed }) : t("detail.downloadFailed"));
+      }
+    });
+  }
+
+  function askOrDownload(ids: string[]) {
+    if (ids.length === 0) return;
+    if (!hasLogo) {
+      runCleanDownload(ids);
+      return;
+    }
+    setExportChoice({ kind: "download", imageIds: ids });
+  }
+
+  async function rememberChoice(choice: LogoExportChoice) {
+    const next = { ...recipe, lastExportChoice: choice };
+    setOverlaySettings(next);
+    try {
+      await fetch(`/api/products/${detailProject.id}/logo-overlay`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+    } catch { /* the file choice still proceeds */ }
+  }
+
+  async function confirmExport(choice: LogoExportChoice) {
+    if (!exportChoice) return;
+    const pending = exportChoice;
+    setExportChoice(null);
+    await rememberChoice(choice);
+    if (pending.kind === "publish") {
+      router.push(choice === "logo"
+        ? `/projects/${detailProject.id}/publish?variant=logo`
+        : `/projects/${detailProject.id}/publish`);
+      return;
+    }
+    if (choice === "clean") {
+      runCleanDownload(pending.imageIds);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/products/${detailProject.id}/logo-export`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ choice, imageIds: pending.imageIds }),
+      });
+      if (!res.ok) throw new Error("export");
+      const blob = await res.blob();
+      const named = res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1];
+      downloadBlob(blob, named || (choice === "both" ? "flashant-original-and-logo.zip" : "flashant-logo.png"));
+    } catch {
+      toast.error(t("detail.downloadFailed"));
+    }
+  }
+
+  async function saveOverlay(next: LogoOverlaySettings) {
+    setOverlaySaving(true);
+    try {
+      const res = await fetch(`/api/products/${detailProject.id}/logo-overlay`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (!res.ok) throw new Error("save");
+      const data = await res.json();
+      setOverlaySettings(parseLogoOverlay(data.logoOverlay, next.brandPresetId));
+      setPanelOpen(false);
+      setLogoPreview(false);
+    } catch {
+      toast.error(t("detail.logoSaveFailed"));
+    } finally {
+      setOverlaySaving(false);
+    }
+  }
+
+  const panelMode = logoPanelMode({
+    hasLogo,
+    generatedCount: succeededImages.length,
+    originalCount: project.productImages.length,
+  });
+  const initialChecked = initialApplyIds({
+    settings: recipe,
+    succeededIds,
+    originalIds: project.productImages.map((image) => image.id),
+    presetFromSelection: panelSelection,
+  });
+  const choicePreviewSrc = exportChoice
+    ? shots.find((shot) => exportChoice.imageIds.includes(shot.id) && shot.src)?.src ?? null
+    : null;
 
   function deleteShot(id: string) {
     const original = detailProject.productImages.some((pi) => pi.id === id);
@@ -590,16 +738,9 @@ export default function ProductDetailPage() {
         selectedIds={selectedIds}
         quota={quotaModel}
         generating={generatingIds.size > 0}
-        onDownloadAll={() => {
-          void downloadUrls(
-            downloadableShots.map(({ img, src }) => ({
-              url: src,
-              fileName: `flashant-${img.id.slice(0, 8)}.png`,
-            })),
-          ).then(({ failed }) => {
-            if (failed > 0) toast.error(fill("detail.downloadSomeFailed", { count: failed }));
-          });
-        }}
+        onDownloadAll={() => askOrDownload(downloadableShots.map(({ img }) => img.id))}
+        publishAsks={hasLogo}
+        onPublishAsk={() => setExportChoice({ kind: "publish", imageIds: downloadableShots.map(({ img }) => img.id) })}
         onEnterSelect={() => setEditMode(true)}
         onExitSelect={() => {
           setEditMode(false);
@@ -616,10 +757,10 @@ export default function ProductDetailPage() {
         }}
         onOpenShot={(id) => {
           const shot = shots.find((item) => item.id === id);
-          if (shot?.src) setLightboxUrl(shot.src);
+          if (shot?.src) setLightbox({ id: shot.id, src: shot.src, kind: shot.kind, width: 1000, height: 1000 });
         }}
         onEditShot={editShot}
-        onDownloadShot={downloadOne}
+        onDownloadShot={(id) => askOrDownload([id])}
         onDeleteShot={deleteShot}
         onAddText={() => {
           const img = succeededImages.find((image) => selectedIds.has(image.id));
@@ -638,6 +779,24 @@ export default function ProductDetailPage() {
           setSelectedIds(new Set());
         }}
         onBatchDelete={() => setImageDeleteTarget({ kind: "batch" })}
+        onOpenOverlay={() => {
+          setPanelSelection(null);
+          setPanelOpen(true);
+        }}
+        onOverlaySelected={() => {
+          setPanelSelection([...selectedIds]);
+          setPanelOpen(true);
+        }}
+        onToggleLogoPreview={() => setLogoPreview((current) => !current)}
+        showLogoPreviewToggle={hasLogo && succeededImages.length > 0}
+        logoPreview={logoPreview && hasLogo}
+        logoMark={logoPreview && activeLogo?.logoUrl ? {
+          url: activeLogo.logoUrl,
+          corner: recipe.corner,
+          size: recipe.size,
+          lightPad: recipe.lightPad,
+          imageIds: logoImageIds,
+        } : null}
         onReorder={handleReorder}
         onDropOriginal={(payload) => setEditingImage(payload)}
         onShotLoad={(id) => {
@@ -646,25 +805,74 @@ export default function ProductDetailPage() {
         }}
         onShotError={rememberBroken}
         footer={notices}
+        overlay={(
+          <>
+            {panelOpen && (
+              <LogoOverlayPanel
+                mode={panelMode}
+                projectId={project.id}
+                shots={shots.map((shot) => ({ id: shot.id, kind: shot.kind, src: shot.src, alt: shot.alt }))}
+                presets={brandLogos.flatMap((preset) => preset.logoUrl ? [{ id: preset.id, logoUrl: preset.logoUrl }] : [])}
+                initial={recipe}
+                initialChecked={initialChecked}
+                saving={overlaySaving}
+                onClose={() => setPanelOpen(false)}
+                onSave={(next) => { void saveOverlay(next); }}
+              />
+            )}
+            {exportChoice && (
+              <LogoChoiceSheet
+                kind={exportChoice.kind}
+                single={exportChoice.imageIds.length === 1}
+                lastChoice={recipe.lastExportChoice}
+                preview={activeLogo?.logoUrl && choicePreviewSrc ? {
+                  src: choicePreviewSrc,
+                  logoUrl: activeLogo.logoUrl,
+                  corner: recipe.corner,
+                  size: recipe.size,
+                  lightPad: recipe.lightPad,
+                } : null}
+                onCancel={() => setExportChoice(null)}
+                onConfirm={(choice) => { void confirmExport(choice); }}
+              />
+            )}
+          </>
+        )}
       />
 
-      {lightboxUrl && !textEditImg && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex flex-col items-center justify-center gap-4 cursor-pointer" onClick={() => setLightboxUrl(null)}>
-          <img src={lightboxUrl} alt="" className="max-w-[90vw] max-h-[80vh] rounded-xl shadow-2xl"
-            onClick={(e) => e.stopPropagation()} />
+      {lightbox && !textEditImg && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex flex-col items-center justify-center gap-4 cursor-pointer" onClick={() => setLightbox(null)}>
+          <div className="project-detail relative inline-block" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={lightbox.src}
+              alt=""
+              className="max-w-[90vw] max-h-[80vh] rounded-xl shadow-2xl block"
+              onLoad={(event) => {
+                const img = event.currentTarget;
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                  setLightbox((current) => current
+                    ? { ...current, width: img.naturalWidth, height: img.naturalHeight }
+                    : current);
+                }
+              }}
+            />
+            {logoPreview && activeLogo?.logoUrl && logoImageIds.has(lightbox.id) && (
+              <LogoMark
+                logoUrl={activeLogo.logoUrl}
+                corner={recipe.corner}
+                size={recipe.size}
+                lightPad={recipe.lightPad}
+                frameWidth={lightbox.width}
+                frameHeight={lightbox.height}
+              />
+            )}
+          </div>
           <button
             type="button"
             className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-sm font-medium text-zinc-900 shadow-lg cursor-pointer"
             onClick={(e) => {
               e.stopPropagation();
-              const generated = project.generatedImages.find((img) => img.url === lightboxUrl || displayForGeneratedImage(img).src === lightboxUrl);
-              const original = project.productImages.find((img) => img.originalUrl === lightboxUrl);
-              const fileName = generated
-                ? `flashant-${generated.id.slice(0, 8)}.png`
-                : original?.fileName || "flashant-image.png";
-              void downloadUrls([{ url: lightboxUrl, fileName }]).then(({ failed }) => {
-                if (failed > 0) toast.error(t("detail.downloadFailed"));
-              });
+              askOrDownload([lightbox.id]);
             }}
           >
             <Download size={16} />

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { Store, User, Plug, Palette, CreditCard } from "lucide-react";
 import { BrandPresetsCard } from "@/components/settings/brand-presets-card";
+import { SettingsReturnBar } from "@/components/settings/settings-return-bar";
 import { ProfileEditCard } from "@/components/settings/profile-edit-card";
 import { Suspense } from "react";
 import { getTranslator } from "@/lib/locale.server";
@@ -84,6 +85,8 @@ export default async function SettingsPage() {
 
         {/* Brand Presets */}
         <Suspense fallback={null}>
+          <div id="brand-presets">
+          <SettingsReturnBar />
           <BrandPresetsCard
             userId={userId}
             labels={{
@@ -105,6 +108,7 @@ export default async function SettingsPage() {
               saving: t("settings.brandSaving"),
             }}
           />
+          </div>
         </Suspense>
 
         {/* Billing */}
