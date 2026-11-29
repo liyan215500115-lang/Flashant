@@ -1,10 +1,11 @@
 import { auth } from "@/lib/auth";
 import { chooseAuthOrigin } from "@/lib/auth-base-url";
-import { isPublicCrawlerPath, isPublicLegalPath, normalizePathname } from "@/lib/legal/paths";
+import { isPublicCrawlerPath, isPublicLegalPath, normalizePathname, PUBLIC_AUTH_PATHS } from "@/lib/legal/paths";
+import { isPlanEntryPath, officialPricingHref, sessionFreeLegacyDestination } from "@/lib/site-paths";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/register", "/api/auth", "/api/webhooks"];
+const PUBLIC_PATHS = [...PUBLIC_AUTH_PATHS, "/api/auth", "/api/webhooks"];
 const API_AUTH_PATTERNS = [
   "/api/products",
   "/api/generate",
@@ -23,6 +24,16 @@ export async function proxy(request: NextRequest) {
   // ── i18n: apply locale from cookie ──
   const localeCookie = request.cookies.get("NEXT_LOCALE")?.value;
   const locale = localeCookie && ["en", "zh", "es", "pt-BR", "ja", "de", "fr", "ko", "ar", "it"].includes(localeCookie) ? localeCookie : "en";
+
+  const legacy = sessionFreeLegacyDestination(pathname);
+  if (legacy) {
+    const url = request.nextUrl.clone();
+    url.pathname = legacy;
+    url.search = "";
+    const res = NextResponse.redirect(url, 308);
+    res.cookies.set("NEXT_LOCALE", locale, { path: "/", maxAge: 31536000 });
+    return res;
+  }
 
   // /aup is a permanent alias of the Acceptable Use Policy.
   if (normalizePathname(pathname) === "/aup") {
@@ -69,6 +80,14 @@ export async function proxy(request: NextRequest) {
 
   // ── Page routes: redirect to login if no session ──
   const session = await auth();
+  if (isPlanEntryPath(pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = officialPricingHref(Boolean(session?.user?.id));
+    url.search = "";
+    const res = NextResponse.redirect(url, 308);
+    res.cookies.set("NEXT_LOCALE", locale, { path: "/", maxAge: 31536000 });
+    return res;
+  }
   if (!session?.user?.id) {
     const origin = chooseAuthOrigin({
       env: process.env,

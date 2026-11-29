@@ -430,11 +430,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Select target platform and scene mode. AI auto-matches platform image specs and generates compliant product images",
-    "step2Tip": "14 major e-commerce platforms supported, auto-adapts size and background",
+    "step2Desc": "Escolha um estilo. A publicação é só no Shopify, e você também pode gerar sem uma especificação.",
+    "step2Tip": "Só o Shopify permanece conectado. Gerar sem especificação está certo.",
     "step3Title": "One-Click Publish or Download",
-    "step3Desc": "Generated images can be published directly to Shopify / TikTok Shop, or downloaded locally for manual upload",
-    "step3Tip": "Publishable platforms auto-sync, others one-click download"
+    "step3Desc": "Baixe as imagens primeiro. Publicar no Shopify é opcional.",
+    "step3Tip": "Baixar é a ação principal. Publicar no Shopify é opcional."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -481,7 +481,7 @@
     },
     "trustCloud": {
       "title": "Baixe primeiro. Publique na Shopify quando estiver pronto.",
-      "subtitle": "Os downloads mantêm a imagem original. As notas de tamanho e nome de arquivo para Amazon, TikTok Shop e outras plataformas são só referência — elas não redimensionam, não convertem o formato e não tornam o anúncio conforme.",
+      "subtitle": "Os downloads mantêm a imagem original. A publicação é só no Shopify, e o download não muda o tamanho.",
       "badge": "Baixe primeiro",
       "more": "+10 mais",
       "modalTitle": "Plataformas"
@@ -533,7 +533,7 @@
       },
       "step2": {
         "title": "Escolha um estilo",
-        "desc": "Escolha um visual. Você pode indicar uma plataforma de destino para notas de tamanho e nome de arquivo."
+        "desc": "Escolha o visual. Publicar é só no Shopify, e você também pode gerar sem especificação."
       },
       "step3": {
         "title": "Baixar",
@@ -563,7 +563,7 @@
         },
         "compliance": {
           "label": "Regras do anúncio",
-          "old": "Você revisa cada plataforma",
+          "old": "Você revisa o anúncio do Shopify",
           "new": "Notas de tamanho e nome de arquivo na exportação; você ainda revisa o anúncio"
         }
       },
@@ -592,7 +592,7 @@
           "desc": "Para começar",
           "feature1": "10 / mês",
           "feature2": "5 modelos de cena",
-          "feature3": "Notas de tamanho e nome de arquivo para as principais plataformas",
+          "feature3": "Notas de tamanho e nome de arquivo para o Shopify",
           "feature4": "Ajuda de prompt com IA"
         },
         "pro": {

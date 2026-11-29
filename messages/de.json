@@ -430,11 +430,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Select target platform and scene mode. AI auto-matches platform image specs and generates compliant product images",
-    "step2Tip": "14 major e-commerce platforms supported, auto-adapts size and background",
+    "step2Desc": "Wähle einen Stil. Veröffentlichen geht nur zu Shopify, und du kannst auch ohne Spezifikation erzeugen.",
+    "step2Tip": "Nur Shopify bleibt verbunden. Erzeugen ohne Spezifikation ist möglich.",
     "step3Title": "One-Click Publish or Download",
-    "step3Desc": "Generated images can be published directly to Shopify / TikTok Shop, or downloaded locally for manual upload",
-    "step3Tip": "Publishable platforms auto-sync, others one-click download"
+    "step3Desc": "Lade die Bilder zuerst herunter. Veröffentlichen zu Shopify ist optional.",
+    "step3Tip": "Download ist die Hauptaktion. Veröffentlichen zu Shopify ist optional."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -481,7 +481,7 @@
     },
     "trustCloud": {
       "title": "Zuerst herunterladen. Auf Shopify veröffentlichen, wenn Sie bereit sind.",
-      "subtitle": "Downloads behalten das Originalbild. Größen- und Dateinamenhinweise für Amazon, TikTok Shop und andere Plattformen dienen nur als Referenz — sie ändern weder Größe noch Format und machen ein Listing nicht regelkonform.",
+      "subtitle": "Downloads behalten das Originalbild. Veröffentlichen geht nur zu Shopify, und der Download ändert die Größe nicht.",
       "badge": "Zuerst herunterladen",
       "more": "+10 weitere",
       "modalTitle": "Plattformen"
@@ -533,7 +533,7 @@
       },
       "step2": {
         "title": "Stil wählen",
-        "desc": "Wählen Sie einen Look. Sie können eine Zielplattform für Größen- und Dateinamenhinweise angeben."
+        "desc": "Wähle den Look. Veröffentlichen geht nur zu Shopify, und du kannst auch ohne Spezifikation erzeugen."
       },
       "step3": {
         "title": "Herunterladen",
@@ -563,7 +563,7 @@
         },
         "compliance": {
           "label": "Listing-Regeln",
-          "old": "Sie prüfen jede Plattform",
+          "old": "Du prüfst das Shopify-Listing selbst",
           "new": "Größen- und Dateinamenhinweise beim Export; das Listing prüfen Sie weiterhin selbst"
         }
       },
@@ -592,7 +592,7 @@
           "desc": "Zum Einstieg",
           "feature1": "10 / Monat",
           "feature2": "5 Szenenvorlagen",
-          "feature3": "Größen- und Dateinamenhinweise für große Plattformen",
+          "feature3": "Shopify-Hinweise zu Größe und Dateiname",
           "feature4": "KI-Hilfe für Prompts"
         },
         "pro": {

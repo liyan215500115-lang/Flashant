@@ -13,7 +13,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
-import { Image, Download, Trash2, Loader2, X } from "lucide-react";
+import { Image, Download, Trash2, X, Sparkles } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 import { toast } from "sonner";
 
@@ -152,6 +152,14 @@ export default function AssetsPage() {
             <Image size={40} className="mx-auto mb-4 text-muted-foreground" />
             <h3 className="text-lg font-semibold mb-2">{t("assets.emptyTitle")}</h3>
             <p className="text-sm text-muted-foreground">{t("assets.emptyDesc")}</p>
+            <a
+              href="/studio"
+              data-testid="assets-go-generate"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand-900 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800"
+            >
+              <Sparkles size={16} />
+              {t("sidebar.studio")}
+            </a>
           </CardContent>
         </Card>
       ) : (

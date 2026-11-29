@@ -8,7 +8,7 @@ import { releaseGeneratingProject } from "@/lib/project-status";
 // Hobby Fluid Compute default and maximum are both 300 seconds.
 // Pro can be configured up to 800. This project is on Hobby, so do not exceed 300.
 export const maxDuration = 300;
-import { PLATFORM_SPECS } from "@/lib/platform-specs";
+import { generationPlatformSpec } from "@/lib/platform-specs";
 import { getSignedGetUrl } from "@/lib/s3";
 import { fetchImageBuffer } from "@/lib/overlay-logo";
 import { brandStylePromptSuffix } from "@/lib/logo-overlay";
@@ -1586,14 +1586,14 @@ export async function POST(req: Request) {
     }
   }
 
-  // Platform-specific prompt injection and dimensions
+  // Only Shopify still adds a spec. A saved Amazon/Etsy/TikTok value must not.
   let genWidth = 1024;
   let genHeight = 1024;
-  if (targetPlatform && PLATFORM_SPECS[targetPlatform]) {
-    const spec = PLATFORM_SPECS[targetPlatform];
-    prompt = `${prompt}, ${spec.promptSuffix}`;
-    genWidth = spec.width;
-    genHeight = spec.height;
+  const platformSpec = generationPlatformSpec(targetPlatform);
+  if (platformSpec) {
+    prompt = `${prompt}, ${platformSpec.promptSuffix}`;
+    genWidth = platformSpec.width;
+    genHeight = platformSpec.height;
   }
 
   // SDXL / fast models: simplify prompt to keyword format for better results

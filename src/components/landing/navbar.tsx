@@ -20,6 +20,9 @@ interface NavbarProps {
     workspace: string;
     settings: string;
     signOut: string;
+    studio?: string;
+    projects?: string;
+    assets?: string;
     currentPlan: string;
     language: string;
   };
@@ -177,22 +180,43 @@ export function Navbar({ user, subscription, locale, navLabels }: NavbarProps) {
                         </p>
                       )}
                     </div>
-                    <Link
+                    <a
+                      href="/studio"
+                      className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors"
+                    >
+                      <Sparkles size={15} />
+                      {navLabels.studio ?? "Studio"}
+                    </a>
+                    {/* Native anchor so a stuck client router cannot swallow the tap. */}
+                    {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+                    <a
+                      href="/projects"
+                      className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors"
+                    >
+                      <LayoutDashboard size={15} />
+                      {navLabels.projects ?? "Projects"}
+                    </a>
+                    <a
                       href="/dashboard"
-                      onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors"
                     >
                       <LayoutDashboard size={15} />
                       {navLabels.workspace}
-                    </Link>
-                    <Link
+                    </a>
+                    <a
+                      href="/assets"
+                      className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors"
+                    >
+                      <LayoutDashboard size={15} />
+                      {navLabels.assets ?? "Assets"}
+                    </a>
+                    <a
                       href="/settings"
-                      onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors"
                     >
                       <Globe size={15} />
                       {navLabels.settings}
-                    </Link>
+                    </a>
                     <div className="border-t border-zinc-100 mt-1 pt-1">
                       <button
                         onClick={() => {
@@ -261,9 +285,18 @@ export function Navbar({ user, subscription, locale, navLabels }: NavbarProps) {
           >
             {navLabels.pricing}
           </a>
-          {!user && (
+          {user ? (
+            <>
+              <a href="/studio" className="text-sm font-medium text-zinc-700 hover:text-brand-900">{navLabels.studio ?? "Studio"}</a>
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href="/projects" className="text-sm font-medium text-zinc-700 hover:text-brand-900">{navLabels.projects ?? "Projects"}</a>
+              <a href="/dashboard" className="text-sm font-medium text-zinc-700 hover:text-brand-900">{navLabels.workspace}</a>
+              <a href="/assets" className="text-sm font-medium text-zinc-700 hover:text-brand-900">{navLabels.assets ?? "Assets"}</a>
+              <a href="/settings" className="text-sm font-medium text-zinc-700 hover:text-brand-900">{navLabels.settings}</a>
+            </>
+          ) : (
             <Link
-              href="/login"
+              href="/register"
               onClick={() => setMobileOpen(false)}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-900 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800 transition-all"
             >

@@ -382,3 +382,16 @@ export const PUBLISHABLE_PLATFORMS = PLATFORM_LIST.filter((p) => p.publishable);
 export function getPlatformSpec(platform: string): PlatformImageSpec | undefined {
   return PLATFORM_SPECS[platform];
 }
+
+/**
+ * Spec that may be appended to a generation prompt.
+ * Saved values for retired platforms (Amazon, Etsy, TikTok Shop, and the rest)
+ * must not add their old prompt suffix or dimensions. Shopify is the only
+ * platform still offered in the studio.
+ */
+export function generationPlatformSpec(
+  platform: string | null | undefined,
+): PlatformImageSpec | undefined {
+  if (platform !== "SHOPIFY") return undefined;
+  return PLATFORM_SPECS.SHOPIFY;
+}

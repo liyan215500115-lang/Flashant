@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check } from "lucide-react";
+import { officialPricingHref } from "@/lib/site-paths";
 
 interface PlanDef {
   tier: "FREE" | "PRO" | "BUSINESS";
@@ -26,6 +27,7 @@ interface PricingCardsProps {
 
 export function PricingCards({
   currentPlan,
+  userLoggedIn = false,
   popularLabel,
   currentPlanLabel,
   getStartedLabel,
@@ -38,6 +40,7 @@ export function PricingCards({
 
   const isActive = (tier: string) =>
     activeTier?.toUpperCase() === tier.toUpperCase();
+  const planHref = officialPricingHref(userLoggedIn);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
@@ -46,8 +49,7 @@ export function PricingCards({
         const isReallyCurrent = currentPlan?.toUpperCase() === plan.tier.toUpperCase();
 
         return (
-          <button
-            type="button"
+          <div
             key={plan.tier}
             onClick={() => setSelectedTier(plan.tier)}
             className={`relative rounded-2xl border bg-white p-6 md:p-8 flex flex-col transition-all duration-200 text-left ${
@@ -93,11 +95,16 @@ export function PricingCards({
               ))}
             </ul>
 
-            <div className={`w-full rounded-xl px-4 py-2.5 text-sm font-medium text-center transition-colors ${
-              active
-                ? "bg-brand-900 text-white"
-                : "bg-zinc-900 text-white hover:bg-zinc-800"
-            }`}>
+            <a
+              href={planHref}
+              data-testid={`pricing-cta-${plan.tier}`}
+              onClick={(event) => event.stopPropagation()}
+              className={`w-full rounded-xl px-4 py-2.5 text-sm font-medium text-center transition-colors ${
+                active
+                  ? "bg-brand-900 text-white"
+                  : "bg-zinc-900 text-white hover:bg-zinc-800"
+              }`}
+            >
               {isReallyCurrent && active
                 ? goToWorkspaceLabel
                 : active && !isReallyCurrent
@@ -105,8 +112,8 @@ export function PricingCards({
                   : plan.highlighted
                     ? getStartedLabel
                     : learnMoreLabel}
-            </div>
-          </button>
+            </a>
+          </div>
         );
       })}
     </div>

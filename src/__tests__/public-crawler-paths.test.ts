@@ -13,6 +13,7 @@ vi.mock("@/lib/db", () => ({
   db: {},
 }));
 
+import { auth } from "@/lib/auth";
 import { proxy } from "@/proxy";
 
 const PUBLIC_PATHS = [
@@ -25,6 +26,10 @@ const PUBLIC_PATHS = [
   "/contact",
   "/privacy/",
   "/aup",
+  "/forgot-password",
+  "/reset-password",
+  "/login",
+  "/register",
 ];
 
 function requestFor(pathname: string) {
@@ -74,6 +79,23 @@ describe("public crawler and legal paths", () => {
     expect(location.startsWith("https://flashant.cn/login")).toBe(true);
     expect(location).not.toContain("vercel.app");
     expect(new URL(location).searchParams.get("callbackUrl")).toBe("/dashboard");
+  });
+
+  it("sends pricing aliases to sign-up when logged out and to billing when logged in", async () => {
+    const loggedOut = await proxy(requestFor("/pricing"));
+    expect(loggedOut.status).toBe(308);
+    expect(new URL(loggedOut.headers.get("location") ?? "", SITE_URL).pathname).toBe("/register");
+
+    vi.mocked(auth).mockResolvedValueOnce({ user: { id: "user_1" } } as never);
+    const loggedIn = await proxy(requestFor("/account"));
+    expect(loggedIn.status).toBe(308);
+    expect(new URL(loggedIn.headers.get("location") ?? "", SITE_URL).pathname).toBe("/settings/billing");
+  });
+
+  it("redirects the orphan project details page to the project", async () => {
+    const response = await proxy(requestFor("/projects/proj_1/details"));
+    expect(response.status).toBe(308);
+    expect(new URL(response.headers.get("location") ?? "", SITE_URL).pathname).toBe("/projects/proj_1");
   });
 
   it("allows the public pages in robots.txt and does not disallow them", () => {

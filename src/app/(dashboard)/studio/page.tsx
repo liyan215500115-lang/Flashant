@@ -10,7 +10,7 @@ import { StudioPreviewCanvas } from "@/components/studio/preview-canvas";
 import { StudioDetailPanel } from "@/components/studio/detail-panel";
 import { StudioPageHeader } from "@/components/studio/studio-page-header";
 import { useT } from "@/components/i18n-provider";
-import { PLATFORM_SPECS } from "@/lib/platform-specs";
+import { generationPlatformSpec } from "@/lib/platform-specs";
 import { toast } from "sonner";
 import { loadProjectWithRetry } from "@/lib/project-load";
 import { restoreStudioSession, studioDetailPanelVisible } from "@/lib/studio-session";
@@ -43,6 +43,8 @@ export default function StudioPage() {
   const searchParams = useSearchParams();
   const existingId = searchParams.get("projectId");
   const [projectId, setProjectId] = useState<string | null>(existingId);
+  const projectIdRef = useRef<string | null>(existingId);
+  const creatingRef = useRef<Promise<string | null> | null>(null);
   const [projectCreating, setProjectCreating] = useState(false);
   const [projectError, setProjectError] = useState("");
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -110,30 +112,43 @@ export default function StudioPage() {
     });
   }, []);
 
+  async function ensureProject(): Promise<string | null> {
+    if (projectIdRef.current) return projectIdRef.current;
+    if (creatingRef.current) return creatingRef.current;
+    const pending = (async () => {
+      setProjectError("");
+      try {
+        const res = await fetch("/api/products", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: productName || "" }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `Failed (${res.status})`);
+        }
+        const data = await res.json();
+        if (!data.project?.id) throw new Error("Invalid server response");
+        projectIdRef.current = data.project.id;
+        setProjectId(data.project.id);
+        return data.project.id as string;
+      } catch (err) {
+        setProjectError(err instanceof Error ? err.message : t("studio.projectError"));
+        return null;
+      }
+    })();
+    creatingRef.current = pending;
+    try {
+      return await pending;
+    } finally {
+      creatingRef.current = null;
+    }
+  }
+
   async function createProject() {
     setProjectCreating(true);
-    setProjectError("");
-    try {
-      const res = await fetch("/api/products", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || `Failed (${res.status})`);
-      }
-      const data = await res.json();
-      if (data.project?.id) {
-        setProjectId(data.project.id);
-      } else {
-        throw new Error("Invalid server response");
-      }
-    } catch (err) {
-      setProjectError(err instanceof Error ? err.message : t("studio.projectError"));
-    } finally {
-      setProjectCreating(false);
-    }
+    await ensureProject();
+    setProjectCreating(false);
   }
 
   useEffect(() => {
@@ -165,6 +180,7 @@ export default function StudioPage() {
     if (existingId) {
       // A projectId that arrives after the first paint must still restore this
       // project. A blank draft created before that id was visible must not win.
+      projectIdRef.current = existingId;
       setProjectId(existingId);
       setProjectCreating(false);
       setProjectError("");
@@ -212,23 +228,6 @@ export default function StudioPage() {
         cancelled = true;
       };
     }
-
-    setProjectCreating(true);
-    fetch("/api/products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) })
-      .then((r) => r.json())
-      .then((d) => {
-        if (cancelled) return;
-        if (d.project?.id) setProjectId(d.project.id);
-      })
-      .catch((e) => {
-        if (!cancelled) setProjectError(e.message);
-      })
-      .finally(() => {
-        if (!cancelled) setProjectCreating(false);
-      });
-    return () => {
-      cancelled = true;
-    };
   }, [existingId, refreshQuota]);
 
   // Cleanup polling timer on unmount
@@ -279,18 +278,8 @@ export default function StudioPage() {
   async function handleGenerate() {
     if (!selectedImage || isGenerating) return;
 
-    // Auto-create project on first generate if needed
-    let pid = projectId;
-    if (!pid) {
-      setProjectCreating(true);
-      try {
-        const r = await fetch("/api/products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: productName || "" }) });
-        const d = await r.json();
-        if (d.project?.id) { pid = d.project.id; setProjectId(pid); }
-        else { setProjectError("Failed to create project"); setProjectCreating(false); return; }
-      } catch (e) { setProjectError("Network error"); setProjectCreating(false); return; }
-      setProjectCreating(false);
-    }
+    const pid = projectIdRef.current ?? await ensureProject();
+    if (!pid) return;
 
     setIsGenerating(true);
     setGenerationError("");
@@ -399,9 +388,10 @@ export default function StudioPage() {
                 packEngineAuto.current = false;
                 setEngineType(engine);
               }}
+              resolveProjectId={ensureProject}
               onPlatformChange={(p) => {
                 setTargetPlatform(p);
-                const spec = PLATFORM_SPECS[p];
+                const spec = generationPlatformSpec(p);
                 if (spec?.languages?.[0]) setTargetLanguage(spec.languages[0].code);
               }}
               onLanguageChange={setTargetLanguage}

@@ -430,11 +430,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Select target platform and scene mode. AI auto-matches platform image specs and generates compliant product images",
-    "step2Tip": "14 major e-commerce platforms supported, auto-adapts size and background",
+    "step2Desc": "Scegli uno stile. La pubblicazione è solo su Shopify, e puoi generare anche senza una specifica.",
+    "step2Tip": "Resta collegato solo Shopify. Generare senza specifica va bene.",
     "step3Title": "One-Click Publish or Download",
-    "step3Desc": "Generated images can be published directly to Shopify / TikTok Shop, or downloaded locally for manual upload",
-    "step3Tip": "Publishable platforms auto-sync, others one-click download"
+    "step3Desc": "Scarica prima le immagini. Pubblicare su Shopify è facoltativo.",
+    "step3Tip": "Il download è l'azione principale. Pubblicare su Shopify è facoltativo."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -481,7 +481,7 @@
     },
     "trustCloud": {
       "title": "Prima il download. Pubblica su Shopify quando sei pronto.",
-      "subtitle": "I download conservano l'immagine originale. Le note su dimensioni e nome file per Amazon, TikTok Shop e le altre piattaforme sono solo un riferimento: non ridimensionano, non convertono e non rendono una scheda conforme.",
+      "subtitle": "I download conservano l'immagine originale. La pubblicazione è solo su Shopify e il download non ridimensiona il file.",
       "badge": "Prima il download",
       "more": "+10 altri",
       "modalTitle": "Piattaforme"
@@ -533,7 +533,7 @@
       },
       "step2": {
         "title": "Scegli uno stile",
-        "desc": "Scegli un look. Puoi aggiungere una piattaforma di destinazione per note su dimensioni e nome file."
+        "desc": "Scegli il look. La pubblicazione è solo su Shopify, e puoi generare anche senza specifica."
       },
       "step3": {
         "title": "Scarica",
@@ -563,7 +563,7 @@
         },
         "compliance": {
           "label": "Regole della scheda",
-          "old": "Controlli tu ogni piattaforma",
+          "old": "Controlli tu la scheda Shopify",
           "new": "Note su dimensioni e nome file in export; la scheda la controlli ancora tu"
         }
       },
@@ -592,7 +592,7 @@
           "desc": "Per iniziare",
           "feature1": "10 / mese",
           "feature2": "5 modelli di scena",
-          "feature3": "Note su dimensioni e nome file per le principali piattaforme",
+          "feature3": "Note su dimensioni e nome file per Shopify",
           "feature4": "Aiuto prompt con IA"
         },
         "pro": {

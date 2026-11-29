@@ -15,6 +15,7 @@ interface ProductImage {
 
 interface ImageUploadZoneProps {
   projectId: string | null;
+  resolveProjectId?: () => Promise<string | null>;
   currentImage: ProductImage | null;
   onImageChange: (image: ProductImage) => void;
   onAccessoryUpload?: (image: ProductImage) => void;
@@ -26,6 +27,7 @@ interface ImageUploadZoneProps {
 
 export function ImageUploadZone({
   projectId,
+  resolveProjectId,
   currentImage,
   onImageChange,
   onAccessoryUpload,
@@ -42,7 +44,7 @@ export function ImageUploadZone({
   const inputRef = useRef<HTMLInputElement>(null);
   const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB
 
-  async function uploadFile(file: File): Promise<ProductImage | null> {
+  async function uploadFile(file: File, activeProjectId: string): Promise<ProductImage | null> {
     if (!file.type.startsWith("image/")) return null;
 
     try {
@@ -95,7 +97,7 @@ export function ImageUploadZone({
         publicUrl = config.publicUrl;
       }
 
-      const imgRes = await fetch(`/api/products/${projectId}/images`, {
+      const imgRes = await fetch(`/api/products/${activeProjectId}/images`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -123,6 +125,14 @@ export function ImageUploadZone({
     const cb = target ?? onImageChange;
     const fileArray = Array.from(files).slice(0, maxFiles);
     setError("");
+    let activeProjectId = projectId;
+    if (!activeProjectId) {
+      activeProjectId = resolveProjectId ? await resolveProjectId() : null;
+    }
+    if (!activeProjectId) {
+      toast.error(t("generate.noProject"));
+      return;
+    }
 
     const oversized = fileArray.find((f) => f.size > MAX_FILE_SIZE);
     if (oversized) {
@@ -137,7 +147,7 @@ export function ImageUploadZone({
     setUploadCount(0);
 
     for (let i = 0; i < fileArray.length; i++) {
-      const image = await uploadFile(fileArray[i]);
+      const image = await uploadFile(fileArray[i], activeProjectId);
       if (image) { setUploadCount((c) => c + 1); cb(image); }
     }
 

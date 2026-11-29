@@ -430,11 +430,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Select target platform and scene mode. AI auto-matches platform image specs and generates compliant product images",
-    "step2Tip": "14 major e-commerce platforms supported, auto-adapts size and background",
+    "step2Desc": "스타일을 고르세요. 발행은 Shopify만 지원하며, 규격 없이 생성할 수도 있습니다.",
+    "step2Tip": "연결된 스토어는 Shopify뿐입니다. 규격 없이도 생성할 수 있습니다.",
     "step3Title": "One-Click Publish or Download",
-    "step3Desc": "Generated images can be published directly to Shopify / TikTok Shop, or downloaded locally for manual upload",
-    "step3Tip": "Publishable platforms auto-sync, others one-click download"
+    "step3Desc": "생성된 이미지를 먼저 다운로드하세요. Shopify 발행은 선택 사항입니다.",
+    "step3Tip": "다운로드가 기본 동작입니다. Shopify 발행은 선택 사항입니다."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -481,7 +481,7 @@
     },
     "trustCloud": {
       "title": "먼저 다운로드. 준비되면 Shopify에 게시.",
-      "subtitle": "다운로드는 원본 이미지를 그대로 유지합니다. Amazon, TikTok Shop 등 다른 플랫폼의 크기와 파일 이름 안내는 참고용이며, 크기를 바꾸거나 형식을 변환하거나 리스팅을 규정에 맞게 만들지 않습니다.",
+      "subtitle": "다운로드는 원본 이미지를 유지합니다. 발행은 Shopify만 가능하며, 다운로드는 크기를 바꾸지 않습니다.",
       "badge": "먼저 다운로드",
       "more": "+10개",
       "modalTitle": "플랫폼"
@@ -533,7 +533,7 @@
       },
       "step2": {
         "title": "스타일 선택",
-        "desc": "룩을 고르세요. 크기와 파일 이름 안내가 필요하면 대상 플랫폼을 추가할 수 있습니다."
+        "desc": "원하는 스타일을 고르세요. 발행은 Shopify만 가능하며, 규격 없이 생성할 수도 있습니다."
       },
       "step3": {
         "title": "다운로드",
@@ -563,7 +563,7 @@
         },
         "compliance": {
           "label": "리스팅 규칙",
-          "old": "각 플랫폼은 직접 검토",
+          "old": "Shopify 등록 내용은 직접 확인합니다",
           "new": "내보낼 때 크기와 파일 이름 안내. 리스팅은 여전히 직접 검토"
         }
       },
@@ -592,7 +592,7 @@
           "desc": "시작용",
           "feature1": "월 10회",
           "feature2": "장면 템플릿 5종",
-          "feature3": "주요 플랫폼용 크기와 파일 이름 안내",
+          "feature3": "Shopify 크기와 파일 이름 안내",
           "feature4": "AI 프롬프트 도움"
         },
         "pro": {
