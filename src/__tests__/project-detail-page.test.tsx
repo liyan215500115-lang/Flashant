@@ -213,7 +213,11 @@ describe("project detail page paths", () => {
     const continueLink = container?.querySelector("[data-testid='gallery-continue']");
     expect(continueLink?.textContent).toContain("在工作室继续生成");
     expect(continueLink?.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
-    expect(container?.querySelector("[data-testid='action-studio']")?.getAttribute("data-emphasis")).toBeNull();
+    const studioAction = button("action-studio");
+    expect(studioAction?.textContent).toContain("继续编辑");
+    expect(studioAction?.textContent).not.toContain("打开工作室");
+    expect(studioAction?.tagName).toBe("A");
+    expect(studioAction?.getAttribute("data-emphasis")).toBeNull();
 
     download.click();
     await act(async () => {
@@ -284,6 +288,21 @@ describe("project detail page paths", () => {
     expect(container?.textContent).not.toContain("重新读取");
   });
 
+  it("keeps Continue editing on a native studio anchor in English", async () => {
+    currentProject = project({ originals: 1, generated: 2 });
+    render(en);
+    await waitFor(() => (button("action-studio")?.textContent ?? "").includes("Continue editing"));
+    const studio = button("action-studio");
+    expect(studio?.textContent).not.toContain("Open studio");
+    expect(studio?.tagName).toBe("A");
+    expect(studio?.querySelector("button")).toBeNull();
+    expect(studio?.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
+    expectDocumentNavigation(studio);
+    expect(button("action-download")?.getAttribute("data-emphasis")).toBe("primary");
+    expect(studio?.getAttribute("data-emphasis")).toBeNull();
+    expect(container?.textContent).toContain("Continue in studio");
+  });
+
   it("uses the locked English quota failure copy", async () => {
     currentProject = project({});
     quotaOpen = false;
@@ -312,7 +331,8 @@ describe("project detail page paths", () => {
     expect(container?.querySelector("[data-testid='gallery-empty-title']")?.textContent).toBe("还没有成片");
     const emptyStudio = container?.querySelector("[data-testid='gallery-empty-studio']");
     expect(emptyStudio?.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
-    expect(emptyStudio?.textContent).toContain("打开工作室");
+    expect(emptyStudio?.textContent).toContain("继续编辑");
+    expect(button("action-studio")?.textContent).toContain("继续编辑");
     expectDocumentNavigation(emptyStudio);
     expect(container?.querySelector("[data-testid='status-pill']")?.textContent).toBe("未生成");
     expect(container?.querySelector("[data-testid='shot']")).toBeNull();

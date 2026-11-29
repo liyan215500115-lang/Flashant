@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { StudioControlPanel } from "@/components/studio/control-panel";
 import { StudioPreviewCanvas } from "@/components/studio/preview-canvas";
 import { StudioDetailPanel } from "@/components/studio/detail-panel";
+import { StudioPageHeader } from "@/components/studio/studio-page-header";
 import { useT } from "@/components/i18n-provider";
 import { PLATFORM_SPECS } from "@/lib/platform-specs";
 import { toast } from "sonner";
@@ -354,21 +355,8 @@ export default function StudioPage() {
   }
 
   return (
-    <div className="max-w-[1400px] mx-auto px-8 py-6 flex flex-col gap-5 h-full">
-      {/* ── Header ── */}
-      <div>
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
-            {existingId ? t("studio.editingTitle") : t("studio.title")}
-          </h1>
-          {projectId && (
-            <Link href={`/projects/${projectId}`} className="text-sm text-brand-600 hover:text-brand-700 font-medium">
-              View project →
-            </Link>
-          )}
-        </div>
-        <p className="text-sm text-zinc-500 mt-0.5">{t("studio.desc")}</p>
-      </div>
+    <div className="max-w-[1400px] mx-auto px-8 py-6 flex flex-col gap-6 h-full">
+      <StudioPageHeader editing={Boolean(existingId)} projectId={projectId} />
 
       <div className="flex gap-8 flex-1 min-h-0">
         {/* ── Left panel ── */}
