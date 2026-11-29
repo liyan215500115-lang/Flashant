@@ -120,7 +120,7 @@
   "workspace": {
     "title": "Workspace",
     "emptyTitle": "No projects yet",
-    "emptyDesc": "Upload product images, AI generates multi-scene product photos, one-click publish to Shopify",
+    "emptyDesc": "商品写真をアップロードし、シーン画像を生成してから、どのプラットフォーム用にもダウンロードできます。Shopify へはワンクリックで公開することもできます。",
     "createFirst": "Create your first project",
     "noName": "Untitled",
     "images": "product images",
@@ -129,7 +129,6 @@
   "products": {
     "title": "Products",
     "total": "{count} projects",
-    "createPrompt": "Upload product images, AI auto-generates scene photos & publish to e-commerce",
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New Project",
@@ -270,7 +269,8 @@
   },
   "publish": {
     "title": "Publish Images",
-    "desc": "Select images and platforms, publish to your store with one click",
+    "desc": "完成画像はダウンロードして、どのプラットフォームでも使えます。Shopify を接続すれば、ストアへワンクリックで公開できます。ダウンロードは元のファイルのまま保存され、サイズや形式は変わりません。",
+    "publishableHint": "ワンクリック公開は、選んだ画像を Shopify ストアへ送ります。その他のプラットフォームは、ダウンロードして自分でアップロードしてください。",
     "selectImages": "Select Images",
     "selectPlatforms": "Select Platforms",
     "noImages": "No generated images yet. Generate product images first.",
@@ -301,7 +301,7 @@
     "email": "Email",
     "username": "Username",
     "platformConnections": "Platform Connections",
-    "platformDesc": "Connect e-commerce platforms for publishing",
+    "platformDesc": "完成画像はダウンロードして、どのプラットフォームにも公開できます。Shopify を接続すれば、ストアへワンクリックで公開できます。",
     "connected": "Connected",
     "connectShopify": "Connect Shopify",
     "brandPresets": "Brand Presets",
@@ -433,11 +433,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "スタイルを選びます。公開先は Shopify だけです。仕様を指定せずに生成することもできます。",
-    "step2Tip": "接続できる店舗は Shopify だけです。仕様なしでも生成できます。",
-    "step3Title": "One-Click Publish or Download",
-    "step3Desc": "先に画像をダウンロードしてください。Shopify への公開は任意です。",
-    "step3Tip": "主な操作はダウンロードです。Shopify への公開は任意です。"
+    "step2Desc": "スタイルを選びます。完成画像はダウンロードしてどのプラットフォームでも使え、Shopify を接続すればワンクリックで公開できます。仕様を指定せずに生成することもできます。",
+    "step2Tip": "Shopify を接続すればワンクリックで公開できます。仕様なしでも生成できます。",
+    "step3Title": "ダウンロードして、どのプラットフォームでも使う",
+    "step3Desc": "生成した画像をダウンロードし、どの販売プラットフォームでも使えます。Shopify を接続すれば、ストアへワンクリックで公開することもできます。",
+    "step3Tip": "ダウンロードすればどのプラットフォームでも使えます。Shopify へはワンクリックで公開できます。"
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -485,9 +485,7 @@
     "trustCloud": {
       "title": "まずダウンロード。準備ができたら Shopify に公開。",
       "subtitle": "ダウンロードは元の画像のままです。公開先は Shopify だけで、ダウンロードはサイズを変えません。",
-      "badge": "まずダウンロード",
-      "more": "ほか10",
-      "modalTitle": "プラットフォーム"
+      "badge": "まずダウンロード"
     },
     "styleShowcase": {
       "title": "3つの仕上がり。どれも実写です。",
@@ -716,7 +714,10 @@
   },
   "integrations": {
     "title": "Integrations",
-    "desc": "Connect e-commerce platforms for one-click publishing",
+    "desc": "完成画像はダウンロードして、どのプラットフォームでも使えます。Shopify を接続すれば、ストアへワンクリックで公開できます。",
+    "shopifyOnly": "Shopify へワンクリックで公開できます。その他のプラットフォームは、ダウンロードして自分でアップロードしてください。",
+    "connectedSuccess": "Shopify を接続しました。プロジェクトから画像を公開できます。",
+    "connectError": "Shopify の接続に失敗しました。ストアのドメインを確認して、もう一度お試しください。",
     "connected": "Connected",
     "disconnected": "Not connected",
     "connectBtn": "Connect",
@@ -729,11 +730,7 @@
     "helpNoShopify": "Don't have a Shopify store?",
     "helpNoShopifyDesc": "Sign up for Shopify and create your online store",
     "helpFindDomain": "How to find your store domain?",
-    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address",
-    "helpNoTiktok": "Don't have a TikTok Shop?",
-    "helpNoTiktokDesc": "Register a TikTok Shop seller account",
-    "helpTiktokGuide": "TikTok Shop Seller Guide",
-    "helpTiktokGuideDesc": "Learn how to list products and manage orders"
+    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address"
   },
   "platforms": {
     "SHOPIFY": {

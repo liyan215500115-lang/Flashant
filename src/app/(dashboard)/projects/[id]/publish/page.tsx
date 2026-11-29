@@ -324,7 +324,7 @@ export default function PublishPage() {
               <p className="text-xs text-muted-foreground mb-2">
                 {label(
                   "publish.publishableHint",
-                  "Shopify can send the selected images to your store. Nothing else on this page can."
+                  "One-click publish sends the selected images to your Shopify store. For any other platform, download and upload it yourself."
                 )}
               </p>
               <div className="flex flex-col gap-3">

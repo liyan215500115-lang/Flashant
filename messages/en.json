@@ -120,7 +120,7 @@
   "workspace": {
     "title": "Workspace",
     "emptyTitle": "No projects yet",
-    "emptyDesc": "Upload a product image, generate scenes, then download. Publishing to Shopify is optional.",
+    "emptyDesc": "Upload a product photo, generate scene images, then download them for any platform — or publish to Shopify in one click.",
     "createFirst": "Create your first project",
     "noName": "Untitled",
     "images": "product images",
@@ -129,7 +129,6 @@
   "products": {
     "title": "My Projects",
     "total": "{count} projects",
-    "createPrompt": "Upload product images, AI auto-generates scene photos & publish to e-commerce",
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New",
@@ -271,7 +270,7 @@
   },
   "publish": {
     "title": "Publish Images",
-    "desc": "Download the images first. Publishing to Shopify is optional and needs a connected store. Download saves the original file and does not resize or convert it.",
+    "desc": "Download your images for any platform. Connect Shopify to publish to your store in one click. Download saves the original file and does not resize or convert it.",
     "selectImages": "Select Images",
     "selectPlatforms": "Select Platforms",
     "noImages": "No generated images yet. Generate product images first.",
@@ -288,7 +287,7 @@
     "publishToPlatforms": "Publish to {platforms}",
     "downloadUnchanged": "Download saves the original PNG. It does not resize or convert the file to the selected platform's specs.",
     "publishableGroup": "One-click publish",
-    "publishableHint": "Shopify can send the selected images to your store. Nothing else on this page can.",
+    "publishableHint": "One-click publish sends the selected images to your Shopify store. For any other platform, download and upload it yourself.",
     "specOnlyGroup": "Spec and filename only",
     "specOnlyHint": "Amazon, TikTok Shop, and the other platforms here are not one-click publish. Choosing one does not create a compliant image. Download keeps the original file and only adds the platform name to the filename.",
     "specReference": "Reference only — download does not apply this spec.",
@@ -312,7 +311,7 @@
     "email": "Email",
     "username": "Username",
     "platformConnections": "Platform Connections",
-    "platformDesc": "Connect e-commerce platforms for publishing",
+    "platformDesc": "Download your images and publish them on any platform. Connect Shopify to publish to your store in one click.",
     "connected": "Connected",
     "connectShopify": "Connect Shopify",
     "brandPresets": "Brand Presets",
@@ -445,11 +444,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Pick a style. Shopify is the only store you can publish to, and you can generate without a platform spec.",
-    "step2Tip": "Only Shopify stays connected. Generating without a spec is fine.",
-    "step3Title": "Download first",
-    "step3Desc": "Download the generated images first. Publishing to Shopify is optional once the store is connected.",
-    "step3Tip": "Download is the main action. Publishing to Shopify is optional."
+    "step2Desc": "Pick a style. Download the images for any platform, or connect Shopify to publish in one click. You can also generate without a platform spec.",
+    "step2Tip": "Connect Shopify to publish in one click. Generating without a spec is fine.",
+    "step3Title": "Download and use on any platform",
+    "step3Desc": "Download your images and use them on any sales platform. Once Shopify is connected, you can also publish to your store in one click.",
+    "step3Tip": "Download for any platform, or publish to Shopify in one click."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -490,9 +489,7 @@
     "trustCloud": {
       "title": "Download first. Publish to Shopify when ready.",
       "subtitle": "Downloads keep the original image. Shopify is the only store you can publish to, and a download does not resize the file.",
-      "badge": "Download first",
-      "more": "+10 more",
-      "modalTitle": "Platforms"
+      "badge": "Download first"
     },
     "styleShowcase": {
       "title": "Three looks. Real outputs.",
@@ -728,8 +725,8 @@
   },
   "integrations": {
     "title": "Integrations",
-    "desc": "Connect your Shopify store. This is the only one-click publish path.",
-    "shopifyOnly": "One-click publish. Other platforms are download-only.",
+    "desc": "Download your images for any platform. Connect Shopify to publish to your store in one click.",
+    "shopifyOnly": "One-click publish to Shopify. For any other platform, download and upload it yourself.",
     "connectedSuccess": "Shopify is connected. You can publish from a project.",
     "connectError": "Shopify connection failed. Check the store domain and try again.",
     "connected": "Connected",
@@ -744,11 +741,7 @@
     "helpNoShopify": "Don't have a Shopify store?",
     "helpNoShopifyDesc": "Sign up for Shopify and create your online store",
     "helpFindDomain": "How to find your store domain?",
-    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address",
-    "helpNoTiktok": "Don't have a TikTok Shop?",
-    "helpNoTiktokDesc": "Register a TikTok Shop seller account",
-    "helpTiktokGuide": "TikTok Shop Seller Guide",
-    "helpTiktokGuideDesc": "Learn how to list products and manage orders"
+    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address"
   },
   "platforms": {
     "SHOPIFY": {

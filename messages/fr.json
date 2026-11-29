@@ -120,7 +120,7 @@
   "workspace": {
     "title": "Workspace",
     "emptyTitle": "No projects yet",
-    "emptyDesc": "Upload product images, AI generates multi-scene product photos, one-click publish to Shopify",
+    "emptyDesc": "Importez une photo produit, générez des images de scène, puis téléchargez-les pour n'importe quelle plateforme — ou publiez-les sur Shopify en un clic.",
     "createFirst": "Create your first project",
     "noName": "Untitled",
     "images": "product images",
@@ -129,7 +129,6 @@
   "products": {
     "title": "Products",
     "total": "{count} projects",
-    "createPrompt": "Upload product images, AI auto-generates scene photos & publish to e-commerce",
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New Project",
@@ -270,7 +269,8 @@
   },
   "publish": {
     "title": "Publish Images",
-    "desc": "Select images and platforms, publish to your store with one click",
+    "desc": "Téléchargez vos images pour n'importe quelle plateforme. Connectez Shopify pour publier dans votre boutique en un clic. Le téléchargement conserve le fichier d'origine, sans en changer la taille ni le format.",
+    "publishableHint": "La publication en un clic envoie les images sélectionnées dans votre boutique Shopify. Pour toute autre plateforme, téléchargez le fichier et importez-le vous-même.",
     "selectImages": "Select Images",
     "selectPlatforms": "Select Platforms",
     "noImages": "No generated images yet. Generate product images first.",
@@ -301,7 +301,7 @@
     "email": "Email",
     "username": "Username",
     "platformConnections": "Platform Connections",
-    "platformDesc": "Connect e-commerce platforms for publishing",
+    "platformDesc": "Téléchargez vos images et publiez-les sur n'importe quelle plateforme. Connectez Shopify pour publier dans votre boutique en un clic.",
     "connected": "Connected",
     "connectShopify": "Connect Shopify",
     "brandPresets": "Brand Presets",
@@ -433,11 +433,11 @@
     "step1Desc": "Drag or click to upload product photos, supports JPG / PNG / WebP, up to 20MB each",
     "step1Tip": "Clear front-facing product photos work best",
     "step2Title": "AI Generate",
-    "step2Desc": "Choisissez un style. La publication se fait uniquement vers Shopify, et vous pouvez générer sans spécification.",
-    "step2Tip": "Seul Shopify reste connecté. Générer sans spécification est possible.",
-    "step3Title": "One-Click Publish or Download",
-    "step3Desc": "Téléchargez d'abord les images. Publier sur Shopify est facultatif.",
-    "step3Tip": "Le téléchargement est l'action principale. Publier sur Shopify est facultatif."
+    "step2Desc": "Choisissez un style. Téléchargez les images pour n'importe quelle plateforme, ou connectez Shopify pour publier en un clic. Vous pouvez aussi générer sans spécification.",
+    "step2Tip": "Connectez Shopify pour publier en un clic. Générer sans spécification est possible.",
+    "step3Title": "Téléchargez et utilisez sur n'importe quelle plateforme",
+    "step3Desc": "Téléchargez vos images et utilisez-les sur n'importe quelle plateforme de vente. Une fois Shopify connecté, vous pouvez aussi publier dans votre boutique en un clic.",
+    "step3Tip": "Téléchargez pour n'importe quelle plateforme, ou publiez sur Shopify en un clic."
   },
   "error": {
     "unauthorized": "Please sign in first",
@@ -485,9 +485,7 @@
     "trustCloud": {
       "title": "Téléchargez d'abord. Publiez sur Shopify quand vous êtes prêt.",
       "subtitle": "Les téléchargements conservent l'image d'origine. La publication se fait uniquement vers Shopify, et le téléchargement ne redimensionne pas le fichier.",
-      "badge": "Téléchargement d'abord",
-      "more": "+10 de plus",
-      "modalTitle": "Plateformes"
+      "badge": "Téléchargement d'abord"
     },
     "styleShowcase": {
       "title": "Trois looks. De vrais rendus.",
@@ -717,7 +715,10 @@
   },
   "integrations": {
     "title": "Integrations",
-    "desc": "Connect e-commerce platforms for one-click publishing",
+    "desc": "Téléchargez vos images pour n'importe quelle plateforme. Connectez Shopify pour publier dans votre boutique en un clic.",
+    "shopifyOnly": "Publication en un clic sur Shopify. Pour toute autre plateforme, téléchargez le fichier et importez-le vous-même.",
+    "connectedSuccess": "Shopify est connecté. Vous pouvez publier des images depuis un projet.",
+    "connectError": "La connexion à Shopify a échoué. Vérifiez le domaine de la boutique, puis réessayez.",
     "connected": "Connected",
     "disconnected": "Not connected",
     "connectBtn": "Connect",
@@ -730,11 +731,7 @@
     "helpNoShopify": "Don't have a Shopify store?",
     "helpNoShopifyDesc": "Sign up for Shopify and create your online store",
     "helpFindDomain": "How to find your store domain?",
-    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address",
-    "helpNoTiktok": "Don't have a TikTok Shop?",
-    "helpNoTiktokDesc": "Register a TikTok Shop seller account",
-    "helpTiktokGuide": "TikTok Shop Seller Guide",
-    "helpTiktokGuideDesc": "Learn how to list products and manage orders"
+    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address"
   },
   "platforms": {
     "SHOPIFY": {
