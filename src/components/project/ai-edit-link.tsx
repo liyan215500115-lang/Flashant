@@ -1,8 +1,7 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** The studio href for an existing project. The control itself is this link. */
+/** The studio href for an existing project. The query keeps this project instead of a new draft. */
 export function projectStudioHref(projectId: string): string {
   return `/studio?projectId=${projectId}`;
 }
@@ -15,9 +14,10 @@ const VARIANT_CLASS = {
 } as const;
 
 /**
- * Studio navigation. It is an anchor, not a button nested in a link: a native
- * button inside an anchor is the activation target, so the click does not
- * reliably follow the href.
+ * Studio navigation as a native anchor, not a button nested in a link and not
+ * `next/link`. Link calls preventDefault and then soft-navigates; if that
+ * transition hangs, the click never leaves the page. A plain anchor still
+ * loads `/studio?projectId=` with a full document request.
  */
 export function AiEditLink({
   projectId,
@@ -35,7 +35,7 @@ export function AiEditLink({
   testId?: string;
 }) {
   return (
-    <Link
+    <a
       href={projectStudioHref(projectId)}
       data-studio="true"
       data-emphasis={variant === "primary" ? "primary" : undefined}
@@ -44,6 +44,6 @@ export function AiEditLink({
       className={cn(VARIANT_CLASS[variant], className)}
     >
       {children}
-    </Link>
+    </a>
   );
 }

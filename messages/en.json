@@ -269,7 +269,7 @@
   },
   "publish": {
     "title": "Publish Images",
-    "desc": "Download the images first. Publishing to Shopify is optional and needs a connected store. Other platforms only set a filename prefix — the file is not resized or converted.",
+    "desc": "Download the images first. Publishing to Shopify is optional and needs a connected store. Download saves the original file and does not resize or convert it.",
     "selectImages": "Select Images",
     "selectPlatforms": "Select Platforms",
     "noImages": "No generated images yet. Generate product images first.",

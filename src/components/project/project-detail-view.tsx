@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
-import Link from "next/link";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -85,12 +84,12 @@ function useFinePointer() {
 export function ProjectBackLink() {
   const { t } = useT();
   return (
-    <Link href="/projects" className="pd-back" data-testid="back-to-projects">
+    <a href="/projects" className="pd-back" data-testid="back-to-projects">
       <span className="pd-back-icon" aria-hidden="true">
         <ArrowLeft size={16} strokeWidth={2} />
       </span>
       {t("sidebar.products")}
-    </Link>
+    </a>
   );
 }
 
@@ -389,11 +388,14 @@ export function ProjectDetailView({
                   {t("detail.download")}
                 </button>
                 {actions.publishEnabled ? (
-                  <Link
+                  <a
                     href={`/projects/${projectId}/publish`}
                     className="pd-btn pd-btn-outline"
                     data-testid="action-publish"
                     onClick={(event) => {
+                      // No logo: do not cancel the click, so the browser still
+                      // loads the publish page when client routing is stuck.
+                      // A logo opens the choice sheet instead of leaving.
                       if (!publishAsks) return;
                       event.preventDefault();
                       onPublishAsk();
@@ -401,7 +403,7 @@ export function ProjectDetailView({
                   >
                     <ShoppingBag size={16} strokeWidth={1.8} aria-hidden="true" />
                     {t("detail.publishShopify")}
-                  </Link>
+                  </a>
                 ) : (
                   <button type="button" className="pd-btn pd-btn-outline" data-testid="action-publish" disabled>
                     <ShoppingBag size={16} strokeWidth={1.8} aria-hidden="true" />

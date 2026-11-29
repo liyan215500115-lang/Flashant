@@ -5,8 +5,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import zh from "../../messages/zh.json";
 import en from "../../messages/en.json";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { I18nProvider } from "@/components/i18n-provider";
 import type { JsonMessage } from "@/lib/translate";
+
+/** Present so a next/link click would cancel navigation. These anchors must not. */
+const CLIENT_ROUTER = {} as never;
 
 const downloadUrls = vi.hoisted(() => vi.fn(async () => ({ failed: 0, total: 1 })));
 const downloadBlob = vi.hoisted(() => vi.fn());
@@ -136,11 +140,23 @@ describe("project detail page paths", () => {
   function render(messages: JsonMessage = zh) {
     act(() => {
       root?.render(
-        <I18nProvider locale={messages === en ? "en" : "zh"} messages={messages}>
-          <ProductDetailPage />
-        </I18nProvider>,
+        <AppRouterContext.Provider value={CLIENT_ROUTER}>
+          <I18nProvider locale={messages === en ? "en" : "zh"} messages={messages}>
+            <ProductDetailPage />
+          </I18nProvider>
+        </AppRouterContext.Provider>,
       );
     });
+  }
+
+  function expectDocumentNavigation(element: Element | null | undefined) {
+    expect(element).not.toBeNull();
+    expect(element?.tagName).toBe("A");
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      element?.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(false);
   }
 
   async function waitFor(predicate: () => boolean) {
@@ -163,9 +179,9 @@ describe("project detail page paths", () => {
     await waitFor(() => (container?.textContent ?? "").includes("38/100"));
 
     const back = button("back-to-projects");
-    expect(back?.tagName).toBe("A");
     expect(back?.getAttribute("href")).toBe("/projects");
     expect(back?.querySelector("button")).toBeNull();
+    expectDocumentNavigation(back);
 
     const quota = container?.querySelector("[data-testid='quota-badge']");
     expect(quota?.textContent).toContain("本月剩余");
@@ -184,15 +200,19 @@ describe("project detail page paths", () => {
     const studio = [...(container?.querySelectorAll("[data-studio='true']") ?? [])];
     expect(download.disabled).toBe(false);
     expect(download.getAttribute("data-emphasis")).toBe("primary");
-    expect(publish?.tagName).toBe("A");
     expect(publish?.getAttribute("href")).toBe("/projects/proj_lotion/publish");
     expect(publish?.querySelector("button")).toBeNull();
+    expectDocumentNavigation(publish);
+    expect(container?.querySelector("[data-testid='logo-choice']")).toBeNull();
     expect(studio.length).toBeGreaterThan(0);
     for (const link of studio) {
-      expect(link.tagName).toBe("A");
       expect(link.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
       expect(link.querySelector("button")).toBeNull();
+      expectDocumentNavigation(link);
     }
+    const continueLink = container?.querySelector("[data-testid='gallery-continue']");
+    expect(continueLink?.textContent).toContain("在工作室继续生成");
+    expect(continueLink?.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
     expect(container?.querySelector("[data-testid='action-studio']")?.getAttribute("data-emphasis")).toBeNull();
 
     download.click();
@@ -288,8 +308,12 @@ describe("project detail page paths", () => {
     expect(remove.disabled).toBe(false);
     expect(button("action-studio")?.getAttribute("data-emphasis")).toBe("primary");
     expect(button("action-studio")?.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
+    expectDocumentNavigation(button("action-studio"));
     expect(container?.querySelector("[data-testid='gallery-empty-title']")?.textContent).toBe("还没有成片");
-    expect(container?.querySelector("[data-testid='gallery-empty-studio']")?.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
+    const emptyStudio = container?.querySelector("[data-testid='gallery-empty-studio']");
+    expect(emptyStudio?.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
+    expect(emptyStudio?.textContent).toContain("打开工作室");
+    expectDocumentNavigation(emptyStudio);
     expect(container?.querySelector("[data-testid='status-pill']")?.textContent).toBe("未生成");
     expect(container?.querySelector("[data-testid='shot']")).toBeNull();
 
@@ -337,6 +361,9 @@ describe("project detail page paths", () => {
     expect(container?.querySelector("[data-testid='logo-choice']")).toBeNull();
     expect(downloadUrls).toHaveBeenCalledTimes(1);
     expect(button("action-publish")?.getAttribute("href")).toBe("/projects/proj_lotion/publish");
+    expectDocumentNavigation(button("action-publish"));
+    expect(container?.querySelector("[data-testid='logo-choice']")).toBeNull();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("asks before download or publish when a logo exists, and defaults to the clean file", async () => {
@@ -359,10 +386,15 @@ describe("project detail page paths", () => {
     expect(downloadBlob).not.toHaveBeenCalled();
 
     downloadUrls.mockClear();
-    (button("action-publish") as HTMLAnchorElement).click();
+    const publish = button("action-publish") as HTMLAnchorElement;
+    const openChoice = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      publish.dispatchEvent(openChoice);
+    });
+    expect(openChoice.defaultPrevented).toBe(true);
     await waitFor(() => container?.querySelector("[data-testid='logo-choice']")?.getAttribute("data-kind") === "publish");
-    expect(button("action-publish")?.tagName).toBe("A");
-    expect(button("action-publish")?.getAttribute("href")).toBe("/projects/proj_lotion/publish");
+    expect(publish.tagName).toBe("A");
+    expect(publish.getAttribute("href")).toBe("/projects/proj_lotion/publish");
     expect(container?.textContent).toContain("发布原文件（无 logo）");
     expect(container?.textContent).toContain("发布带 logo 的版本");
     expect(container?.textContent).not.toContain("两种都要");
@@ -371,6 +403,41 @@ describe("project detail page paths", () => {
     (container?.querySelector("[data-testid='logo-choice-cancel']") as HTMLButtonElement).click();
     await act(async () => { await Promise.resolve(); });
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("loads the chosen publish page with a document navigation when a logo exists", async () => {
+    brandPresets = [{ id: "brand_1", name: "雾桐", logoUrl: "https://cdn.example/logo.png" }];
+    currentProject = project({ originals: 1, generated: 2 });
+    const assign = vi.fn();
+    const previous = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { assign, href: "https://flashant.cn/projects/proj_lotion", origin: "https://flashant.cn" },
+    });
+    try {
+      render();
+      await waitFor(() => button("action-publish") !== null);
+      (button("action-publish") as HTMLAnchorElement).click();
+      await waitFor(() => container?.querySelector("[data-testid='logo-choice']")?.getAttribute("data-kind") === "publish");
+      (container?.querySelector("[data-testid='logo-choice-confirm']") as HTMLButtonElement).click();
+      await act(async () => { await Promise.resolve(); });
+      expect(assign).toHaveBeenCalledTimes(1);
+      expect(assign).toHaveBeenCalledWith("/projects/proj_lotion/publish");
+      expect(String(assign.mock.calls[0][0])).not.toContain("vercel.app");
+      expect(push).not.toHaveBeenCalled();
+
+      (button("action-publish") as HTMLAnchorElement).click();
+      await waitFor(() => container?.querySelector("[data-testid='logo-choice-logo']") !== null);
+      (container?.querySelector("[data-testid='logo-choice-logo']") as HTMLButtonElement).click();
+      await act(async () => { await Promise.resolve(); });
+      (container?.querySelector("[data-testid='logo-choice-confirm']") as HTMLButtonElement).click();
+      await act(async () => { await Promise.resolve(); });
+      expect(assign).toHaveBeenCalledTimes(2);
+      expect(assign).toHaveBeenLastCalledWith("/projects/proj_lotion/publish?variant=logo");
+      expect(push).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: previous });
+    }
   });
 
   it("downloads the logo version only after that choice is confirmed", async () => {
@@ -407,6 +474,7 @@ describe("project detail page paths", () => {
     await waitFor(() => (container?.textContent ?? "").includes("先生成成片，再把 logo 叠上去。"));
     expect(button("logo-panel-studio")?.getAttribute("href")).toBe("/studio?projectId=proj_lotion");
     expect(button("logo-panel-studio")?.getAttribute("data-emphasis")).toBe("primary");
+    expectDocumentNavigation(button("logo-panel-studio"));
     expect(container?.querySelector("[data-testid='logo-choice']")).toBeNull();
   });
 
