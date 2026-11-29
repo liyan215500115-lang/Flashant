@@ -4,10 +4,12 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, Image, Trash2, RefreshCw, Send, Package, Layers, Sparkles, Loader2 } from "lucide-react";
+import { Plus, Image, Trash2, RefreshCw, Send, Package, Layers, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/components/i18n-provider";
+import { FilterCombo, type FilterOption } from "@/components/projects/filter-combo";
 import { packFailureReasonLabel } from "@/lib/generate/pack-summary";
+import "@/components/projects/projects-list.css";
 
 type ProjectStatus = "DRAFT" | "GENERATING" | "GENERATED" | "REVIEW" | "APPROVED" | "PUBLISHING" | "PUBLISHED" | "FAILED";
 
@@ -29,6 +31,19 @@ interface Project {
   promptTemplate: { name: string; nameZh: string } | null;
 }
 
+const STATUS_FILTERS = ["DRAFT", "GENERATING", "GENERATED", "REVIEW", "PUBLISHED", "FAILED"] as const;
+
+function ProjectCount({ template, count }: { template: string; count: number }) {
+  const [before, after = ""] = template.split("{count}");
+  return (
+    <p className="pl-lede" data-testid="project-count">
+      {before}
+      <span className="pl-num">{count}</span>
+      {after}
+    </p>
+  );
+}
+
 export default function ProductsPage() {
   const { t, locale } = useT();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -36,6 +51,7 @@ export default function ProductsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [sortBy, setSortBy] = useState<"newest" | "oldest">("newest");
+  const [openFilter, setOpenFilter] = useState<null | "status" | "sort">(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
 
   const fetchProjects = useCallback(async () => {
@@ -100,13 +116,22 @@ export default function ProductsPage() {
     .filter((p) => !statusFilter || p.status === statusFilter);
   const displayProjects = sortBy === "oldest" ? [...filtered].reverse() : filtered;
 
+  const statusOptions: FilterOption[] = [
+    { value: "", label: t("products.allStatus") },
+    ...STATUS_FILTERS.map((status) => ({ value: status, label: t(`status.${status}`) })),
+  ];
+  const sortOptions: FilterOption[] = [
+    { value: "newest", label: t("products.sortNewest") },
+    { value: "oldest", label: t("products.sortOldest") },
+  ];
+
   if (loading) {
     return (
-      <div className="max-w-[1200px] mx-auto px-6 py-8">
+      <div className="pl-canvas">
         <div className="h-7 w-20 bg-zinc-100 dark:bg-zinc-800 rounded-md mb-8" />
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
           {[1,2,3,4,5,6].map((i) => (
-            <div key={i} className="rounded-2xl border border-zinc-100 dark:border-zinc-700 p-3 animate-pulse">
+            <div key={i} className="rounded-[12px] border border-zinc-100 dark:border-zinc-700 p-3 animate-pulse">
               <div className="aspect-[4/3] rounded-lg bg-zinc-50 dark:bg-zinc-700/50 mb-3" />
               <div className="h-4 w-2/3 bg-zinc-50 dark:bg-zinc-700/50 rounded mb-2" />
               <div className="h-3 w-1/3 bg-zinc-50 dark:bg-zinc-700/50 rounded" />
@@ -118,39 +143,45 @@ export default function ProductsPage() {
   }
 
   return (
-    <div className="max-w-[1200px] mx-auto px-6 py-8">
-      <div className="flex items-start justify-between mb-8">
+    <div className="pl-canvas">
+      <header className="pl-head">
         <div>
-          <h1 className="text-2xl font-bold text-brand-900 dark:text-brand-300 tracking-tight">{t("products.title")}</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
-            {projects.length > 0 ? t("products.total").replace("{count}", String(filtered.length)) : t("products.createPrompt")}
-          </p>
+          <h1>{t("products.title")}</h1>
+          <ProjectCount template={t("products.total")} count={projects.length} />
         </div>
-        <Link href="/studio">
-          <Button className="bg-brand-900 hover:bg-brand-800 text-white cursor-pointer gap-2 shadow-sm rounded-xl">
-            <Sparkles size={16} />
-            {t("products.newProject")}
-          </Button>
-        </Link>
-      </div>
+        <a className="pl-btn pl-btn-primary" href="/studio" data-testid="new-project">
+          <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
+          {t("products.newProject")}
+        </a>
+      </header>
 
-      {/* Filters */}
       {projects.length > 0 && (
-        <div className="flex items-center gap-2 mb-5 flex-wrap">
-          <input type="text" placeholder={t("products.searchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)}
-            className="h-9 w-52 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-xs placeholder:text-zinc-400 focus:outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-700/10 transition-all" />
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-xs text-zinc-600 transition-all">
-            <option value="">{t("products.allStatus")}</option>
-            {["DRAFT","GENERATING","GENERATED","REVIEW","PUBLISHED","FAILED"].map((s) => (
-              <option key={s} value={s}>{t(`status.${s}`)}</option>
-            ))}
-          </select>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value as "newest"|"oldest")}
-            className="h-9 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-xs text-zinc-600 transition-all">
-            <option value="newest">{t("products.sortNewest")}</option>
-            <option value="oldest">{t("products.sortOldest")}</option>
-          </select>
+        <div className="pl-filters" data-testid="project-filters">
+          <input
+            type="search"
+            placeholder={t("products.searchPlaceholder")}
+            aria-label={t("products.searchPlaceholder")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-search"
+            data-testid="project-search"
+          />
+          <FilterCombo
+            name="status"
+            value={statusFilter}
+            options={statusOptions}
+            open={openFilter === "status"}
+            onOpenChange={(next) => setOpenFilter(next ? "status" : null)}
+            onChange={setStatusFilter}
+          />
+          <FilterCombo
+            name="sort"
+            value={sortBy}
+            options={sortOptions}
+            open={openFilter === "sort"}
+            onOpenChange={(next) => setOpenFilter(next ? "sort" : null)}
+            onChange={(next) => setSortBy(next === "oldest" ? "oldest" : "newest")}
+          />
         </div>
       )}
 
@@ -183,7 +214,7 @@ export default function ProductsPage() {
             const isDeleting = deletingIds.has(project.id);
 
             return (
-              <div key={project.id} className={`group/card relative rounded-2xl border border-zinc-200/80 dark:border-zinc-700/80 bg-white dark:bg-zinc-800/40 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 ${isDeleting ? "opacity-40 scale-95 pointer-events-none" : ""}`}>
+              <div key={project.id} className={`group/card relative rounded-[12px] border border-zinc-200/80 dark:border-zinc-700/80 bg-white dark:bg-zinc-800/40 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 ${isDeleting ? "opacity-40 scale-95 pointer-events-none" : ""}`}>
                 <Link href={`/projects/${project.id}`} className="block p-3">
                   <div className="aspect-[4/3] rounded-xl mb-3 overflow-hidden bg-zinc-50 dark:bg-zinc-700/30 relative">
                     {thumbnail ? (

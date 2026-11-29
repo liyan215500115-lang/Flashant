@@ -1,0 +1,67 @@
+/* Studio page header only. The columns below keep the wider canvas. */
+.studio-page-head-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  row-gap: 2px;
+  min-height: 32px;
+}
+
+.studio-page-head h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.02em;
+  color: #111111;
+}
+
+.studio-view-project {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  color: #2563eb;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.studio-view-project:hover {
+  color: #1d4ed8;
+}
+
+.studio-view-project:focus {
+  outline: none;
+}
+
+.studio-view-project:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.studio-view-project svg {
+  width: 14px;
+  height: 14px;
+  position: relative;
+  top: 1px;
+}
+
+.studio-page-lede {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #5f6368;
+}
+
+.dark .studio-page-head h1 {
+  color: #f4f4f5;
+}
+
+.dark .studio-page-lede {
+  color: #a1a1aa;
+}
