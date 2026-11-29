@@ -120,7 +120,7 @@
   "workspace": {
     "title": "Workspace",
     "emptyTitle": "No projects yet",
-    "emptyDesc": "Upload product images, AI generates multi-scene product photos, one-click publish to Shopify",
+    "emptyDesc": "Lade ein Produktbild hoch, generiere Szenenbilder und lade sie herunter. Veröffentlichen zu Shopify ist optional.",
     "createFirst": "Create your first project",
     "noName": "Untitled",
     "images": "product images",
@@ -129,7 +129,6 @@
   "products": {
     "title": "Products",
     "total": "{count} projects",
-    "createPrompt": "Upload product images, AI auto-generates scene photos & publish to e-commerce",
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New Project",
@@ -301,7 +300,7 @@
     "email": "Email",
     "username": "Username",
     "platformConnections": "Platform Connections",
-    "platformDesc": "Connect e-commerce platforms for publishing",
+    "platformDesc": "Verbinden Sie Ihren Shopify-Shop, um dort Bilder zu veröffentlichen.",
     "connected": "Connected",
     "connectShopify": "Connect Shopify",
     "brandPresets": "Brand Presets",
@@ -435,7 +434,7 @@
     "step2Title": "AI Generate",
     "step2Desc": "Wähle einen Stil. Veröffentlichen geht nur zu Shopify, und du kannst auch ohne Spezifikation erzeugen.",
     "step2Tip": "Nur Shopify bleibt verbunden. Erzeugen ohne Spezifikation ist möglich.",
-    "step3Title": "One-Click Publish or Download",
+    "step3Title": "Zuerst herunterladen",
     "step3Desc": "Lade die Bilder zuerst herunter. Veröffentlichen zu Shopify ist optional.",
     "step3Tip": "Download ist die Hauptaktion. Veröffentlichen zu Shopify ist optional."
   },
@@ -485,9 +484,7 @@
     "trustCloud": {
       "title": "Zuerst herunterladen. Auf Shopify veröffentlichen, wenn Sie bereit sind.",
       "subtitle": "Downloads behalten das Originalbild. Veröffentlichen geht nur zu Shopify, und der Download ändert die Größe nicht.",
-      "badge": "Zuerst herunterladen",
-      "more": "+10 weitere",
-      "modalTitle": "Plattformen"
+      "badge": "Zuerst herunterladen"
     },
     "styleShowcase": {
       "title": "Drei Looks. Echte Ergebnisse.",
@@ -716,7 +713,10 @@
   },
   "integrations": {
     "title": "Integrations",
-    "desc": "Connect e-commerce platforms for one-click publishing",
+    "desc": "Verbinden Sie Ihren Shopify-Shop. Das ist der einzige Weg zur Veröffentlichung mit einem Klick.",
+    "shopifyOnly": "Veröffentlichung mit einem Klick. Andere Plattformen bitte herunterladen und selbst hochladen.",
+    "connectedSuccess": "Shopify ist verbunden. Sie können in einem Projekt Bilder veröffentlichen.",
+    "connectError": "Shopify-Verbindung fehlgeschlagen. Prüfen Sie die Shop-Domain und versuchen Sie es erneut.",
     "connected": "Connected",
     "disconnected": "Not connected",
     "connectBtn": "Connect",
@@ -729,11 +729,7 @@
     "helpNoShopify": "Don't have a Shopify store?",
     "helpNoShopifyDesc": "Sign up for Shopify and create your online store",
     "helpFindDomain": "How to find your store domain?",
-    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address",
-    "helpNoTiktok": "Don't have a TikTok Shop?",
-    "helpNoTiktokDesc": "Register a TikTok Shop seller account",
-    "helpTiktokGuide": "TikTok Shop Seller Guide",
-    "helpTiktokGuideDesc": "Learn how to list products and manage orders"
+    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address"
   },
   "platforms": {
     "SHOPIFY": {

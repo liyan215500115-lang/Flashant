@@ -6,8 +6,6 @@ interface TrustCloudProps {
   title: string;
   subtitle: string;
   badge: string;
-  moreLabel: string;
-  modalTitle: string;
 }
 
 export function TrustCloud({ title, subtitle, badge }: TrustCloudProps) {

@@ -126,8 +126,6 @@ export default async function LandingPage() {
         title={t("landing.trustCloud.title")}
         subtitle={t("landing.trustCloud.subtitle")}
         badge={t("landing.trustCloud.badge")}
-        moreLabel={t("landing.trustCloud.more")}
-        modalTitle={t("landing.trustCloud.modalTitle")}
       />
 
       {/* ═══════════ Section 3: Style Showcase ═══════════ */}

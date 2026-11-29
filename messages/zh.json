@@ -129,7 +129,6 @@
   "products": {
     "title": "我的项目",
     "total": "共 {count} 个项目",
-    "createPrompt": "上传产品图，AI 自动生成场景图并发布到电商平台",
     "newTitle": "新建商品图",
     "newDesc": "上传产品图片，选择场景模板，AI 自动生成多场景商品图",
     "newProject": "新建",
@@ -312,7 +311,7 @@
     "email": "邮箱",
     "username": "用户名",
     "platformConnections": "平台连接",
-    "platformDesc": "绑定电商平台以发布商品图",
+    "platformDesc": "连接 Shopify 店铺后，可以把图片发布到店铺。",
     "connected": "已连接",
     "connectShopify": "连接 Shopify",
     "brandPresets": "品牌预设",
@@ -490,9 +489,7 @@
     "trustCloud": {
       "title": "先下载。连上 Shopify 后再发布。",
       "subtitle": "下载保留原图。发布只支持 Shopify，下载不会按店铺尺寸改图。",
-      "badge": "先下载",
-      "more": "+10 个",
-      "modalTitle": "平台"
+      "badge": "先下载"
     },
     "styleShowcase": {
       "title": "三种成片，都是实拍。",
@@ -744,11 +741,7 @@
     "helpNoShopify": "还没有 Shopify 店铺？",
     "helpNoShopifyDesc": "注册 Shopify 账户，创建你的独立站",
     "helpFindDomain": "如何找到店铺域名？",
-    "helpFindDomainDesc": "登录后台 → 设置 → 域名，复制你的 myshopify.com 地址",
-    "helpNoTiktok": "还没有 TikTok Shop 店铺？",
-    "helpNoTiktokDesc": "注册 TikTok Shop 卖家账户，开通商品橱窗",
-    "helpTiktokGuide": "TikTok Shop 卖家入门指南",
-    "helpTiktokGuideDesc": "了解如何上架商品、管理订单"
+    "helpFindDomainDesc": "登录后台 → 设置 → 域名，复制你的 myshopify.com 地址"
   },
   "platforms": {
     "SHOPIFY": {

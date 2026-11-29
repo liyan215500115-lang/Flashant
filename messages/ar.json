@@ -120,7 +120,7 @@
   "workspace": {
     "title": "Workspace",
     "emptyTitle": "No projects yet",
-    "emptyDesc": "Upload product images, AI generates multi-scene product photos, one-click publish to Shopify",
+    "emptyDesc": "ارفع صورة المنتج، وأنشئ صور المشاهد، ثم نزّلها. النشر إلى Shopify اختياري.",
     "createFirst": "Create your first project",
     "noName": "Untitled",
     "images": "product images",
@@ -129,7 +129,6 @@
   "products": {
     "title": "Products",
     "total": "{count} projects",
-    "createPrompt": "Upload product images, AI auto-generates scene photos & publish to e-commerce",
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New Project",
@@ -301,7 +300,7 @@
     "email": "Email",
     "username": "Username",
     "platformConnections": "Platform Connections",
-    "platformDesc": "Connect e-commerce platforms for publishing",
+    "platformDesc": "اربط متجر Shopify لنشر الصور فيه.",
     "connected": "Connected",
     "connectShopify": "Connect Shopify",
     "brandPresets": "Brand Presets",
@@ -435,7 +434,7 @@
     "step2Title": "AI Generate",
     "step2Desc": "اختر أسلوبًا. النشر متاح إلى Shopify فقط، ويمكنك التوليد دون تحديد مواصفات.",
     "step2Tip": "Shopify هو المتجر المتصل الوحيد. التوليد دون مواصفات ممكن.",
-    "step3Title": "One-Click Publish or Download",
+    "step3Title": "التنزيل أولًا",
     "step3Desc": "نزّل الصور أولًا. النشر إلى Shopify اختياري.",
     "step3Tip": "التنزيل هو الإجراء الأساسي. النشر إلى Shopify اختياري."
   },
@@ -485,9 +484,7 @@
     "trustCloud": {
       "title": "التنزيل أولًا. انشر على Shopify عندما تكون جاهزًا.",
       "subtitle": "تحتفظ التنزيلات بالصورة الأصلية. النشر إلى Shopify فقط، والتنزيل لا يغيّر المقاس.",
-      "badge": "التنزيل أولًا",
-      "more": "+10 أخرى",
-      "modalTitle": "المنصات"
+      "badge": "التنزيل أولًا"
     },
     "styleShowcase": {
       "title": "ثلاث لقطات. مخرجات حقيقية.",
@@ -717,7 +714,10 @@
   },
   "integrations": {
     "title": "Integrations",
-    "desc": "Connect e-commerce platforms for one-click publishing",
+    "desc": "اربط متجر Shopify. هذا هو مسار النشر بنقرة واحدة الوحيد.",
+    "shopifyOnly": "يمكن النشر بنقرة واحدة. للمنصات الأخرى، نزّل الملفات ثم ارفعها بنفسك.",
+    "connectedSuccess": "تم ربط Shopify. يمكنك نشر الصور من المشروع.",
+    "connectError": "فشل ربط Shopify. تحقق من نطاق المتجر ثم أعد المحاولة.",
     "connected": "Connected",
     "disconnected": "Not connected",
     "connectBtn": "Connect",
@@ -730,11 +730,7 @@
     "helpNoShopify": "Don't have a Shopify store?",
     "helpNoShopifyDesc": "Sign up for Shopify and create your online store",
     "helpFindDomain": "How to find your store domain?",
-    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address",
-    "helpNoTiktok": "Don't have a TikTok Shop?",
-    "helpNoTiktokDesc": "Register a TikTok Shop seller account",
-    "helpTiktokGuide": "TikTok Shop Seller Guide",
-    "helpTiktokGuideDesc": "Learn how to list products and manage orders"
+    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address"
   },
   "platforms": {
     "SHOPIFY": {

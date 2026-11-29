@@ -120,7 +120,7 @@
   "workspace": {
     "title": "Workspace",
     "emptyTitle": "No projects yet",
-    "emptyDesc": "Upload product images, AI generates multi-scene product photos, one-click publish to Shopify",
+    "emptyDesc": "제품 이미지를 업로드하고, 장면 이미지를 생성한 뒤 먼저 다운로드하세요. Shopify 발행은 선택 사항입니다.",
     "createFirst": "Create your first project",
     "noName": "Untitled",
     "images": "product images",
@@ -129,7 +129,6 @@
   "products": {
     "title": "Products",
     "total": "{count} projects",
-    "createPrompt": "Upload product images, AI auto-generates scene photos & publish to e-commerce",
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New Project",
@@ -301,7 +300,7 @@
     "email": "Email",
     "username": "Username",
     "platformConnections": "Platform Connections",
-    "platformDesc": "Connect e-commerce platforms for publishing",
+    "platformDesc": "Shopify 스토어를 연결하면 이미지를 스토어에 게시할 수 있습니다.",
     "connected": "Connected",
     "connectShopify": "Connect Shopify",
     "brandPresets": "Brand Presets",
@@ -435,7 +434,7 @@
     "step2Title": "AI Generate",
     "step2Desc": "스타일을 고르세요. 발행은 Shopify만 지원하며, 규격 없이 생성할 수도 있습니다.",
     "step2Tip": "연결된 스토어는 Shopify뿐입니다. 규격 없이도 생성할 수 있습니다.",
-    "step3Title": "One-Click Publish or Download",
+    "step3Title": "먼저 다운로드",
     "step3Desc": "생성된 이미지를 먼저 다운로드하세요. Shopify 발행은 선택 사항입니다.",
     "step3Tip": "다운로드가 기본 동작입니다. Shopify 발행은 선택 사항입니다."
   },
@@ -485,9 +484,7 @@
     "trustCloud": {
       "title": "먼저 다운로드. 준비되면 Shopify에 게시.",
       "subtitle": "다운로드는 원본 이미지를 유지합니다. 발행은 Shopify만 가능하며, 다운로드는 크기를 바꾸지 않습니다.",
-      "badge": "먼저 다운로드",
-      "more": "+10개",
-      "modalTitle": "플랫폼"
+      "badge": "먼저 다운로드"
     },
     "styleShowcase": {
       "title": "세 가지 룩. 실제 결과.",
@@ -717,7 +714,10 @@
   },
   "integrations": {
     "title": "Integrations",
-    "desc": "Connect e-commerce platforms for one-click publishing",
+    "desc": "Shopify 스토어를 연결하세요. 이 경로만 원클릭 게시를 지원합니다.",
+    "shopifyOnly": "원클릭으로 게시할 수 있습니다. 다른 플랫폼은 다운로드한 뒤 직접 업로드하세요.",
+    "connectedSuccess": "Shopify가 연결되었습니다. 프로젝트에서 이미지를 게시할 수 있습니다.",
+    "connectError": "Shopify 연결에 실패했습니다. 스토어 도메인을 확인한 뒤 다시 시도하세요.",
     "connected": "Connected",
     "disconnected": "Not connected",
     "connectBtn": "Connect",
@@ -730,11 +730,7 @@
     "helpNoShopify": "Don't have a Shopify store?",
     "helpNoShopifyDesc": "Sign up for Shopify and create your online store",
     "helpFindDomain": "How to find your store domain?",
-    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address",
-    "helpNoTiktok": "Don't have a TikTok Shop?",
-    "helpNoTiktokDesc": "Register a TikTok Shop seller account",
-    "helpTiktokGuide": "TikTok Shop Seller Guide",
-    "helpTiktokGuideDesc": "Learn how to list products and manage orders"
+    "helpFindDomainDesc": "Log in → Settings → Domains, copy your myshopify.com address"
   },
   "platforms": {
     "SHOPIFY": {
