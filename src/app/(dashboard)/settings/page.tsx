@@ -53,6 +53,7 @@ export default async function SettingsPage() {
             passwordMinLength: t("auth.errorWeakPassword"),
             wrongPassword: t("settings.wrongPassword"),
             updateError: t("settings.updateError"),
+            avatarHint: t("settings.avatarHint"),
           }}
         />
 

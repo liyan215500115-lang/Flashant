@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sparkles, Package, Image, ArrowRight, ChevronRight, Zap, TrendingUp, Play } from "lucide-react";
 import { getTranslator } from "@/lib/locale.server";
+import { fillTemplate } from "@/lib/generated-image-display";
 
 const STATUS_STYLE: Record<string, string> = {
   DRAFT: "bg-zinc-100 text-zinc-600 border-zinc-200",
@@ -20,8 +21,7 @@ export default async function DashboardPage() {
   if (!session?.user?.id) return null;
 
   const userId = session.user.id;
-  const { t, locale } = await getTranslator();
-  const isZh = locale === "zh";
+  const { t } = await getTranslator();
 
   const [projects, generatedCount, subscription, totalProjects] = await Promise.all([
     db.imageProject.findMany({
@@ -121,7 +121,7 @@ export default async function DashboardPage() {
                       {project.productImages[0]?.originalUrl ? (
                         <img src={project.productImages[0].originalUrl} alt={project.title} className="w-full h-full object-cover group-hover/card:scale-[1.04] transition-transform duration-500" />
                       ) : project.generatedImages[0]?.url ? (
-                        <img src={project.generatedImages[0].url} alt="Generated" className="w-full h-full object-cover group-hover/card:scale-[1.04] transition-transform duration-500" />
+                        <img src={project.generatedImages[0].url} alt={t("generate.generatedAlt")} className="w-full h-full object-cover group-hover/card:scale-[1.04] transition-transform duration-500" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center"><Image size={32} className="text-zinc-200 dark:text-zinc-600" strokeWidth={1} /></div>
                       )}
@@ -131,19 +131,23 @@ export default async function DashboardPage() {
                       {/* Hover: quick actions */}
                       <div className="absolute inset-0 bg-black/0 group-hover/card:bg-black/5 transition-colors flex items-center justify-center opacity-0 group-hover/card:opacity-100">
                         <span className="inline-flex items-center gap-1.5 rounded-xl bg-white/90 backdrop-blur-sm px-3 py-1.5 text-xs font-semibold text-brand-700 shadow-lg">
-                          <Play size={12} /> {isZh ? "继续编辑" : "Edit"}
+                          <Play size={12} /> {t("detail.aiEdit")}
                         </span>
                       </div>
                     </div>
                     <div className="p-3.5">
-                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{project.title || "Untitled"}</h3>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{project.title || t("workspace.noName")}</h3>
                       {project.promptTemplate ? (
                         <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">{project.promptTemplate.nameZh || project.promptTemplate.name}</p>
                       ) : (
-                        <p className="text-[11px] text-zinc-300 dark:text-zinc-600 mt-0.5">No template</p>
+                        <p className="text-[11px] text-zinc-300 dark:text-zinc-600 mt-0.5">{t("batch.noTemplate")}</p>
                       )}
                       <div className="flex items-center justify-between mt-2.5 pt-2.5 border-t border-zinc-100 dark:border-zinc-700/50">
-                        <span className="text-[11px] text-zinc-400">{project.productImages.length} imgs · {project.generatedImages.length} generated</span>
+                        <span className="text-[11px] text-zinc-400">
+                          {fillTemplate(t("products.imagesCount"), { count: project.productImages.length })}
+                          {" · "}
+                          {fillTemplate(t("products.resultsCount"), { count: project.generatedImages.length })}
+                        </span>
                         <ChevronRight size={14} className="text-zinc-300 dark:text-zinc-600 group-hover/card:translate-x-0.5 transition-transform" />
                       </div>
                     </div>

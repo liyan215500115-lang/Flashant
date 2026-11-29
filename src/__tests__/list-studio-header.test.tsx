@@ -222,7 +222,7 @@ describe("projects list filters and studio header", () => {
   it("localizes the studio view-project link and keeps the header spacing when there is no project", () => {
     render(zh, <StudioPageHeader editing projectId="proj_lotion" />);
     const link = container?.querySelector("[data-testid='view-project']");
-    expect(container?.querySelector("h1")?.textContent).toBe("编辑项目");
+    expect(container?.querySelector("h1")?.textContent).toBe("工作室");
     expect(link?.tagName).toBe("A");
     expect(link?.getAttribute("href")).toBe("/projects/proj_lotion");
     expect(link?.textContent).toContain("查看项目");
@@ -232,18 +232,18 @@ describe("projects list filters and studio header", () => {
     expect(container?.querySelector(".studio-page-lede")?.textContent).toBe("上传产品图，选风格，一键生成商品图");
 
     render(en, <StudioPageHeader editing projectId="proj_lotion" />);
-    expect(container?.querySelector("h1")?.textContent).toBe("Edit project");
+    expect(container?.querySelector("h1")?.textContent).toBe("Studio");
     expect(container?.querySelector("[data-testid='view-project']")?.textContent).toContain("View project");
     expect(container?.querySelector("[data-testid='view-project']")?.textContent).not.toContain("→");
 
     render(zh, <StudioPageHeader editing={false} projectId={null} />);
-    expect(container?.querySelector("h1")?.textContent).toBe("新建项目");
+    expect(container?.querySelector("h1")?.textContent).toBe("工作室");
     expect(container?.querySelector("[data-testid='view-project']")).toBeNull();
     expect(container?.querySelector(".studio-page-lede")?.textContent).toBe("上传产品图，选风格，一键生成商品图");
     expect(container?.querySelector(".studio-page-head-row")).not.toBeNull();
 
     render(zh, <StudioPageHeader editing={false} projectId="proj_draft" />);
-    expect(container?.querySelector("h1")?.textContent).toBe("新建项目");
+    expect(container?.querySelector("h1")?.textContent).toBe("工作室");
     expect(container?.querySelector("[data-testid='view-project']")?.getAttribute("href")).toBe("/projects/proj_draft");
     expect(container?.querySelector("[data-testid='view-project']")?.textContent).toContain("查看项目");
 
@@ -254,5 +254,26 @@ describe("projects list filters and studio header", () => {
     expect(css).toContain("margin: 6px 0 0");
     expect(css).toContain("font-size: 24px");
     expect(css).toContain("font-weight: 700");
+    expect(container?.querySelector("h1")?.textContent).not.toBe("新建项目");
+    expect(container?.querySelector("h1")?.textContent).not.toBe("编辑项目");
+  });
+
+  it("localizes the project card delete and publish labels", async () => {
+    render();
+    await waitFor(() => (container?.textContent ?? "").includes("乳液"));
+    const remove = container?.querySelector("button[aria-label='删除']");
+    const publish = container?.querySelector("button[aria-label='发布']");
+    expect(remove?.getAttribute("title")).toBe("删除");
+    expect(publish?.getAttribute("title")).toBe("发布");
+    expect(container?.querySelector("[aria-label='Delete']")).toBeNull();
+    expect(container?.querySelector("[aria-label='Publish']")).toBeNull();
+    expect(container?.querySelector("[title='Delete']")).toBeNull();
+    expect(container?.querySelector("[title='Publish']")).toBeNull();
+    expect(container?.textContent).not.toContain("重新生成");
+
+    render(en);
+    await waitFor(() => (container?.textContent ?? "").includes("Lotion") || (container?.textContent ?? "").includes("乳液"));
+    expect(container?.querySelector("button[aria-label='Delete']")?.getAttribute("title")).toBe("Delete");
+    expect(container?.querySelector("button[aria-label='Publish']")?.getAttribute("title")).toBe("Publish");
   });
 });

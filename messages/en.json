@@ -6,7 +6,9 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "confirm": "Confirm",
-    "back": "Back"
+    "back": "Back",
+    "switchToDark": "Switch to dark mode",
+    "switchToLight": "Switch to light mode"
   },
   "nav": {
     "workspace": "Workspace",
@@ -346,7 +348,8 @@
     "updateError": "Update failed, please try again",
     "logoReturn": "After uploading a logo, return to “{name}” and keep overlaying.",
     "logoReturnFallback": "this project",
-    "logoReturnAction": "Back to project"
+    "logoReturnAction": "Back to project",
+    "avatarHint": "Click to upload · JPEG, PNG · Max 5MB"
   },
   "billing": {
     "title": "Plan & Usage",
@@ -590,7 +593,7 @@
       "currentPlan": "Current Plan",
       "getStarted": "Get Started",
       "learnMore": "Learn More",
-      "goToWorkspace": "Go to Workspace",
+      "goToWorkspace": "Manage plan",
       "plans": {
         "free": {
           "name": "Free",
@@ -621,7 +624,12 @@
       }
     },
     "footer": {
-      "copyright": "© 2026 Flashant. All rights reserved."
+      "copyright": "© 2026 Flashant. All rights reserved.",
+      "privacy": "Privacy",
+      "terms": "Terms",
+      "acceptableUse": "Acceptable Use",
+      "contact": "Contact",
+      "legalNav": "Legal"
     },
     "heroCards": {
       "before": "Before",

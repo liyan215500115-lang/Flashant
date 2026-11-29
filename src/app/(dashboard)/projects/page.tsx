@@ -236,12 +236,16 @@ export default function ProductsPage() {
                 <div className="absolute top-2.5 right-2.5 flex gap-1 opacity-0 group-hover/card:opacity-100 transition-opacity">
                   {project.status === "GENERATED" && (
                     <button onClick={(e) => { e.preventDefault(); handlePublish(project.id); }}
-                      className="p-1.5 rounded-lg bg-white dark:bg-zinc-700 shadow-sm border border-zinc-200/80 dark:border-zinc-600 text-zinc-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors cursor-pointer" title="Publish">
+                      className="p-1.5 rounded-lg bg-white dark:bg-zinc-700 shadow-sm border border-zinc-200/80 dark:border-zinc-600 text-zinc-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors cursor-pointer"
+                      title={t("batch.publishSingle")}
+                      aria-label={t("batch.publishSingle")}>
                       <Send size={13} />
                     </button>
                   )}
                   <button onClick={(e) => { e.preventDefault(); handleDelete(project.id); }}
-                    className="p-1.5 rounded-lg bg-white dark:bg-zinc-700 shadow-sm border border-zinc-200/80 dark:border-zinc-600 text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer" title="Delete">
+                    className="p-1.5 rounded-lg bg-white dark:bg-zinc-700 shadow-sm border border-zinc-200/80 dark:border-zinc-600 text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer"
+                    title={t("batch.deleteSingle")}
+                    aria-label={t("batch.deleteSingle")}>
                     <Trash2 size={13} />
                   </button>
                 </div>

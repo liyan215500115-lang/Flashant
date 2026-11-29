@@ -6,7 +6,9 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "confirm": "Confirm",
-    "back": "Back"
+    "back": "Back",
+    "switchToDark": "التبديل إلى الوضع الداكن",
+    "switchToLight": "التبديل إلى الوضع الفاتح"
   },
   "nav": {
     "workspace": "مساحة العمل",
@@ -104,10 +106,10 @@
     "regenerate": "Regenerate",
     "publish": "Publish",
     "delete": "Delete",
-    "publishSingle": "Publish",
+    "publishSingle": "نشر",
     "regenerateSingle": "Regenerate",
-    "deleteSingle": "Delete",
-    "noTemplate": "No template",
+    "deleteSingle": "حذف",
+    "noTemplate": "بدون قالب",
     "confirmDeleteTitle": "Confirm Delete",
     "confirmDeleteDescSingle": "? This action cannot be undone. Generated images and task data will be permanently deleted.",
     "confirmDeleteDescMulti": "This action cannot be undone. Generated images and task data will be permanently deleted.",
@@ -131,8 +133,8 @@
     "newTitle": "New Product Image",
     "newDesc": "Upload a product photo, select a scene template, AI auto-generates multi-scene images",
     "newProject": "New Project",
-    "imagesCount": "{count} images",
-    "resultsCount": "{count} results",
+    "imagesCount": "{count} صور",
+    "resultsCount": "{count} نتائج",
     "searchPlaceholder": "Search projects...",
     "allStatus": "All statuses",
     "sortNewest": "Newest first",
@@ -335,7 +337,8 @@
     "updateError": "Update failed, please try again",
     "logoReturn": "بعد رفع الشعار، ارجع إلى «{name}» وتابع التركيب.",
     "logoReturnFallback": "هذا المشروع",
-    "logoReturnAction": "العودة إلى المشروع"
+    "logoReturnAction": "العودة إلى المشروع",
+    "avatarHint": "انقر للتحميل · JPEG وPNG · بحد أقصى 5 ميغابايت"
   },
   "billing": {
     "title": "Plan & Usage",
@@ -585,7 +588,7 @@
       "currentPlan": "الخطة الحالية",
       "getStarted": "ابدأ",
       "learnMore": "اعرف المزيد",
-      "goToWorkspace": "إلى مساحة العمل",
+      "goToWorkspace": "إدارة الباقة",
       "plans": {
         "free": {
           "name": "مجاني",
@@ -616,7 +619,12 @@
       }
     },
     "footer": {
-      "copyright": "© 2026 Flashant. جميع الحقوق محفوظة."
+      "copyright": "© 2026 Flashant. جميع الحقوق محفوظة.",
+      "privacy": "الخصوصية",
+      "terms": "الشروط",
+      "acceptableUse": "الاستخدام المقبول",
+      "contact": "اتصل بنا",
+      "legalNav": "قانوني"
     }
   },
   "generate": {
