@@ -12,6 +12,8 @@ interface BillingActionsProps {
   isCurrent: boolean;
   userId: string;
   annual?: boolean;
+  /** Server-selected checkout. Defaults to Lemon so a missing prop cannot open Creem. */
+  checkoutProvider?: "lemon" | "creem";
 }
 
 const VARIANT_IDS: Record<string, string> = {
@@ -19,7 +21,7 @@ const VARIANT_IDS: Record<string, string> = {
   BUSINESS: process.env.NEXT_PUBLIC_LEMONSQUEEZY_BUSINESS_VARIANT_ID ?? "",
 };
 
-export function BillingActions({ tier, isCurrent, userId, annual }: BillingActionsProps) {
+export function BillingActions({ tier, isCurrent, checkoutProvider = "lemon" }: BillingActionsProps) {
   const { t } = useT();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -50,6 +52,27 @@ export function BillingActions({ tier, isCurrent, userId, annual }: BillingActio
     setError("");
 
     try {
+      if (checkoutProvider === "creem") {
+        const res = await fetch("/api/creem/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ planTier: tier }),
+        });
+
+        if (!res.ok) {
+          const data = await res.json();
+          throw new Error(data.message || t("error.createFailed"));
+        }
+
+        const { url } = await res.json();
+        if (url) {
+          window.location.href = url;
+        } else {
+          setError(t("billing.unavailable"));
+        }
+        return;
+      }
+
       const variantId = VARIANT_IDS[tier];
       if (!variantId) {
         setError(t("billing.unavailable"));

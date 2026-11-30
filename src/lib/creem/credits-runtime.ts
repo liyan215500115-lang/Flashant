@@ -118,6 +118,7 @@ async function loadCreditUser(userId: string): Promise<CreditUser> {
     name: user?.name ?? null,
     tier: effectivePlanTier(sub),
     periodStart: sub?.currentPeriodStart ?? null,
+    billingProvider: sub?.billingProvider ?? null,
   };
 }
 

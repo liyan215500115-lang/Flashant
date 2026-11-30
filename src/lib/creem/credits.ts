@@ -15,16 +15,20 @@ export const GENERATION_ALLOTMENT = {
 export type GenerationTier = keyof typeof GENERATION_ALLOTMENT;
 
 /**
- * Lemon Squeezy still owns checkout. Creem product Delivery is not crediting
- * Pro or Business yet, so the app tops the generation wallet up to the monthly
- * allotment from the local planTier (not from a purchase webhook).
+ * Lemon subscriptions are still topped up to the monthly allotment from the
+ * local plan tier. That top-up is not purchase-webhook crediting.
  *
- * TURN THIS OFF before Creem Delivery starts auto-crediting Pro and Business
- * purchases or renewals. Leaving it on double-credits those plans. The Free
- * 10-credit monthly grant stays on: there is no Free product Delivery, and
- * purchase webhooks must not grant Free credits.
+ * Creem Pro and Business products are credited by Creem Delivery. A
+ * subscription whose billingProvider is creem must not receive this grant
+ * again. The flag stays on so existing Lemon subscribers keep the grant.
+ * The Free 10-credit monthly grant does not use this flag.
  */
 export const LEMON_PAID_TIER_MONTHLY_GRANT = true;
+
+/** Creem Delivery already credits this subscription's generation wallet. */
+export function subscriptionCreditedByCreemDelivery(provider: string | null | undefined): boolean {
+  return provider?.trim().toLowerCase() === "creem";
+}
 
 export const GENERATION_WALLET_NAME = "generation";
 export const CREDIT_UNIT_LABEL = "credits";
@@ -66,6 +70,11 @@ export interface CreditUser {
   name: string | null;
   tier: GenerationTier;
   periodStart: Date | null;
+  /**
+   * lemon or unset: paid tiers still receive the local monthly grant.
+   * creem: Creem Delivery already credited the purchase.
+   */
+  billingProvider?: string | null;
 }
 
 export interface DebitHold {
@@ -310,6 +319,12 @@ export async function ensureMonthlyGrant(
   }
   if ((user.tier === "PRO" || user.tier === "BUSINESS") && !paidTierMonthlyGrant) {
     return { granted: false, reason: "paid_grant_disabled", amount: "0" };
+  }
+  if (
+    (user.tier === "PRO" || user.tier === "BUSINESS") &&
+    subscriptionCreditedByCreemDelivery(user.billingProvider)
+  ) {
+    return { granted: false, reason: "delivery_already_credited", amount: "0" };
   }
 
   const allotment = GENERATION_ALLOTMENT[user.tier];
