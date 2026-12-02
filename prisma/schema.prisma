@@ -181,6 +181,9 @@ model Subscription {
   billingCustomerId     String?
   billingSubscriptionId String?
   billingPriceId        String?
+  /// lemon: local paid monthly grant. creem: Creem Delivery already credits the wallet.
+  /// Null is a subscription written before this column and is treated as Lemon.
+  billingProvider      BillingProvider?
   planTier             PlanTier           @default(FREE)
   status               SubscriptionStatus @default(ACTIVE)
   currentPeriodStart   DateTime?
@@ -190,6 +193,17 @@ model Subscription {
   updatedAt            DateTime           @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Persisted webhook event ids. Duplicate deliveries are ignored.
+model BillingWebhookEvent {
+  id         String          @id @default(cuid())
+  provider   BillingProvider
+  eventId    String
+  eventType  String
+  receivedAt DateTime        @default(now())
+
+  @@unique([provider, eventId])
 }
 
 // ── Brand Presets ─────────────────────────────────────────────────────
@@ -301,4 +315,9 @@ enum SubscriptionStatus {
   INCOMPLETE_EXPIRED
   TRIALING
   UNPAID
+}
+
+enum BillingProvider {
+  LEMON
+  CREEM
 }

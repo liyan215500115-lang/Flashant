@@ -5,6 +5,7 @@ import {
   effectivePlanTier,
   ensureMonthlyGrant,
   GENERATION_ALLOTMENT,
+  LEMON_PAID_TIER_MONTHLY_GRANT,
   monthlyGrantKey,
   shouldReverseSharedDebit,
   toQuotaView,
@@ -157,6 +158,61 @@ describe("monthly generation grant", () => {
 
     const free = apiFixture({ balance: "0" });
     const freeResult = await ensureMonthlyGrant(free.credits, accountId, user({ tier: "FREE" }), new Date(NOW), false);
+    expect(freeResult).toMatchObject({ granted: true, amount: "10" });
+    expect(free.credit).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the Lemon paid grant and does not add it again after Creem Delivery", async () => {
+    expect(LEMON_PAID_TIER_MONTHLY_GRANT).toBe(true);
+    const periodStart = new Date("2026-11-01T00:00:00.000Z");
+
+    const lemon = apiFixture({ balance: "40" });
+    const lemonResult = await ensureMonthlyGrant(
+      lemon.credits,
+      accountId,
+      user({ tier: "PRO", billingProvider: "LEMON", periodStart }),
+      new Date(NOW),
+    );
+    expect(lemonResult).toMatchObject({ granted: true, amount: "60" });
+    expect(lemon.credit).toHaveBeenCalledTimes(1);
+
+    const legacy = apiFixture({ balance: "40" });
+    const legacyResult = await ensureMonthlyGrant(
+      legacy.credits,
+      accountId,
+      user({ tier: "BUSINESS", billingProvider: null, periodStart }),
+      new Date(NOW),
+    );
+    expect(legacyResult).toMatchObject({ granted: true, amount: "560" });
+    expect(legacy.credit).toHaveBeenCalledTimes(1);
+
+    const delivered = apiFixture({ balance: "40" });
+    const deliveredResult = await ensureMonthlyGrant(
+      delivered.credits,
+      accountId,
+      user({ tier: "PRO", billingProvider: "CREEM", periodStart }),
+      new Date(NOW),
+    );
+    expect(deliveredResult).toEqual({ granted: false, reason: "delivery_already_credited", amount: "0" });
+    expect(delivered.credit).not.toHaveBeenCalled();
+
+    const business = apiFixture({ balance: "0" });
+    const businessResult = await ensureMonthlyGrant(
+      business.credits,
+      accountId,
+      user({ tier: "BUSINESS", billingProvider: "creem", periodStart }),
+      new Date(NOW),
+    );
+    expect(businessResult.reason).toBe("delivery_already_credited");
+    expect(business.credit).not.toHaveBeenCalled();
+
+    const free = apiFixture({ balance: "0" });
+    const freeResult = await ensureMonthlyGrant(
+      free.credits,
+      accountId,
+      user({ tier: "FREE", billingProvider: "creem" }),
+      new Date(NOW),
+    );
     expect(freeResult).toMatchObject({ granted: true, amount: "10" });
     expect(free.credit).toHaveBeenCalledTimes(1);
   });

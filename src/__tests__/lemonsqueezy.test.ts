@@ -210,6 +210,7 @@ describe("handleSubscriptionEvent", () => {
         create: expect.objectContaining({
           planTier: "PRO",
           status: "ACTIVE",
+          billingProvider: "LEMON",
           billingSubscriptionId: "200",
           billingCustomerId: "12345",
           billingPriceId: "99",

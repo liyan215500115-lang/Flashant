@@ -5,6 +5,8 @@ import { isPlanEntryPath, officialPricingHref, sessionFreeLegacyDestination } fr
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+// /api/webhooks/* is public, including https://flashant.cn/api/webhooks/creem.
+// Checkout stays on the authenticated list below.
 const PUBLIC_PATHS = [...PUBLIC_AUTH_PATHS, "/api/auth", "/api/webhooks"];
 const API_AUTH_PATTERNS = [
   "/api/products",
@@ -12,6 +14,7 @@ const API_AUTH_PATTERNS = [
   "/api/publish",
   "/api/tasks",
   "/api/lemonsqueezy",
+  "/api/creem",
   "/api/upload-url",
   "/api/quota",
   "/api/prompts",

@@ -18,14 +18,16 @@ interface PlanComparisonProps {
   plans: Plan[];
   currentTier: string;
   userId: string;
+  checkoutProvider?: "lemon" | "creem";
 }
 
-export function PlanComparison({ plans, currentTier, userId }: PlanComparisonProps) {
+export function PlanComparison({ plans, currentTier, userId, checkoutProvider = "lemon" }: PlanComparisonProps) {
   const { t } = useT();
   const [billingPeriod, setBillingPeriod] = useState<"monthly" | "annual">("monthly");
 
   return (
     <div>
+      {/* Yearly prices are display-only. Checkout charges the monthly product. */}
       {/* Toggle */}
       <div className="flex items-center justify-center gap-3 mb-6">
         <span
@@ -121,6 +123,7 @@ export function PlanComparison({ plans, currentTier, userId }: PlanComparisonPro
                   isCurrent={isCurrent}
                   userId={userId}
                   annual={billingPeriod === "annual"}
+                  checkoutProvider={checkoutProvider}
                 />
               </CardContent>
             </Card>

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { auth } from "@/lib/auth";
+import { billingProviderFromEnv } from "@/lib/billing/provider";
 import { db } from "@/lib/db";
 import { checkGenerationQuota } from "@/lib/lemonsqueezy/billing";
 import { presentQuota } from "@/lib/quota-display";
@@ -50,6 +51,7 @@ export default async function BillingPage() {
   };
 
   const userId = session.user.id;
+  const checkoutProvider = billingProviderFromEnv();
 
   const [subscription, rawQuota] = await Promise.all([
     db.subscription.findUnique({ where: { userId } }),
@@ -140,7 +142,12 @@ export default async function BillingPage() {
 
       {/* Plans */}
       <h2 className="text-lg font-semibold mb-4">{t("billing.availablePlans")}</h2>
-      <PlanComparison plans={PLANS} currentTier={currentTier} userId={userId} />
+      <PlanComparison
+        plans={PLANS}
+        currentTier={currentTier}
+        userId={userId}
+        checkoutProvider={checkoutProvider}
+      />
     </div>
   );
 }
