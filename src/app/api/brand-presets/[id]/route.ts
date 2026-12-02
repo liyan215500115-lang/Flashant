@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { saveFileLocally } from "@/lib/s3";
+import { serverT } from "@/lib/server-t";
+import { BRAND_LOGO_UPLOAD_PREFIX, storeUploadedImage } from "@/lib/store-uploaded-image";
 
 export async function PUT(
   req: Request,
@@ -37,9 +38,12 @@ export async function PUT(
     try { data.fonts = JSON.parse(fontsRaw); } catch { /* ignore */ }
   }
 
-  if (logoFile && logoFile.type.startsWith("image/")) {
-    const { publicUrl } = await saveFileLocally(logoFile);
-    data.logoUrl = publicUrl;
+  if (logoFile instanceof File && logoFile.type.startsWith("image/")) {
+    const stored = await storeUploadedImage(logoFile, BRAND_LOGO_UPLOAD_PREFIX);
+    if (!stored) {
+      return NextResponse.json({ error: await serverT("error.invalidImage") }, { status: 400 });
+    }
+    data.logoUrl = stored.publicUrl;
   }
 
   const preset = await db.brandPreset.update({

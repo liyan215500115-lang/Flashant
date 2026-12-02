@@ -56,6 +56,8 @@ import { loadProjectWithRetry } from "@/lib/project-load";
 import { loadProjectQuota, PROJECT_QUOTA_LOADING, type ProjectQuotaState } from "@/lib/project-quota";
 import { quotaBadgeText } from "@/lib/quota-display";
 
+const OVERLAY_SAVE_TIMEOUT_MS = 12_000;
+
 
 interface ProductImage {
   id: string;
@@ -125,6 +127,10 @@ export default function ProductDetailPage() {
   const [panelSelection, setPanelSelection] = useState<string[] | null>(null);
   const [logoPreview, setLogoPreview] = useState(false);
   const [overlaySaving, setOverlaySaving] = useState(false);
+  const overlaySaveSeq = useRef(0);
+  const overlayPanelGeneration = useRef(0);
+  const overlayAbort = useRef<AbortController | null>(null);
+  const overlayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [exportChoice, setExportChoice] = useState<{ kind: "download" | "publish"; imageIds: string[] } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [brokenIds, setBrokenIds] = useState<Set<string>>(new Set());
@@ -243,6 +249,10 @@ export default function ProductDetailPage() {
   useEffect(() => {
     return () => {
       pollTimers.current.forEach((timer) => clearTimeout(timer));
+      if (overlayTimer.current) clearTimeout(overlayTimer.current);
+      overlayTimer.current = null;
+      overlaySaveSeq.current += 1;
+      overlayAbort.current?.abort();
     };
   }, []);
 
@@ -626,23 +636,54 @@ export default function ProductDetailPage() {
     }
   }
 
+  function closeOverlayPanel() {
+    overlayPanelGeneration.current += 1;
+    setOverlaySaving(false);
+    setPanelOpen(false);
+  }
+
   async function saveOverlay(next: LogoOverlaySettings) {
+    overlayAbort.current?.abort();
+    const id = overlaySaveSeq.current + 1;
+    overlaySaveSeq.current = id;
+    const generation = overlayPanelGeneration.current;
+    const controller = new AbortController();
+    overlayAbort.current = controller;
+    if (overlayTimer.current) clearTimeout(overlayTimer.current);
+    const timeout = new Promise<never>((_, reject) => {
+      overlayTimer.current = setTimeout(() => {
+        controller.abort();
+        reject(new Error("timeout"));
+      }, OVERLAY_SAVE_TIMEOUT_MS);
+    });
     setOverlaySaving(true);
-    try {
+    const operation = (async () => {
       const res = await fetch(`/api/products/${detailProject.id}/logo-overlay`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(next),
+        signal: controller.signal,
       });
       if (!res.ok) throw new Error("save");
-      const data = await res.json();
+      return res.json() as Promise<{ logoOverlay?: unknown }>;
+    })();
+    void operation.catch(() => {});
+    try {
+      const data = await Promise.race([operation, timeout]);
+      if (id !== overlaySaveSeq.current) return;
       setOverlaySettings(parseLogoOverlay(data.logoOverlay, next.brandPresetId));
-      setPanelOpen(false);
-      setLogoPreview(false);
+      if (generation === overlayPanelGeneration.current) {
+        setPanelOpen(false);
+        setLogoPreview(false);
+      }
     } catch {
+      if (id !== overlaySaveSeq.current) return;
       toast.error(t("detail.logoSaveFailed"));
     } finally {
-      setOverlaySaving(false);
+      if (overlayTimer.current) clearTimeout(overlayTimer.current);
+      overlayTimer.current = null;
+      if (overlayAbort.current === controller) overlayAbort.current = null;
+      if (id === overlaySaveSeq.current) setOverlaySaving(false);
     }
   }
 
@@ -818,7 +859,7 @@ export default function ProductDetailPage() {
                 initial={recipe}
                 initialChecked={initialChecked}
                 saving={overlaySaving}
-                onClose={() => setPanelOpen(false)}
+                onClose={closeOverlayPanel}
                 onSave={(next) => { void saveOverlay(next); }}
               />
             )}
