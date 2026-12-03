@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { hasS3Config, saveFileLocally } from "@/lib/s3";
 import { serverT } from "@/lib/server-t";
+import { BRAND_LOGO_UPLOAD_PREFIX, storeUploadedImage } from "@/lib/store-uploaded-image";
 
 export async function GET() {
   const session = await auth();
@@ -41,15 +41,12 @@ export async function POST(req: Request) {
   try { fonts = JSON.parse(fontsRaw || "null"); } catch { /* ignore */ }
 
   let logoUrl: string | null = logoUrlStr ?? null;
-  if (logoFile && logoFile.type.startsWith("image/")) {
-    if (hasS3Config()) {
-      // S3 upload — for now, use local save in dev
-      const { publicUrl } = await saveFileLocally(logoFile);
-      logoUrl = publicUrl;
-    } else {
-      const { publicUrl } = await saveFileLocally(logoFile);
-      logoUrl = publicUrl;
+  if (logoFile instanceof File && logoFile.type.startsWith("image/")) {
+    const stored = await storeUploadedImage(logoFile, BRAND_LOGO_UPLOAD_PREFIX);
+    if (!stored) {
+      return NextResponse.json({ error: await serverT("error.invalidImage") }, { status: 400 });
     }
+    logoUrl = stored.publicUrl;
   }
 
   const preset = await db.brandPreset.create({

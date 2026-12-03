@@ -71,11 +71,11 @@ export function LogoOverlayPanel({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape" && !saving) onClose();
+      if (event.key === "Escape") onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving]);
+  }, [onClose]);
 
   const logoUrl = presets.find((preset) => preset.id === brandPresetId)?.logoUrl ?? presets[0]?.logoUrl ?? null;
   const settingsHref = settingsLogoHref(projectId);
@@ -168,7 +168,7 @@ export function LogoOverlayPanel({
 
   return (
     <div className="pd-overlay-root" data-testid="logo-panel" data-mode={mode}>
-      <button type="button" className="pd-dim" aria-label={t("detail.cancel")} onClick={() => { if (!saving) onClose(); }} />
+      <button type="button" className="pd-dim" aria-label={t("detail.cancel")} onClick={onClose} />
       {guide ? (
         <div className="pd-sheet pd-guide-sheet" role="dialog" aria-modal="true" aria-labelledby="logo-panel-title">
           <h2 id="logo-panel-title">{t("detail.logoNoneTitle")}</h2>
@@ -199,7 +199,13 @@ export function LogoOverlayPanel({
             <div className="pd-logo-preview">
               {previewShot?.src && (
                 <div className="pd-logo-stage">
-                  <div className="pd-logo-frame" style={{ aspectRatio: `${frame.width} / ${frame.height}` }}>
+                  <div
+                    className="pd-logo-frame"
+                    style={{
+                      aspectRatio: `${frame.width} / ${frame.height}`,
+                      ["--pd-logo-ar" as string]: frame.width / Math.max(1, frame.height),
+                    }}
+                  >
                     <img
                       src={previewShot.src}
                       alt={previewShot.alt}
@@ -250,7 +256,7 @@ export function LogoOverlayPanel({
                           aria-pressed={on}
                           onClick={() => toggle(shot.id)}
                         >
-                          {shot.src && <img src={shot.src} alt="" />}
+                          {shot.src && <img src={shot.src} alt="" loading="lazy" />}
                           {shot.kind === "original" && <span className="pd-mini-tag">{t("detail.originalBadge")}</span>}
                           {on && (
                             <span className="pd-tick" aria-hidden="true">
@@ -279,7 +285,7 @@ export function LogoOverlayPanel({
                     {t("detail.logoSaveFirst")}
                   </button>
                 )}
-                <button type="button" className="pd-btn pd-btn-outline" data-testid="logo-cancel" disabled={saving} onClick={onClose}>
+                <button type="button" className="pd-btn pd-btn-outline" data-testid="logo-cancel" onClick={onClose}>
                   {t("detail.cancel")}
                 </button>
               </div>

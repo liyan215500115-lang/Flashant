@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Shield, Plus, Pencil, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -38,13 +39,15 @@ interface BrandPresetsCardProps {
 }
 
 export function BrandPresetsCard({ userId, labels }: BrandPresetsCardProps) {
+  const searchParams = useSearchParams();
+  const returnTo = searchParams.get("return") ?? "";
   const [presets, setPresets] = useState<BrandPreset[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editingPreset, setEditingPreset] = useState<BrandPreset | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  async function fetchPresets() {
+  const fetchPresets = useCallback(async () => {
     try {
       const res = await fetch("/api/brand-presets");
       if (res.ok) {
@@ -53,11 +56,26 @@ export function BrandPresetsCard({ userId, labels }: BrandPresetsCardProps) {
       }
     } catch { toast.error("Failed to load brand presets"); }
     setLoading(false);
-  }
+  }, []);
 
   useEffect(() => {
-    fetchPresets();
-  }, []);
+    void fetchPresets();
+  }, [fetchPresets, returnTo]);
+
+  useEffect(() => {
+    function refetchIfBrandHash() {
+      if (window.location.hash === "#brand-presets") void fetchPresets();
+    }
+    function refetchOnRestore(event: PageTransitionEvent) {
+      if (event.persisted) void fetchPresets();
+    }
+    window.addEventListener("hashchange", refetchIfBrandHash);
+    window.addEventListener("pageshow", refetchOnRestore);
+    return () => {
+      window.removeEventListener("hashchange", refetchIfBrandHash);
+      window.removeEventListener("pageshow", refetchOnRestore);
+    };
+  }, [fetchPresets]);
 
   async function handleDelete(id: string) {
     setDeleteId(id);

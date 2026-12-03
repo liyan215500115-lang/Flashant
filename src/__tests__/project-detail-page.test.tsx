@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { toast } from "sonner";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +82,7 @@ describe("project detail page paths", () => {
   let container: HTMLDivElement | null = null;
   let quotaOpen = true;
   let brandPresets: { id: string; name: string; logoUrl: string | null }[] = [];
+  let overlayPut: "ok" | "hang" | "fail" = "ok";
 
   beforeEach(() => {
     downloadUrls.mockClear();
@@ -89,12 +93,21 @@ describe("project detail page paths", () => {
     searchParams.value = "";
     brandPresets = [];
     quotaOpen = true;
+    overlayPut = "ok";
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes("/api/brand-presets")) {
         return Response.json({ presets: brandPresets });
       }
       if (url.includes("/logo-overlay") && init?.method === "PUT") {
+        if (overlayPut === "fail") return new Response("no", { status: 500 });
+        if (overlayPut === "hang") {
+          return new Promise((_resolve, reject) => {
+            const abort = () => reject(new DOMException("Aborted", "AbortError"));
+            if (init.signal?.aborted) abort();
+            else init.signal?.addEventListener("abort", abort, { once: true });
+          });
+        }
         return Response.json({ logoOverlay: JSON.parse(String(init.body)) });
       }
       if (url.includes("/logo-export") && init?.method === "POST") {
@@ -549,5 +562,91 @@ describe("project detail page paths", () => {
     await waitFor(() => container?.querySelector("[data-testid='logo-panel']") !== null);
     const checked = container?.querySelector("[data-testid='logo-apply'][aria-pressed='true']");
     expect(checked?.getAttribute("data-shot-id")).toBe("gen_1");
+  });
+
+  async function openLogoPanel() {
+    brandPresets = [{ id: "brand_1", name: "雾桐", logoUrl: "https://cdn.example/logo.png" }];
+    currentProject = project({ originals: 1, generated: 2 });
+    render();
+    await waitFor(() => button("action-overlay") !== null);
+    (button("action-overlay") as HTMLButtonElement).click();
+    await waitFor(() => button("logo-save") !== null);
+  }
+
+  it("keeps cancel, escape, and the backdrop usable while an overlay save is in flight", async () => {
+    overlayPut = "hang";
+    await openLogoPanel();
+    const thumbs = [...(container?.querySelectorAll("[data-testid='logo-apply'] img") ?? [])];
+    expect(thumbs.length).toBeGreaterThan(1);
+    for (const thumb of thumbs) expect(thumb.getAttribute("loading")).toBe("lazy");
+    const frame = container?.querySelector(".pd-logo-frame") as HTMLElement;
+    expect(frame.style.aspectRatio).toMatch(/\d+\s*\/\s*\d+/);
+    expect(frame.style.getPropertyValue("--pd-logo-ar")).not.toBe("");
+    expect(frame.style.height).not.toBe("100%");
+
+    (button("logo-save") as HTMLButtonElement).click();
+    await waitFor(() => (button("logo-save") as HTMLButtonElement).disabled === true);
+    const cancel = button("logo-cancel") as HTMLButtonElement;
+    expect(cancel.disabled).toBe(false);
+    (container?.querySelector(".pd-dim") as HTMLButtonElement).click();
+    await waitFor(() => container?.querySelector("[data-testid='logo-panel']") === null);
+
+    act(() => { root?.unmount(); });
+    root = createRoot(container!);
+    await openLogoPanel();
+    (button("logo-save") as HTMLButtonElement).click();
+    await waitFor(() => (button("logo-save") as HTMLButtonElement).disabled === true);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(() => container?.querySelector("[data-testid='logo-panel']") === null);
+    const calls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[0]));
+    expect(calls.some((url) => url.includes("/logo-export"))).toBe(false);
+    expect(calls.some((url) => url.includes("/logo-overlay"))).toBe(true);
+  });
+
+  it("unlocks the overlay panel and toasts when the preference write fails or times out", async () => {
+    const error = vi.spyOn(toast, "error").mockImplementation(() => "");
+    try {
+      overlayPut = "fail";
+      await openLogoPanel();
+      (button("logo-save") as HTMLButtonElement).click();
+      await waitFor(() => error.mock.calls.length > 0);
+      expect(button("logo-save")?.hasAttribute("disabled")).toBe(false);
+      expect(button("logo-cancel")?.hasAttribute("disabled")).toBe(false);
+      expect(container?.querySelector("[data-testid='logo-panel']")).not.toBeNull();
+      expect(error).toHaveBeenCalledWith("没能记下叠法，请重试");
+
+      act(() => { root?.unmount(); });
+      overlayPut = "hang";
+      error.mockClear();
+      root = createRoot(container!);
+      await openLogoPanel();
+      vi.useFakeTimers();
+      (button("logo-save") as HTMLButtonElement).click();
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect((button("logo-cancel") as HTMLButtonElement).disabled).toBe(false);
+      await act(async () => {
+        vi.advanceTimersByTime(12_000);
+      });
+      expect(error).toHaveBeenCalledWith("没能记下叠法，请重试");
+      expect((button("logo-save") as HTMLButtonElement).disabled).toBe(false);
+      expect(container?.querySelector("[data-testid='logo-panel']")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+      error.mockRestore();
+    }
+  });
+
+  it("caps the logo sheet to the viewport and keeps the frame on the image ratio", () => {
+    const css = readFileSync(path.join(process.cwd(), "src/components/project/project-detail.css"), "utf8");
+    const frame = css.match(/\.project-detail \.pd-logo-frame \{[^}]+\}/)?.[0] ?? "";
+    expect(frame).toContain("max-height: 100%");
+    expect(frame).toContain("height: auto");
+    expect(frame.split("\n").some((line) => /^\s*height:\s*100%/.test(line))).toBe(false);
+    expect(css).toContain("height: min(720px, calc(100vh - 48px))");
+    expect(css).toMatch(/\.pd-logo-side \{[^}]*overflow:\s*auto/s);
   });
 });

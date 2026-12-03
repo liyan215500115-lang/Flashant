@@ -48,7 +48,8 @@ export function LogoMark({
         src={logoUrl}
         alt=""
         className="pd-logo-mark"
-        style={{ ...box(placement.logo), opacity: placement.opacity }}
+        draggable={false}
+        style={{ ...box(placement.logo), opacity: placement.opacity, maxWidth: "none", maxHeight: "none" }}
         onLoad={(event) => {
           const img = event.currentTarget;
           if (img.naturalWidth > 0 && img.naturalHeight > 0) {

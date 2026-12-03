@@ -2,8 +2,9 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { createUploadUrl, hasS3Config, saveFileLocally } from "@/lib/s3";
+import { createUploadUrl, hasS3Config } from "@/lib/s3";
 import { serverT } from "@/lib/server-t";
+import { BRAND_LOGO_UPLOAD_PREFIX, storeUploadedImage } from "@/lib/store-uploaded-image";
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -50,26 +51,32 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (hasS3Config()) {
-    return NextResponse.json(
-      { error: "Use GET /api/upload-url for S3 pre-signed uploads" },
-      { status: 400 }
-    );
-  }
-
   try {
     const formData = await req.formData();
-    const file = formData.get("file") as File | null;
+    const file = formData.get("file");
 
-    if (!file || !file.type.startsWith("image/")) {
+    if (!(file instanceof File)) {
       return NextResponse.json(
         { error: await serverT("error.invalidImage") },
         { status: 400 }
       );
     }
 
-    const { s3Key, publicUrl } = await saveFileLocally(file);
-    return NextResponse.json({ s3Key, publicUrl });
+    // Same-origin upload. When S3 is configured this writes with uploadBuffer
+    // and returns only publicUrl, so the browser never PUTs to the bucket.
+    const stored = await storeUploadedImage(file, BRAND_LOGO_UPLOAD_PREFIX);
+    if (!stored) {
+      return NextResponse.json(
+        { error: await serverT("error.invalidImage") },
+        { status: 400 }
+      );
+    }
+
+    if (hasS3Config()) {
+      return NextResponse.json({ publicUrl: stored.publicUrl });
+    }
+
+    return NextResponse.json({ s3Key: stored.s3Key, publicUrl: stored.publicUrl });
   } catch (error) {
     return NextResponse.json(
       {

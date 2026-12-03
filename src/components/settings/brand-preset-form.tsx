@@ -65,25 +65,17 @@ export function BrandPresetForm({
     setUploading(true);
     setError("");
     try {
-      // 1. Get presigned upload URL (S3 flow, works in production)
-      const urlRes = await fetch(`/api/upload-url?fileName=${encodeURIComponent(file.name)}&mimeType=${encodeURIComponent(file.type)}`);
-      if (!urlRes.ok) throw new Error(t("error.uploadFailed"));
-      const config = await urlRes.json();
-
-      let publicUrl: string;
-      if (config.mode === "local") {
-        const formData = new FormData();
-        formData.append("file", file);
-        const localRes = await fetch("/api/upload-url", { method: "POST", body: formData });
-        if (!localRes.ok) throw new Error(t("error.uploadFailed"));
-        publicUrl = (await localRes.json()).publicUrl;
-      } else {
-        // 2. PUT to R2 presigned URL
-        const uploadRes = await fetch(config.uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-        if (!uploadRes.ok) throw new Error(t("error.uploadFailed"));
-        publicUrl = config.publicUrl;
+      // Same-origin upload. The server writes the object when S3 is configured,
+      // so this does not PUT to the bucket from the browser.
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/upload-url", { method: "POST", body: formData });
+      if (!res.ok) throw new Error(t("error.uploadFailed"));
+      const data = await res.json() as { publicUrl?: unknown };
+      if (typeof data.publicUrl !== "string" || data.publicUrl.length === 0) {
+        throw new Error(t("error.uploadFailed"));
       }
-      setLogoUrl(publicUrl);
+      setLogoUrl(data.publicUrl);
     } catch {
       setError(t("error.uploadFailed"));
     } finally {
