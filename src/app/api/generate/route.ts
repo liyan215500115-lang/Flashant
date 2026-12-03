@@ -145,7 +145,7 @@ const TYPE_TEMPLATES: Record<string, {
   },
   // ── Info/spec types (white bg + text overlay via Canvas) ──
   selling_points: {
-    composition: `Product centered in the upper portion of a pure white infinity background, occupying about 60% of the frame height, with white space on the sides and a clear empty white caption band across the bottom of at least 22% of the frame. Do not let the product touch the bottom edge. ${SELLING_POINTS_UNCHANGED_PRODUCT}`,
+    composition: `Product centered in the upper portion of a pure white infinity background, occupying about 60% of the frame height, with white space on the sides and a clear empty white caption band across the bottom of at least 22% of the frame. Do not let the product touch the bottom edge. ${SELLING_POINTS_UNCHANGED_PRODUCT} The caption band and the margins must stay blank, with no pagination dots, UI chrome, or half-empty collage panels.`,
     lighting: "Three-point studio lighting: large softbox key from top-left, subtle fill from front, soft separation from the background, 5500K. No colored glow, under-glow, or decorative rim light that is not in the source photo",
     camera: "f/8 for full product sharpness, 70mm lens, straight-on product photography angle",
     mood: "Clean minimal e-commerce packshot, pure professional presentation",
@@ -174,8 +174,8 @@ const TYPE_TEMPLATES: Record<string, {
   },
   compare: {
     composition: `${COMPARE_SPLIT_LAYOUT}. ${COMPARE_ONLY_REAL_ATTRIBUTES}`,
-    lighting: "Consistent studio lighting 5500K both sides, identical exposure",
-    camera: "f/11 for edge-to-edge sharpness both sides, identical focal length",
+    lighting: "Same white balance both sides, equal product scale. Lighting finish may differ when that is the contrast (casual mixed daylight vs finished 5500K studio). Do not use the exact same key height and the same angle on both halves.",
+    camera: "Equal focal length and equal product size both sides, f/8–f/11. The camera position must change: a front or higher-angle view versus a three-quarter or near-90-degree side. A small turn is not an angle change.",
     mood: "Professional comparison presentation, clean and informative, empty space for text overlay",
     technical: "8K, photorealistic, professional product comparison photography, pure white background",
   },

@@ -25,6 +25,15 @@ export function packStorageKey(projectId: string): string {
   return `${STORAGE_PREFIX}:${projectId}`;
 }
 
+/**
+ * Custom description passed from the studio page into pack generation.
+ * An empty field stays empty. Do not substitute "Product in {style} style":
+ * that sentence is a look label, and selling-point shots have painted it on the frame.
+ */
+export function studioPackBasePrompt(prompt: string): string {
+  return prompt.trim() ? prompt : "";
+}
+
 function posterDraft(value: unknown): PackPosterDraft | undefined {
   if (!value || typeof value !== "object") return undefined;
   const rec = value as Partial<PackPosterDraft>;

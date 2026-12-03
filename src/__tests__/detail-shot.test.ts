@@ -181,13 +181,20 @@ describe("single-color merchandising and compare fidelity", () => {
     expect(single.composition?.startsWith(COMPARE_SPLIT_LAYOUT)).toBe(true);
     expect(single.composition).toContain("side by side");
     expect(single.composition).toContain("vertical dividing line centered");
-    expect(single.composition).toContain("pure white background");
-    expect(single.composition).toContain("identical lighting and scale both sides");
+    expect(single.composition).toContain("equal product scale both sides");
+    expect(single.composition).not.toContain("identical lighting and scale both sides");
+    expect(single.composition).toContain("a difference a viewer can name in one sentence");
+    expect(single.composition).toContain("Do not deliver near-duplicates");
     expect(single.composition).toContain(COMPARE_ONLY_REAL_ATTRIBUTES);
     expect(single.composition).toContain("do not invent a second colorway");
     expect(single.composition).toContain("logo");
     expect(single.composition).toContain("garbled lettering");
     expect(single.composition).toContain("under-glow");
+    expect(single.composition).toContain("Do not change the product's appearance");
+    expect(single.composition).toContain("do not fabricate one and do not produce two nearly identical frames");
+    expect(single.composition).toContain("the only allowed contrast is camera angle and lighting finish of this same unchanged product, and that contrast must be obvious");
+    expect(single.lighting).toBeUndefined();
+    expect(single.camera).toBeUndefined();
 
     const named = packShotTemplatePatch("compare", "black and white cases");
     expect(named.composition?.startsWith(COMPARE_SPLIT_LAYOUT)).toBe(true);
@@ -195,13 +202,19 @@ describe("single-color merchandising and compare fidelity", () => {
     expect(named.composition).toContain("vertical dividing line centered");
     expect(named.composition).toContain(COMPARE_NAMED_DIFFERENCES);
     expect(named.composition).toContain("Do not invent an extra colorway");
+    expect(named.composition).toContain("do not use the exact same angle on both sides");
+    expect(named.composition).not.toContain(COMPARE_ONLY_REAL_ATTRIBUTES);
   });
 
-  it("keeps selling points from inventing a brand or decorative light", () => {
+  it("keeps selling points from inventing a brand, callouts, or prompt text", () => {
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("do not invent a logo");
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("wordmark");
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("under-glow");
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("without changing its appearance");
+    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("keep that lettering exactly as in the source");
+    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("Do not paint callouts, leader lines, feature labels, slogans, captions, style names, or any marketing typography");
+    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("Leave the bottom caption band empty");
+    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain('Never render prompt instructions such as "Product in clean style" as visible text.');
   });
 });
 

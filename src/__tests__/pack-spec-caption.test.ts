@@ -218,12 +218,15 @@ describe("info-shot spec captions", () => {
     expect(json.failed ?? []).toEqual([]);
     expect(fetchImageBuffer).not.toHaveBeenCalled();
     const prompt = String(openaiCreate.mock.calls[0][0].prompt);
-    expect(prompt).not.toContain("Product in clean style");
+    const cleanStyleBan = 'Never render prompt instructions such as "Product in clean style" as visible text.';
+    expect(prompt).toContain(cleanStyleBan);
+    expect(prompt.split(cleanStyleBan).join("")).not.toContain("Product in clean style");
     expect(prompt).toContain("Style lock");
     expect(prompt).toContain("caption band");
     expect(prompt.toLowerCase()).toContain("white");
     const storedPrompt = String(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.promptUsed);
-    expect(storedPrompt).not.toContain("Product in clean style");
+    expect(storedPrompt).toContain(cleanStyleBan);
+    expect(storedPrompt.split(cleanStyleBan).join("")).not.toContain("Product in clean style");
   });
 
   it("persists the server-side caption on our storage URL", async () => {

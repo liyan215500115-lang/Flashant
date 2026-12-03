@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCategoryChange, readPackDraft, writePackDraft } from "@/lib/studio-pack-session";
+import { applyCategoryChange, readPackDraft, studioPackBasePrompt, writePackDraft } from "@/lib/studio-pack-session";
 
 describe("studio pack selection", () => {
   it("changing category keeps selling points and the left-side style", () => {
@@ -40,5 +40,13 @@ describe("studio pack selection", () => {
       open: true,
     });
     expect(readPackDraft("other", memory)).toBeNull();
+  });
+
+  it("leaves an empty studio prompt empty instead of filling Product in clean style", () => {
+    expect(studioPackBasePrompt("")).toBe("");
+    expect(studioPackBasePrompt("   ")).toBe("");
+    expect(studioPackBasePrompt("")).not.toContain("Product in clean style");
+    expect(studioPackBasePrompt("浴室晨光")).toBe("浴室晨光");
+    expect(studioPackBasePrompt("  蓝牙降噪  ")).toBe("  蓝牙降噪  ");
   });
 });

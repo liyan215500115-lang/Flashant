@@ -4,8 +4,9 @@ export const INFO_SHOT_TYPES = ["selling_points", "material", "size", "craft", "
 const INFO_SHOT_TYPE_SET = new Set<string>(INFO_SHOT_TYPES);
 
 /**
- * Empty-prompt fallback from the studio page: `Product in ${style} style`.
- * That sentence describes a look. It is not selling-point or spec copy.
+ * Older studio sessions stored an empty-prompt fallback: `Product in ${style} style`.
+ * The studio page no longer sends that sentence. It describes a look, and it is
+ * not selling-point or spec copy.
  */
 const STYLE_BOILERPLATE_CAPTION = /^Product in\s+.+?\s+style\.?$/i;
 
