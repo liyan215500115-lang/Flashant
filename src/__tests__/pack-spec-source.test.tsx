@@ -138,6 +138,23 @@ describe("info-shot spec copy", () => {
     return JSON.parse(String(init?.body)) as GenerateBody;
   }
 
+  it("does not send Product in clean style when the studio prompt is empty", async () => {
+    await render(panel(""));
+    await openPack();
+    await showNotes();
+    expect(noteInput("核心卖点").value).toBe("");
+    expect(noteInput("细节特写").value).toBe("");
+    expect(noteInput("使用场景").value).toBe("");
+
+    const body = await generate();
+    expect(JSON.stringify(body)).not.toContain("Product in clean style");
+    expect(body.baseStyle).toBeUndefined();
+    for (const shot of body.detailTypes) {
+      expect(shot.prompt).not.toContain("Product in clean style");
+      expect(shot.specText).toBeUndefined();
+    }
+  });
+
   it("does not put an empty left prompt or style boilerplate into selling-point spec text", async () => {
     await render(panel(BOILERPLATE));
     await openPack();

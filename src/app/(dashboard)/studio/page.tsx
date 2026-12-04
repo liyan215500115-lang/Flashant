@@ -16,6 +16,7 @@ import { loadProjectWithRetry } from "@/lib/project-load";
 import { restoreStudioSession, studioDetailPanelVisible } from "@/lib/studio-session";
 import { refreshWorkbenchQuota, type QuotaSnapshot } from "@/lib/quota-display";
 import { packWorkbenchEngine, singleImageEngineType } from "@/lib/generate/pack-engine";
+import { studioPackBasePrompt } from "@/lib/studio-pack-session";
 
 interface ProductImage {
   id: string;
@@ -435,7 +436,7 @@ export default function StudioPage() {
             <StudioDetailPanel
               projectId={projectId}
               productImageId={selectedImage.id}
-              basePrompt={prompt || `Product in ${activeStyle ?? "clean"} style`}
+              basePrompt={studioPackBasePrompt(prompt)}
               sceneStyle={activeStyle || undefined}
               referenceImageUrl={latestImage?.url || selectedImage.originalUrl}
               referenceHasPerson={

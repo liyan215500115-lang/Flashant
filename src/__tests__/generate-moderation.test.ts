@@ -936,16 +936,58 @@ describe("POST /api/generate pack shots", () => {
     const compare = prompts.find((prompt) => prompt.includes("do not invent a second colorway"));
     const angles = prompts.find((prompt) => prompt.includes("case angles"));
     expect(selling).toContain(SELLING_POINTS_UNCHANGED_PRODUCT);
+    expect(selling).toContain("no pagination dots, UI chrome, or half-empty collage panels.");
     expect(selling?.toLowerCase()).not.toContain("neon accent");
     expect(compare).toContain("Split-screen comparison layout");
     expect(compare).toContain("side by side");
     expect(compare).toContain("vertical dividing line centered");
-    expect(compare).toContain("identical lighting and scale both sides");
+    expect(compare).toContain("equal product scale both sides");
+    expect(compare).not.toContain("identical lighting and scale both sides");
+    expect(compare).toContain("Same white balance both sides, equal product scale.");
+    expect(compare).toContain("The camera position must change");
+    expect(compare).toContain("A small turn is not an angle change.");
     expect(compare).toContain(COMPARE_ONLY_REAL_ATTRIBUTES);
+    expect(compare).toContain("do not produce two nearly identical frames");
     expect(compare).toContain("logo");
     expect(angles).toContain(NO_UNSEEN_STRUCTURE);
     expect(angles).toContain("ear post");
     expect(angles?.toLowerCase()).toContain("ports");
+  });
+
+  it("does not put an empty custom description into the model prompt as Product in clean style", async () => {
+    fetchMock.mockImplementation(async () => moderationResponse("allow", 200, `mod_empty_${Math.random()}`));
+    chargePerImage();
+    createPrediction.mockResolvedValue({
+      predictionId: "pred_empty_prompt",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/empty.png" }],
+    });
+
+    const res = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      detailTypes: [
+        packShotRequest({ key: "lifestyle", label: "使用场景", basePrompt: "", note: "", info: false }),
+        packShotRequest({ key: "detail", label: "细节特写", basePrompt: "", note: "", info: false }),
+        packShotRequest({ key: "compare", label: "效果对比", basePrompt: "", note: "", info: true }),
+        packShotRequest({ key: "selling_points", label: "核心卖点", basePrompt: "", note: "", info: true }),
+      ],
+    }));
+    expect(res.status).toBe(200);
+    const prompts = createPrediction.mock.calls.map((call) => (call[0] as { prompt: string }).prompt);
+    const lifestyle = prompts.find((prompt) => prompt.includes("使用场景"));
+    const detail = prompts.find((prompt) => prompt.includes("细节特写"));
+    const compare = prompts.find((prompt) => prompt.includes("Split-screen comparison layout"));
+    const selling = prompts.find((prompt) => prompt.includes("Leave the bottom caption band empty"));
+    const cleanStyleBan = 'Never render prompt instructions such as "Product in clean style" as visible text.';
+    expect(lifestyle).not.toContain("Product in clean style");
+    expect(detail).not.toContain("Product in clean style");
+    expect(compare).not.toContain("Product in clean style");
+    expect(compare).toContain("equal product scale both sides");
+    expect(compare).toContain("The camera position must change");
+    expect(selling).toContain(cleanStyleBan);
+    expect(selling?.split(cleanStyleBan).join("")).not.toContain("Product in clean style");
+    expect(JSON.stringify(prompts.filter((prompt) => prompt !== selling))).not.toContain("Product in clean style");
   });
 
   it("separates home usage from atmosphere and refuses invented unboxing accessories", async () => {
