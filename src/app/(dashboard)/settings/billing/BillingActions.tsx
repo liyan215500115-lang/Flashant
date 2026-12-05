@@ -19,6 +19,7 @@ interface BillingActionsProps {
 const VARIANT_IDS: Record<string, string> = {
   PRO: process.env.NEXT_PUBLIC_LEMONSQUEEZY_PRO_VARIANT_ID ?? "",
   BUSINESS: process.env.NEXT_PUBLIC_LEMONSQUEEZY_BUSINESS_VARIANT_ID ?? "",
+  ENTERPRISE: process.env.NEXT_PUBLIC_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID ?? "",
 };
 
 export function BillingActions({ tier, isCurrent, checkoutProvider = "lemon" }: BillingActionsProps) {

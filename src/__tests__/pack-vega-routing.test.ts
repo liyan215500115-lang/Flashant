@@ -469,7 +469,7 @@ describe("output size", () => {
     }));
     expect(def.status).toBe(200);
     expect(pixels(liteCreate.mock.calls[0][0])).toEqual({ width: 1024, height: 1024 });
-    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0].imageCount).toBe(1);
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 1 });
 
     liteCreate.mockClear();
     vi.mocked(chargeScreenedGeneration).mockClear();
@@ -484,7 +484,7 @@ describe("output size", () => {
     }));
     expect(large.status).toBe(200);
     expect(pixels(liteCreate.mock.calls[0][0])).toEqual({ width: 2048, height: 2048 });
-    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0].imageCount).toBe(1);
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 1 });
   });
 
   it("passes 2048 through Vega 1.5 Pro for a single image and ignores a 4k request", async () => {
@@ -509,6 +509,7 @@ describe("output size", () => {
     }));
     expect(large.status).toBe(200);
     expect(pixels(vegaCreate.mock.calls[0][0])).toEqual({ width: 2048, height: 2048 });
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls.at(-1)?.[0]).toMatchObject({ imageCount: 1, creditAmount: 6 });
 
     vegaCreate.mockClear();
     const rejected = await generatePost(post({
@@ -520,6 +521,7 @@ describe("output size", () => {
     }));
     expect(rejected.status).toBe(200);
     expect(pixels(vegaCreate.mock.calls[0][0])).toEqual({ width: 1024, height: 1024 });
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls.at(-1)?.[0]).toMatchObject({ imageCount: 1, creditAmount: 3 });
     expect(providersRequested().every((name) => name === "vega")).toBe(true);
   });
 
@@ -549,6 +551,7 @@ describe("output size", () => {
     expect(providersRequested().every((name) => name === "vega")).toBe(true);
     for (const call of vi.mocked(chargeScreenedGeneration).mock.calls) {
       expect(call[0].imageCount).toBe(1);
+      expect(call[0].creditAmount).toBe(3);
     }
 
     createPrediction.mockClear();
@@ -566,6 +569,6 @@ describe("output size", () => {
     expect(largeFit.height).not.toBe(2886);
     expect(pixels(createPrediction.mock.calls[0][0])).toEqual({ width: largeFit.width, height: largeFit.height });
     expect(providersRequested().filter((name) => name !== "vega")).toEqual([]);
-    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0].imageCount).toBe(1);
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 6 });
   });
 });

@@ -383,7 +383,7 @@
     "sectionGenerateSettings": "Generate Settings",
     "exportSpecsHint": "Images are generated to the selected platform's size and background rules. Nothing is published to a store.",
     "editingTitle": "Edit project",
-    "packRunHint": "This category’s recommended pack is {n} images. You can also add other types, up to 14 in total. Each run generates and charges for the number selected. There is no project-wide image cap; usage follows your remaining monthly credits (1 credit per successful image, refunded on failure).",
+    "packRunHint": "이 카테고리의 추천 세트는 {n}장입니다. 다른 유형도 추가할 수 있으며 총 14종까지입니다. 선택한 장수만큼 생성하고 크레딧이 차감됩니다. 프로젝트 전체 한도는 없으며 남은 월간 크레딧을 따릅니다(요금은 선택한 크기에 따르며, 실패한 이미지는 환불됩니다).",
     "packAllTypesSelected": "All 14 types are selected; this run will generate 14 images.",
     "poster": {
       "title": "Poster template",
@@ -419,7 +419,9 @@
       "badge": "Poster",
       "failed": "The poster was not added. The original image is unchanged.",
       "missingGlyph": "A glyph is missing, so the poster was not created. The original image is unchanged."
-    }
+    },
+    "packSelected": "{count}장 선택, {credits} 크레딧",
+    "packChargePreview": "{count}장을 생성하고 {credits} 크레딧이 차감됩니다. 실패한 이미지는 환불됩니다."
   },
   "onboarding": {
     "welcome": "Welcome to Flashant",
@@ -550,7 +552,7 @@
         "cost": {
           "label": "비용",
           "old": "약 $50–100 / SKU",
-          "new": "약 $0.50–1 / SKU"
+          "new": "약 $0.70–1 / SKU"
         },
         "speed": {
           "label": "기간",
@@ -568,13 +570,13 @@
           "new": "내보낼 때 크기와 파일 이름 안내. 리스팅은 여전히 직접 검토"
         }
       },
-      "winner": "Flashant는 SKU당 약 $0.50–1입니다."
+      "winner": "Flashant는 SKU당 약 $0.70–1입니다."
     },
     "bottomCta": {
       "title": "휴대폰 사진 대신, 이 컷을 내보내세요.",
-      "subtitle": "무료로 시작. 월 10크레딧. 카드 불필요.",
+      "subtitle": "무료로 시작하세요. 월 20크레딧. 카드 불필요.",
       "cta": "무료로 시작",
-      "ctaSub": "매월 10크레딧 무료"
+      "ctaSub": "매월 20크레딧 무료"
     },
     "pricing": {
       "title": "단순한 요금",
@@ -590,26 +592,35 @@
       "plans": {
         "free": {
           "name": "무료",
-          "desc": "시작용",
-          "feature1": "월 10회",
+          "desc": "먼저 써보기",
+          "feature1": "월 20크레딧",
           "feature2": "장면 템플릿 5종",
           "feature3": "Shopify 크기와 파일 이름 안내",
           "feature4": "AI 프롬프트 도움"
         },
         "pro": {
-          "name": "Pro",
-          "desc": "성장하는 브랜드",
-          "feature1": "월 100회",
+          "name": "프로",
+          "desc": "성장 중인 브랜드",
+          "feature1": "월 300크레딧",
           "feature2": "모든 템플릿 + HD",
           "feature3": "Shopify 원클릭",
           "feature4": "브랜드 로고 오버레이",
           "feature5": "AI 프롬프트 무제한"
         },
         "business": {
-          "name": "Business",
+          "name": "비즈니스",
           "desc": "브랜드 팀",
-          "feature1": "월 600회",
+          "feature1": "월 1000크레딧",
           "feature2": "모든 템플릿 + HD",
+          "feature3": "Shopify 원클릭",
+          "feature4": "브랜드 로고 오버레이",
+          "feature5": "AI 프롬프트 무제한 + API"
+        },
+        "enterprise": {
+          "name": "엔터프라이즈",
+          "desc": "여러 스토어 팀",
+          "feature1": "월 3000크레딧",
+          "feature2": "전체 템플릿 + HD",
           "feature3": "Shopify 원클릭",
           "feature4": "브랜드 로고 오버레이",
           "feature5": "AI 프롬프트 무제한 + API"
@@ -689,7 +700,7 @@
     "tabLong": "Detail Page",
     "tabListing": "Listing Copy",
     "quantityUnit": "{count}",
-    "quantityRunCap": "Up to {max} images per run, charged per image.",
+    "quantityRunCap": "한 번에 최대 {max}장. 크레딧으로 차감됩니다.",
     "quantityMaxEnd": "Up to {max} images",
     "sceneDefaultPrompt": "Product placed in a clean, bright setting with natural lighting and premium texture",
     "whiteBgDefaultPrompt": "Pure white background, professional product photography, soft even lighting, high detail clarity",
@@ -706,7 +717,7 @@
     "upscaleError": "Upscale failed",
     "engineGptImage": "GPT Image 2 · Text-only ($0.03)",
     "engineFluxPro": "FLUX.2 Pro (Backup)",
-    "chargePreview": "This run creates {count} images and charges {credits} credits.",
+    "chargePreview": "이번 생성은 {count}장이며 {credits} 크레딧이 차감됩니다.",
     "mainImageHint": "Generate creates the main image. The pack is generated separately on the right."
   },
   "assets": {

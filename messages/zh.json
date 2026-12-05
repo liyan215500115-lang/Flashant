@@ -394,7 +394,9 @@
     "exportSpecsHint": "按所选平台的尺寸和背景要求生成，不会自动发布到店铺。",
     "editingTitle": "编辑项目",
     "viewProject": "查看项目",
-    "packRunHint": "本类推荐一次生成 {n} 张。还可加选其他类型，一共 14 种。一次按已选张数生成并扣点；项目不限总张数，以账户剩余额度为准，成功一张扣一点，失败退回。",
+    "packRunHint": "本类推荐一次生成 {n} 张。还可加选其他类型，一共 14 种。一次按已选张数生成并扣积分；项目不限总张数，以账户剩余额度为准，成功的图按所选尺寸扣积分，失败退回。",
+    "packSelected": "已选 {count} 张套图，消耗 {credits} 积分",
+    "packChargePreview": "将生成 {count} 张套图，消耗 {credits} 积分。失败的图片会退回积分。",
     "packAllTypesSelected": "已选全部 14 种，本次按 14 张生成。",
     "poster": {
       "title": "海报模板",
@@ -554,7 +556,7 @@
         "cost": {
           "label": "花费",
           "old": "约 ¥350–700 / SKU",
-          "new": "约 ¥3.50–7 / SKU"
+          "new": "约 ¥5–7 / SKU"
         },
         "speed": {
           "label": "耗时",
@@ -572,20 +574,20 @@
           "new": "导出时附尺寸和文件名说明，仍需自行核对"
         }
       },
-      "winner": "闪象每个 SKU 大约 ¥3.50–7。"
+      "winner": "闪象每个 SKU 大约 ¥5–7。"
     },
     "bottomCta": {
       "title": "换掉手机图，上架用它。",
-      "subtitle": "免费用，10 次 / 月。没信用卡也能试。",
+      "subtitle": "免费用，20 积分 / 月。没信用卡也能试。",
       "cta": "免费开始创作",
-      "ctaSub": "每月 10 次免费额度"
+      "ctaSub": "每月 20 积分免费额度"
     },
     "pricing": {
       "title": "简单定价",
       "desc": "从免费开始，按用量升级",
       "currentPlanPrefix": "你当前正在使用 ",
       "currentPlanSuffix": " 套餐",
-      "freePlan": "免费版",
+      "freePlan": "免费",
       "popular": "热门",
       "currentPlan": "当前套餐",
       "getStarted": "开始使用",
@@ -593,26 +595,35 @@
       "goToWorkspace": "管理套餐",
       "plans": {
         "free": {
-          "name": "Free",
+          "name": "免费",
           "desc": "试用体验",
-          "feature1": "10 次 AI 生图 / 月",
+          "feature1": "20 积分 AI 生图 / 月",
           "feature2": "5 种场景模板",
           "feature3": "Shopify 尺寸与文件名参考",
           "feature4": "AI 提示词辅助"
         },
         "pro": {
-          "name": "Pro",
+          "name": "专业版",
           "desc": "在增长的品牌",
-          "feature1": "100 次 AI 生图 / 月",
+          "feature1": "300 积分 AI 生图 / 月",
           "feature2": "全部模板 + HD",
           "feature3": "Shopify 一键发布",
           "feature4": "品牌 Logo 叠加",
           "feature5": "无限 AI 提示词"
         },
         "business": {
-          "name": "Business",
+          "name": "商务版",
           "desc": "品牌团队",
-          "feature1": "600 次 AI 生图 / 月",
+          "feature1": "1000 积分 AI 生图 / 月",
+          "feature2": "全部模板 + HD",
+          "feature3": "Shopify 一键发布",
+          "feature4": "品牌 Logo 叠加",
+          "feature5": "无限 AI 提示词 + API"
+        },
+        "enterprise": {
+          "name": "企业版",
+          "desc": "多店铺团队",
+          "feature1": "3000 积分 AI 生图 / 月",
           "feature2": "全部模板 + HD",
           "feature3": "Shopify 一键发布",
           "feature4": "品牌 Logo 叠加",
@@ -704,7 +715,7 @@
     "tabLong": "详情页长图",
     "tabListing": "Listing 文案",
     "quantityUnit": "{count} 张",
-    "quantityRunCap": "一次最多生成 {max} 张，将消耗相应点数。",
+    "quantityRunCap": "一次最多生成 {max} 张，将消耗相应积分。",
     "quantityMaxEnd": "最多 {max} 张",
     "sceneDefaultPrompt": "商品放置在干净明亮的场景中，自然光线，高级质感",
     "whiteBgDefaultPrompt": "纯白色背景，专业产品摄影，柔和均匀布光，高细节清晰度",
@@ -716,7 +727,7 @@
     "productLabel": "产品名称",
     "productPlaceholder": "如：银色耳环、无线耳机、有机绿茶...",
     "engineFluxPro": "FLUX.2 Pro（备选）",
-    "chargePreview": "本次生成 {count} 张，消耗 {credits} 点额度",
+    "chargePreview": "本次生成 {count} 张，消耗 {credits} 积分",
     "mainImageHint": "一键闪象只生成主图。套图在右侧单独生成。"
   },
   "assets": {

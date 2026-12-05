@@ -21,12 +21,12 @@ describe("billing usage plan label", () => {
       labels: zhLabels,
     });
     const line = `${copy.caption} 62 / 100 ${copy.badge}`;
-    expect(copy.caption).toBe("Pro");
-    expect(copy.badge).toBe("Pro");
-    expect(line).toBe("Pro 62 / 100 Pro");
-    expect(line).not.toContain("免费版");
+    expect(copy.caption).toBe("专业版");
+    expect(copy.badge).toBe("专业版");
+    expect(line).toBe("专业版 62 / 100 专业版");
+    expect(line).not.toContain("免费");
     expect(line).not.toContain("Free");
-    expect(zhLabels.free).toBe("免费版");
+    expect(zhLabels.free).toBe("免费");
   });
 
   it("keeps the free label for a free tier and keeps a dated cycle separate from the badge", () => {
@@ -37,8 +37,8 @@ describe("billing usage plan label", () => {
       periodText: "",
       labels: zhLabels,
     });
-    expect(free.caption).toBe("免费版");
-    expect(free.badge).toBe("免费版");
+    expect(free.caption).toBe("免费");
+    expect(free.badge).toBe("免费");
 
     const dated = billingUsageCopy({
       periodStart: new Date("2026-11-01T00:00:00.000Z"),
@@ -48,8 +48,7 @@ describe("billing usage plan label", () => {
       labels: zhLabels,
     });
     expect(dated.caption).toBe("计费周期: 2026/11/1");
-    expect(dated.badge).toBe("Pro");
-    expect(dated.caption).not.toContain("免费版");
+    expect(dated.badge).toBe("专业版");
   });
 
   it("uses the English plan names without calling the Pro plan Free", () => {

@@ -158,7 +158,7 @@ export function ControlPanel({
         )}
       </div>
 
-      <QuantitySlider value={quantity} onChange={onQuantityChange} />
+      <QuantitySlider value={quantity} onChange={onQuantityChange} engineType={engineType} />
 
       <FlashantButton
         onClick={onGenerate}

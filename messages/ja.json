@@ -383,7 +383,7 @@
     "sectionGenerateSettings": "Generate Settings",
     "exportSpecsHint": "Images are generated to the selected platform's size and background rules. Nothing is published to a store.",
     "editingTitle": "Edit project",
-    "packRunHint": "This category’s recommended pack is {n} images. You can also add other types, up to 14 in total. Each run generates and charges for the number selected. There is no project-wide image cap; usage follows your remaining monthly credits (1 credit per successful image, refunded on failure).",
+    "packRunHint": "このカテゴリの推奨セットは {n} 枚です。ほかの種類も追加でき、合計14種までです。選んだ枚数だけ生成し、クレジットを消費します。プロジェクト全体の上限はなく、残りの月間クレジットに従います（料金は選んだサイズにより、失敗分は返金されます）。",
     "packAllTypesSelected": "All 14 types are selected; this run will generate 14 images.",
     "poster": {
       "title": "Poster template",
@@ -419,7 +419,9 @@
       "badge": "Poster",
       "failed": "The poster was not added. The original image is unchanged.",
       "missingGlyph": "A glyph is missing, so the poster was not created. The original image is unchanged."
-    }
+    },
+    "packSelected": "{count} 枚を選択、{credits} クレジット",
+    "packChargePreview": "{count} 枚を生成し、{credits} クレジットを消費します。失敗した画像は返金されます。"
   },
   "onboarding": {
     "welcome": "Welcome to Flashant",
@@ -550,7 +552,7 @@
         "cost": {
           "label": "費用",
           "old": "約50–100ドル / SKU",
-          "new": "約0.50–1ドル / SKU"
+          "new": "約0.70–1ドル / SKU"
         },
         "speed": {
           "label": "納期",
@@ -568,13 +570,13 @@
           "new": "書き出し時にサイズとファイル名の注記。出品内容は引き続き自分で確認"
         }
       },
-      "winner": "FlashantはSKUあたり約0.50–1ドルです。"
+      "winner": "FlashantはSKUあたり約0.70–1ドルです。"
     },
     "bottomCta": {
       "title": "スマホ写真をやめて、これを出そう。",
-      "subtitle": "無料ではじめられます。月10クレジット。カード不要。",
+      "subtitle": "無料ではじめられます。月20クレジット。カード不要。",
       "cta": "無料ではじめる",
-      "ctaSub": "毎月10クレジット無料"
+      "ctaSub": "毎月20クレジット無料"
     },
     "pricing": {
       "title": "わかりやすい料金",
@@ -591,24 +593,33 @@
         "free": {
           "name": "無料",
           "desc": "まず試す",
-          "feature1": "月10回",
+          "feature1": "月20クレジット",
           "feature2": "シーンテンプレート5種",
           "feature3": "Shopify 向けのサイズとファイル名の注記",
           "feature4": "AIプロンプト補助"
         },
         "pro": {
-          "name": "Pro",
+          "name": "プロ",
           "desc": "伸びているブランド",
-          "feature1": "月100回",
+          "feature1": "月300クレジット",
           "feature2": "全テンプレート + HD",
           "feature3": "Shopifyへワンクリック",
           "feature4": "ブランドロゴの重ね合わせ",
           "feature5": "AIプロンプト無制限"
         },
         "business": {
-          "name": "Business",
+          "name": "ビジネス",
           "desc": "ブランドチーム",
-          "feature1": "月600回",
+          "feature1": "月1000クレジット",
+          "feature2": "全テンプレート + HD",
+          "feature3": "Shopifyへワンクリック",
+          "feature4": "ブランドロゴの重ね合わせ",
+          "feature5": "AIプロンプト無制限 + API"
+        },
+        "enterprise": {
+          "name": "エンタープライズ",
+          "desc": "複数店舗のチーム",
+          "feature1": "月3000クレジット",
           "feature2": "全テンプレート + HD",
           "feature3": "Shopifyへワンクリック",
           "feature4": "ブランドロゴの重ね合わせ",
@@ -693,7 +704,7 @@
     "tabLong": "Detail Page",
     "tabListing": "Listing Copy",
     "quantityUnit": "{count}",
-    "quantityRunCap": "Up to {max} images per run, charged per image.",
+    "quantityRunCap": "1回あたり最大 {max} 枚。クレジットで課金されます。",
     "quantityMaxEnd": "Up to {max} images",
     "sceneDefaultPrompt": "Product placed in a clean, bright setting with natural lighting and premium texture",
     "whiteBgDefaultPrompt": "Pure white background, professional product photography, soft even lighting, high detail clarity",
@@ -705,7 +716,7 @@
     "productLabel": "Product",
     "productPlaceholder": "e.g. Silver Earrings, Wireless Earbuds...",
     "engineFluxPro": "FLUX.2 Pro (Backup)",
-    "chargePreview": "This run creates {count} images and charges {credits} credits.",
+    "chargePreview": "今回は {count} 枚を生成し、{credits} クレジットを消費します。",
     "mainImageHint": "Generate creates the main image. The pack is generated separately on the right."
   },
   "assets": {

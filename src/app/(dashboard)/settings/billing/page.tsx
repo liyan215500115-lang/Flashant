@@ -10,6 +10,7 @@ import { Zap } from "lucide-react";
 import { PlanComparison } from "@/components/settings/plan-comparison";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { billingUsageCopy } from "@/lib/billing-plan-label";
+import { planNameMessageKey } from "@/lib/plan-name";
 import zh from "../../../../../messages/zh.json";
 import en from "../../../../../messages/en.json";
 
@@ -31,6 +32,12 @@ const PLANS = [
     monthlyPrice: 59,
     annualPrice: 590,
     features: ["landing.pricing.plans.business.feature1", "landing.pricing.plans.business.feature2", "landing.pricing.plans.business.feature3", "landing.pricing.plans.business.feature4", "landing.pricing.plans.business.feature5"],
+  },
+  {
+    tier: "ENTERPRISE" as const,
+    monthlyPrice: 149,
+    annualPrice: 1490,
+    features: ["landing.pricing.plans.enterprise.feature1", "landing.pricing.plans.enterprise.feature2", "landing.pricing.plans.enterprise.feature3", "landing.pricing.plans.enterprise.feature4", "landing.pricing.plans.enterprise.feature5"],
   },
 ];
 
@@ -69,9 +76,10 @@ export default async function BillingPage() {
       ? subscription.currentPeriodStart.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US")
       : "",
     labels: {
-      free: t("landing.pricing.freePlan"),
-      pro: t("landing.pricing.plans.pro.name"),
-      business: t("landing.pricing.plans.business.name"),
+      free: t(planNameMessageKey("FREE") ?? "landing.pricing.plans.free.name"),
+      pro: t(planNameMessageKey("PRO") ?? "landing.pricing.plans.pro.name"),
+      business: t(planNameMessageKey("BUSINESS") ?? "landing.pricing.plans.business.name"),
+      enterprise: t(planNameMessageKey("ENTERPRISE") ?? "landing.pricing.plans.enterprise.name"),
       fallback: currentTier,
     },
   });

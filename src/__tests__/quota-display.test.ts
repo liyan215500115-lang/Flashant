@@ -36,22 +36,10 @@ describe("quota display", () => {
       allowed: true,
       balance: 93,
       allotmentConfigured: true,
-    })).toMatchObject({ limit: 100, unlimited: false, tier: "PRO" });
+    })).toMatchObject({ limit: 300, unlimited: false, tier: "PRO" });
   });
 
-  it("shows unlimited for enterprise only when that allotment is actually configured", () => {
-    const unconfigured = presentQuota({
-      used: 0,
-      limit: -1,
-      tier: "ENTERPRISE",
-      allowed: true,
-      balance: 12,
-      allotmentConfigured: false,
-    });
-    expect(unconfigured.unlimited).toBe(false);
-    expect(unconfigured.limit).toBe(12);
-    expect(formatQuotaRemaining(unconfigured)).toBe("12/12");
-
+  it("shows enterprise as a finite monthly grant, never unlimited", () => {
     const configured = presentQuota({
       used: 0,
       limit: -1,
@@ -60,8 +48,9 @@ describe("quota display", () => {
       balance: 12,
       allotmentConfigured: true,
     });
-    expect(configured.unlimited).toBe(true);
-    expect(formatQuotaRemaining({ ...configured, used: 0 })).toBe("unlimited");
+    expect(configured.unlimited).toBe(false);
+    expect(configured.limit).toBe(3000);
+    expect(formatQuotaRemaining(configured)).toBe("3000/3000");
   });
 
   it("keeps the loading badge as an ellipsis, never blank and never 无限", () => {

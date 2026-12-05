@@ -131,17 +131,13 @@ export async function chargeScreenedGeneration(input: {
   userId: string;
   gate: ModerationGate;
   imageCount: number;
+  creditAmount?: number;
   reference: string;
   idempotencyKey: string;
   api?: CreditsApi;
   now?: number;
 }): Promise<ChargeResult> {
   const user = await loadCreditUser(input.userId);
-  if (user.tier === "ENTERPRISE") {
-    console.warn(
-      "ENTERPRISE generation has no monthly credit allotment; debiting actual usage from the generation wallet if it has a balance.",
-    );
-  }
   let api: CreditsApi;
   try {
     api = input.api ?? createSdkCreditsApi();
@@ -157,6 +153,7 @@ export async function chargeScreenedGeneration(input: {
     user,
     gate: input.gate,
     imageCount: input.imageCount,
+    creditAmount: input.creditAmount,
     reference: input.reference,
     idempotencyKey: input.idempotencyKey,
     now: input.now,

@@ -6,6 +6,8 @@ import { signOut } from "next-auth/react";
 import { Globe, LogOut, LayoutDashboard, Menu, X, Sparkles } from "lucide-react";
 import { Logo } from "@/components/landing/logo";
 import { LOCALE_OPTIONS, localeShortLabel, resolveLocale } from "@/lib/locales";
+import { useT } from "@/components/i18n-provider";
+import { planNameMessageKey } from "@/lib/plan-name";
 
 interface NavbarProps {
   user: { id?: string; name?: string | null; email?: string | null; role?: string | null } | null;
@@ -28,25 +30,6 @@ interface NavbarProps {
   };
 }
 
-const PLAN_LABELS_EN: Record<string, string> = {
-  FREE: "Free",
-  PRO: "Pro",
-  BUSINESS: "Business",
-  ENTERPRISE: "Enterprise",
-};
-
-const PLAN_LABELS_ZH: Record<string, string> = {
-  FREE: "免费版",
-  PRO: "Pro",
-  BUSINESS: "Business",
-  ENTERPRISE: "企业版",
-};
-
-function getPlanLabel(planTier: string, locale: string): string {
-  const labels = locale === "zh" ? PLAN_LABELS_ZH : PLAN_LABELS_EN;
-  return labels[planTier] || planTier;
-}
-
 function getCookieLocale(): string {
   if (typeof document === "undefined") return "en";
   const match = document.cookie.match(/(?:^|;\s*)NEXT_LOCALE=([^;]*)/);
@@ -58,6 +41,13 @@ function persistLocale(locale: string) {
 }
 
 export function Navbar({ user, subscription, locale, navLabels }: NavbarProps) {
+  const { t } = useT();
+  const planLabel = (planTier: string) => {
+    const key = planNameMessageKey(planTier);
+    if (!key) return planTier;
+    const label = t(key);
+    return label === key ? planTier : label;
+  };
   const lang = resolveLocale(locale || getCookieLocale());
   const [langOpen, setLangOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -159,7 +149,7 @@ export function Navbar({ user, subscription, locale, navLabels }: NavbarProps) {
                   </span>
                   {subscription && (
                     <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-brand-50 text-brand-700">
-                      {getPlanLabel(subscription.planTier, lang)}
+                      {planLabel(subscription.planTier)}
                     </span>
                   )}
                 </div>
@@ -176,7 +166,7 @@ export function Navbar({ user, subscription, locale, navLabels }: NavbarProps) {
                       <p className="text-xs text-zinc-500 truncate">{user.email}</p>
                       {subscription && (
                         <p className="text-xs text-zinc-400 mt-0.5">
-                          {navLabels.currentPlan}：{getPlanLabel(subscription.planTier, lang)}
+                          {navLabels.currentPlan}：{planLabel(subscription.planTier)}
                         </p>
                       )}
                     </div>

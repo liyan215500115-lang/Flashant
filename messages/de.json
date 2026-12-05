@@ -383,7 +383,7 @@
     "sectionGenerateSettings": "Generate Settings",
     "exportSpecsHint": "Images are generated to the selected platform's size and background rules. Nothing is published to a store.",
     "editingTitle": "Edit project",
-    "packRunHint": "This category’s recommended pack is {n} images. You can also add other types, up to 14 in total. Each run generates and charges for the number selected. There is no project-wide image cap; usage follows your remaining monthly credits (1 credit per successful image, refunded on failure).",
+    "packRunHint": "Das empfohlene Set dieser Kategorie hat {n} Bilder. Weitere Typen sind möglich, insgesamt bis zu 14. Es wird die gewählte Anzahl erzeugt und in Credits berechnet. Es gibt kein Projektlimit; es gilt das verbleibende Monatskontingent (der Preis hängt von der gewählten Größe ab, Fehlschläge werden erstattet).",
     "packAllTypesSelected": "All 14 types are selected; this run will generate 14 images.",
     "poster": {
       "title": "Poster template",
@@ -419,7 +419,9 @@
       "badge": "Poster",
       "failed": "The poster was not added. The original image is unchanged.",
       "missingGlyph": "A glyph is missing, so the poster was not created. The original image is unchanged."
-    }
+    },
+    "packSelected": "{count} Bilder gewählt, {credits} Credits",
+    "packChargePreview": "Dieser Lauf erzeugt {count} Bilder und kostet {credits} Credits. Fehlschläge werden erstattet."
   },
   "onboarding": {
     "welcome": "Welcome to Flashant",
@@ -550,7 +552,7 @@
         "cost": {
           "label": "Kosten",
           "old": "~50–100 USD / SKU",
-          "new": "~0,50–1 USD / SKU"
+          "new": "~0,70–1 USD / SKU"
         },
         "speed": {
           "label": "Dauer",
@@ -568,13 +570,13 @@
           "new": "Größen- und Dateinamenhinweise beim Export; das Listing prüfen Sie weiterhin selbst"
         }
       },
-      "winner": "Flashant kostet etwa 0,50–1 USD pro SKU."
+      "winner": "Flashant kostet etwa 0,70–1 USD pro SKU."
     },
     "bottomCta": {
       "title": "Weg mit dem Handyfoto. Dieses Bild liefern.",
-      "subtitle": "Kostenlos starten. 10 Kredite im Monat. Keine Karte.",
+      "subtitle": "Kostenlos starten. 20 Credits im Monat. Keine Karte.",
       "cta": "Kostenlos starten",
-      "ctaSub": "10 Freikredite im Monat"
+      "ctaSub": "20 Freikredite im Monat"
     },
     "pricing": {
       "title": "Einfache Preise",
@@ -590,28 +592,37 @@
       "plans": {
         "free": {
           "name": "Kostenlos",
-          "desc": "Zum Einstieg",
-          "feature1": "10 / Monat",
+          "desc": "Zum Ausprobieren",
+          "feature1": "20 Credits / Monat",
           "feature2": "5 Szenenvorlagen",
           "feature3": "Shopify-Hinweise zu Größe und Dateiname",
           "feature4": "KI-Hilfe für Prompts"
         },
         "pro": {
-          "name": "Pro",
+          "name": "Profi",
           "desc": "Wachsende Marken",
-          "feature1": "100 / Monat",
+          "feature1": "300 Credits / Monat",
           "feature2": "Alle Vorlagen + HD",
           "feature3": "Shopify mit einem Klick",
           "feature4": "Markenlogo einblenden",
           "feature5": "Unbegrenzte KI-Prompts"
         },
         "business": {
-          "name": "Business",
+          "name": "Geschäft",
           "desc": "Markenteams",
-          "feature1": "600 / Monat",
+          "feature1": "1000 Credits / Monat",
           "feature2": "Alle Vorlagen + HD",
           "feature3": "Shopify mit einem Klick",
           "feature4": "Markenlogo einblenden",
+          "feature5": "Unbegrenzte KI-Prompts + API"
+        },
+        "enterprise": {
+          "name": "Unternehmen",
+          "desc": "Teams mit mehreren Shops",
+          "feature1": "3000 Credits / Monat",
+          "feature2": "Alle Vorlagen + HD",
+          "feature3": "Shopify mit einem Klick",
+          "feature4": "Markenlogo-Overlay",
           "feature5": "Unbegrenzte KI-Prompts + API"
         }
       }
@@ -693,7 +704,7 @@
     "tabLong": "Detail Page",
     "tabListing": "Listing Copy",
     "quantityUnit": "{count}",
-    "quantityRunCap": "Up to {max} images per run, charged per image.",
+    "quantityRunCap": "Bis zu {max} Bilder pro Lauf, abgerechnet in Credits.",
     "quantityMaxEnd": "Up to {max} images",
     "sceneDefaultPrompt": "Product placed in a clean, bright setting with natural lighting and premium texture",
     "whiteBgDefaultPrompt": "Pure white background, professional product photography, soft even lighting, high detail clarity",
@@ -705,7 +716,7 @@
     "productLabel": "Product",
     "productPlaceholder": "e.g. Silver Earrings, Wireless Earbuds...",
     "engineFluxPro": "FLUX.2 Pro (Backup)",
-    "chargePreview": "This run creates {count} images and charges {credits} credits.",
+    "chargePreview": "Dieser Lauf erzeugt {count} Bilder und kostet {credits} Credits.",
     "mainImageHint": "Generate creates the main image. The pack is generated separately on the right."
   },
   "assets": {

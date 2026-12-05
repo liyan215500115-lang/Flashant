@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Sparkles, Package, Image, ArrowRight, ChevronRight, Zap, TrendingUp, Play } from "lucide-react";
 import { getTranslator } from "@/lib/locale.server";
 import { fillTemplate } from "@/lib/generated-image-display";
+import { planNameMessageKey } from "@/lib/plan-name";
 
 const STATUS_STYLE: Record<string, string> = {
   DRAFT: "bg-zinc-100 text-zinc-600 border-zinc-200",
@@ -40,7 +41,7 @@ export default async function DashboardPage() {
   ]);
 
   const tier = subscription?.planTier ?? "FREE";
-  const usagePercent = tier === "FREE" ? Math.round((generatedCount / 10) * 100) : 0;
+  const usagePercent = tier === "FREE" ? Math.round((generatedCount / 20) * 100) : 0;
 
   // Resolve presigned URLs
   const resolvedProjects = await Promise.all(
@@ -93,7 +94,10 @@ export default async function DashboardPage() {
             <Zap size={18} className="text-gold-500" strokeWidth={1.5} />
             {usagePercent > 80 && <TrendingUp size={14} className="text-amber-500" />}
           </div>
-          <div className="text-3xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">{tier === "FREE" ? t("dashboard.free") : tier}</div>
+          <div className="text-3xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">{(() => {
+            const key = planNameMessageKey(tier);
+            return key ? t(key) : tier;
+          })()}</div>
           <div className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">{t("dashboard.currentPlan")}</div>
         </div>
       </div>

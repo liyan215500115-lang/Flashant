@@ -1,15 +1,15 @@
 import type { ModerationGate } from "@/lib/creem/moderation";
 
 /**
- * Monthly generation credits. These match TIER_LIMITS and the public
- * "X / month" plan copy. ENTERPRISE stays -1: there is no accepted monthly
- * amount, so this PR does not invent one.
+ * Monthly generation credits. These match the public plan copy.
+ * Creem subscriptions are credited by Creem Delivery, not by this table.
+ * Lemon and Free still top up locally to these amounts.
  */
 export const GENERATION_ALLOTMENT = {
-  FREE: 10,
-  PRO: 100,
-  BUSINESS: 600,
-  ENTERPRISE: -1,
+  FREE: 20,
+  PRO: 300,
+  BUSINESS: 1000,
+  ENTERPRISE: 3000,
 } as const;
 
 export type GenerationTier = keyof typeof GENERATION_ALLOTMENT;
@@ -145,7 +145,7 @@ export function grantPeriodKey(
   periodStart: Date | null,
   now = new Date(),
 ): string {
-  if ((tier === "PRO" || tier === "BUSINESS") && periodStart && !Number.isNaN(periodStart.getTime())) {
+  if ((tier === "PRO" || tier === "BUSINESS" || tier === "ENTERPRISE") && periodStart && !Number.isNaN(periodStart.getTime())) {
     return `period:${periodStart.toISOString()}`;
   }
   const month = String(now.getUTCMonth() + 1).padStart(2, "0");
@@ -186,7 +186,7 @@ export function isInsufficientBalance(err: unknown): boolean {
 export function toQuotaView(input: { tier: GenerationTier; balance: number }): QuotaView {
   const balance = Number.isSafeInteger(input.balance) && input.balance > 0 ? input.balance : 0;
   const allotment = GENERATION_ALLOTMENT[input.tier];
-  const allotmentConfigured = input.tier !== "ENTERPRISE" && allotment >= 0;
+  const allotmentConfigured = allotment >= 0;
   if (!allotmentConfigured) {
     return {
       allowed: balance >= 1,
@@ -215,7 +215,7 @@ export function unavailableQuota(tier: GenerationTier): QuotaView {
     limit: 0,
     tier,
     balance: 0,
-    allotmentConfigured: tier !== "ENTERPRISE",
+    allotmentConfigured: GENERATION_ALLOTMENT[tier] >= 0,
   };
 }
 
@@ -237,7 +237,7 @@ function failure(tier: GenerationTier, error: "credits_unavailable" | "moderatio
     ok: false,
     error,
     tier,
-    allotmentConfigured: tier !== "ENTERPRISE" && GENERATION_ALLOTMENT[tier] >= 0,
+    allotmentConfigured: GENERATION_ALLOTMENT[tier] >= 0,
   };
 }
 
@@ -248,7 +248,7 @@ function insufficient(tier: GenerationTier, balance: number, required: number): 
     balance,
     required,
     tier,
-    allotmentConfigured: tier !== "ENTERPRISE" && GENERATION_ALLOTMENT[tier] >= 0,
+    allotmentConfigured: GENERATION_ALLOTMENT[tier] >= 0,
   };
 }
 
@@ -314,16 +314,11 @@ export async function ensureMonthlyGrant(
   now = new Date(),
   paidTierMonthlyGrant = LEMON_PAID_TIER_MONTHLY_GRANT,
 ): Promise<{ granted: boolean; reason: string; amount: string }> {
-  if (user.tier === "ENTERPRISE") {
-    return { granted: false, reason: "enterprise_allotment_unconfigured", amount: "0" };
-  }
-  if ((user.tier === "PRO" || user.tier === "BUSINESS") && !paidTierMonthlyGrant) {
+  const paidTier = user.tier === "PRO" || user.tier === "BUSINESS" || user.tier === "ENTERPRISE";
+  if (paidTier && !paidTierMonthlyGrant) {
     return { granted: false, reason: "paid_grant_disabled", amount: "0" };
   }
-  if (
-    (user.tier === "PRO" || user.tier === "BUSINESS") &&
-    subscriptionCreditedByCreemDelivery(user.billingProvider)
-  ) {
+  if (paidTier && subscriptionCreditedByCreemDelivery(user.billingProvider)) {
     return { granted: false, reason: "delivery_already_credited", amount: "0" };
   }
 
@@ -358,8 +353,9 @@ function moderationAllowsDebit(gate: ModerationGate, now: number): boolean {
 
 /**
  * Resolve the generation wallet, top it up once for this period, and debit
- * `imageCount` credits for one screened generation.
- * A low balance returns before `debit`. The debit is one call.
+ * `creditAmount` credits for one screened generation, or `imageCount` when
+ * the caller has not priced the engine. A low balance returns before `debit`.
+ * The debit is one call. A later failure reverses that same amount.
  */
 export async function applyGenerationCharge(
   api: CreditsApi,
@@ -367,6 +363,7 @@ export async function applyGenerationCharge(
     user: CreditUser;
     gate: ModerationGate;
     imageCount: number;
+    creditAmount?: number;
     reference: string;
     idempotencyKey: string;
     now?: number;
@@ -374,7 +371,9 @@ export async function applyGenerationCharge(
 ): Promise<ChargeResult> {
   const now = input.now ?? Date.now();
   const tier = input.user.tier;
+  const amount = input.creditAmount ?? input.imageCount;
   if (!Number.isInteger(input.imageCount) || input.imageCount < 1) return failure(tier, "credits_unavailable");
+  if (!Number.isInteger(amount) || amount < 1) return failure(tier, "credits_unavailable");
   if (!moderationAllowsDebit(input.gate, now) || !input.gate.moderationId) {
     return failure(tier, "moderation_rejected");
   }
@@ -396,11 +395,11 @@ export async function applyGenerationCharge(
     return failure(tier, "credits_unavailable");
   }
   if (balance === null) return failure(tier, "credits_unavailable");
-  if (balance < input.imageCount) return insufficient(tier, balance, input.imageCount);
+  if (balance < amount) return insufficient(tier, balance, amount);
 
   try {
     const transaction = await api.debit(accountId, {
-      amount: String(input.imageCount),
+      amount: String(amount),
       reference: input.reference,
       idempotencyKey: input.idempotencyKey,
       moderationId: input.gate.moderationId,
@@ -408,19 +407,19 @@ export async function applyGenerationCharge(
     return {
       ok: true,
       tier,
-      balance: balance - input.imageCount,
-      allotmentConfigured: tier !== "ENTERPRISE",
+      balance: balance - amount,
+      allotmentConfigured: GENERATION_ALLOTMENT[tier] >= 0,
       hold: {
         accountId,
         transactionId: transaction.id,
-        amount: input.imageCount,
+        amount,
         moderationId: input.gate.moderationId,
         reference: input.reference,
         idempotencyKey: input.idempotencyKey,
       },
     };
   } catch (err) {
-    if (isInsufficientBalance(err)) return insufficient(tier, balance, input.imageCount);
+    if (isInsufficientBalance(err)) return insufficient(tier, balance, amount);
     return failure(tier, "credits_unavailable");
   }
 }

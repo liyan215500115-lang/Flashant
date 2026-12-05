@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { Store, User, Plug, Palette, CreditCard } from "lucide-react";
+import { planNameMessageKey } from "@/lib/plan-name";
 import { BrandPresetsCard } from "@/components/settings/brand-presets-card";
 import { SettingsReturnBar } from "@/components/settings/settings-return-bar";
 import { ProfileEditCard } from "@/components/settings/profile-edit-card";
@@ -129,11 +130,10 @@ export default async function SettingsPage() {
             <div className="flex justify-between py-2 border-b border-border">
               <span className="text-sm text-muted-foreground">{t("billing.currentTier")}</span>
               <Badge variant="default">
-                {subscription?.planTier === "PRO"
-                  ? "Pro"
-                  : subscription?.planTier === "BUSINESS"
-                    ? "Business"
-                    : "Free"}
+                {(() => {
+                  const key = planNameMessageKey(subscription?.planTier ?? "FREE");
+                  return key ? t(key) : (subscription?.planTier ?? "FREE");
+                })()}
               </Badge>
             </div>
             <Link

@@ -18,6 +18,7 @@ import {
   pollPackUntilSettled,
   type PackRunView,
 } from "@/lib/generate/pack-run-client";
+import { creditsForImages } from "@/lib/generate/generation-cost";
 import { isInfoShot } from "@/lib/generate/info-shots";
 import { noteFilledOnSelect, packShotRequest, persistedShotNotes } from "@/lib/generate/pack-shot-request";
 import { isSceneShot } from "@/lib/generate/scene-style";
@@ -593,6 +594,8 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
   }
 
   const selectedCount = selected.size;
+  const packCredits = creditsForImages("vega", outputSize, selectedCount);
+  const packCost = (key: string) => t(key).replace("{count}", String(selectedCount)).replace("{credits}", String(packCredits));
   const packTypeKeys = TYPE_GROUPS.flatMap((group) => group.types);
   const recommendedCount = category && CATEGORY_RECOMMEND[category]
     ? CATEGORY_RECOMMEND[category].length
@@ -608,7 +611,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
       {!open ? (
         <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-3 w-full text-left group">
           <div className="w-8 h-8 rounded-lg bg-brand-50 flex items-center justify-center"><FileText size={16} className="text-brand-600" /></div>
-          <div className="flex-1"><p className="text-sm font-medium text-zinc-700">{t("studio.detailImages")}</p><p className="text-xs text-zinc-400">{selectedCount > 0 ? `已选 ${selectedCount} 张套图，消耗 ${selectedCount} 点额度` : t("studio.detailImagesDesc")}</p></div>
+          <div className="flex-1"><p className="text-sm font-medium text-zinc-700">{t("studio.detailImages")}</p><p className="text-xs text-zinc-400">{selectedCount > 0 ? packCost("studio.packSelected") : t("studio.detailImagesDesc")}</p></div>
         </button>
       ) : (
         <>
@@ -776,7 +779,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
           {/* Preview */}
           {selectedCount > 0 && !generating && (
             <div className="text-[10px] text-zinc-500 mb-2 text-center">
-              将生成 {selectedCount} 张套图，消耗 {selectedCount} 点额度。失败的图片会退回额度。
+              {packCost("studio.packChargePreview")}
               {TYPE_GROUPS.filter(g => groupSelection(g.types) > 0).length > 0 && (
                 <span className="block text-zinc-400 mt-0.5">
                   {TYPE_GROUPS.filter(g => groupSelection(g.types) > 0).map(g => `${g.name}×${groupSelection(g.types)}`).join(" · ")}

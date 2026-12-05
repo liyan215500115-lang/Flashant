@@ -8,8 +8,9 @@ type Env = NodeJS.ProcessEnv;
 
 export const CREEM_PRO_PRODUCT_ENV = "CREEM_PRO_PRODUCT_ID";
 export const CREEM_BUSINESS_PRODUCT_ENV = "CREEM_BUSINESS_PRODUCT_ID";
+export const CREEM_ENTERPRISE_PRODUCT_ENV = "CREEM_ENTERPRISE_PRODUCT_ID";
 
-export type PaidPlanTier = "PRO" | "BUSINESS";
+export type PaidPlanTier = "PRO" | "BUSINESS" | "ENTERPRISE";
 
 export class CreemConfigError extends Error {
   readonly missing: string;
@@ -35,13 +36,19 @@ export class CreemCheckoutDisabledError extends Error {
   }
 }
 
-/** Accept only the two paid tiers the server knows how to charge. */
+/** Accept the paid tiers the server knows how to charge. */
 export function parseRequestedPlanTier(value: unknown): PaidPlanTier | null {
-  return value === "PRO" || value === "BUSINESS" ? value : null;
+  return value === "PRO" || value === "BUSINESS" || value === "ENTERPRISE" ? value : null;
+}
+
+export function creemProductEnvForPlan(tier: PaidPlanTier): string {
+  if (tier === "PRO") return CREEM_PRO_PRODUCT_ENV;
+  if (tier === "BUSINESS") return CREEM_BUSINESS_PRODUCT_ENV;
+  return CREEM_ENTERPRISE_PRODUCT_ENV;
 }
 
 export function creemProductIdForPlan(tier: PaidPlanTier, env: Env = process.env): string {
-  const name = tier === "PRO" ? CREEM_PRO_PRODUCT_ENV : CREEM_BUSINESS_PRODUCT_ENV;
+  const name = creemProductEnvForPlan(tier);
   const id = env[name]?.trim() ?? "";
   if (!id) throw new CreemConfigError(name);
   return id;
@@ -70,9 +77,12 @@ export function planTierForCreemProduct(
 ): PaidPlanTier | "unconfigured" | null {
   const pro = env[CREEM_PRO_PRODUCT_ENV]?.trim() ?? "";
   const business = env[CREEM_BUSINESS_PRODUCT_ENV]?.trim() ?? "";
-  if (!pro && !business) return "unconfigured";
-  if (pro && business && pro === business) return "unconfigured";
+  const enterprise = env[CREEM_ENTERPRISE_PRODUCT_ENV]?.trim() ?? "";
+  const configured = [pro, business, enterprise].filter(Boolean);
+  if (configured.length === 0) return "unconfigured";
+  if (new Set(configured).size !== configured.length) return "unconfigured";
   if (pro && productId === pro) return "PRO";
   if (business && productId === business) return "BUSINESS";
+  if (enterprise && productId === enterprise) return "ENTERPRISE";
   return null;
 }

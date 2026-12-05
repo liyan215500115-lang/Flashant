@@ -20,6 +20,7 @@ import {
   HOMEPAGE_STYLE_FRAMES,
 } from "@/lib/landing/homepage-slots";
 import { getTranslator } from "@/lib/locale.server";
+import { planNameMessageKey } from "@/lib/plan-name";
 
 export default async function LandingPage() {
   const session = await auth();
@@ -198,9 +199,10 @@ export default async function LandingPage() {
               <p className="mt-2 text-xs text-zinc-400">
                 {t("landing.pricing.currentPlanPrefix")}
                 <span className="font-medium text-zinc-600">
-                  {subscription.planTier === "FREE"
-                    ? t("landing.pricing.freePlan")
-                    : subscription.planTier}
+                  {(() => {
+                    const key = planNameMessageKey(subscription.planTier);
+                    return key ? t(key) : subscription.planTier;
+                  })()}
                 </span>
                 {t("landing.pricing.currentPlanSuffix")}
               </p>
@@ -257,6 +259,21 @@ export default async function LandingPage() {
                   t("landing.pricing.plans.business.feature3"),
                   t("landing.pricing.plans.business.feature4"),
                   t("landing.pricing.plans.business.feature5"),
+                ],
+                highlighted: false,
+              },
+              {
+                tier: "ENTERPRISE" as const,
+                name: t("landing.pricing.plans.enterprise.name"),
+                price: "$149",
+                period: "/mo",
+                desc: t("landing.pricing.plans.enterprise.desc"),
+                features: [
+                  t("landing.pricing.plans.enterprise.feature1"),
+                  t("landing.pricing.plans.enterprise.feature2"),
+                  t("landing.pricing.plans.enterprise.feature3"),
+                  t("landing.pricing.plans.enterprise.feature4"),
+                  t("landing.pricing.plans.enterprise.feature5"),
                 ],
                 highlighted: false,
               },

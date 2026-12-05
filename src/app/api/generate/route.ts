@@ -72,6 +72,7 @@ import {
   PACK_BUDGET_MS,
 } from "@/lib/generate/pack-timing";
 import { claimProjectPack, normalizePackIdempotencyKey, type PackLockStore } from "@/lib/generate/pack-run";
+import { creditsForImages, creditsPerSuccessfulImage } from "@/lib/generate/generation-cost";
 import { resolveOutputSize } from "@/lib/generate/output-size";
 import { SINGLE_IMAGE_RUN_MAX, singleImageRunExceedsCap } from "@/lib/generate/single-image-quantity";
 import { vegaVariantUnavailableMessage } from "@/lib/generate/pack-engine";
@@ -785,7 +786,7 @@ export async function generateDetailPack(input: {
     const charged = Boolean(attempt.hold);
     const refunded = attempt.hold ? (await refundGenerationDebit(attempt.hold)).reversed : false;
     forgetHold(attempt.hold);
-    if (refunded) creditsRefunded += 1;
+    if (refunded) creditsRefunded += attempt.hold?.amount ?? 0;
     const message = reason.slice(0, 500) || "generation_failed";
     const meta = shotMeta(attempt, refunded ? { creditsRefunded: true } : {});
     try {
@@ -1005,7 +1006,7 @@ export async function generateDetailPack(input: {
     if (spec && finalUrl === providerUrl) {
       const refunded = attempt.hold ? (await refundGenerationDebit(attempt.hold)).reversed : false;
       forgetHold(attempt.hold);
-      if (refunded) creditsRefunded += 1;
+      if (refunded) creditsRefunded += attempt.hold?.amount ?? 0;
       if (imageId) {
         try {
           await db.generatedImage.update({
@@ -1055,7 +1056,7 @@ export async function generateDetailPack(input: {
     if (posterJob) {
       await storePosterVersion(attempt, imageId, source, finalUrl !== providerUrl, posterJob);
     }
-    if (attempt.hold) creditsCharged += 1;
+    if (attempt.hold) creditsCharged += attempt.hold.amount;
     try {
       await db.task.create({
         data: {
@@ -1159,6 +1160,7 @@ export async function generateDetailPack(input: {
           userId: input.userId,
           gate: gates[index],
           imageCount: 1,
+          creditAmount: creditsPerSuccessfulImage("vega", input.outputSize),
           reference: `gen:${generationId}:${index}:${shot.key}`,
           idempotencyKey: `debit:${generationId}:${index}:${shot.key}`,
         });
@@ -1277,7 +1279,7 @@ export async function generateDetailPack(input: {
   } finally {
     for (const hold of unsettled.values()) {
       const refunded = (await refundGenerationDebit(hold)).reversed;
-      if (refunded) creditsRefunded += 1;
+      if (refunded) creditsRefunded += hold.amount;
     }
     unsettled.clear();
   }
@@ -1457,7 +1459,7 @@ export async function POST(req: Request) {
   let spendTier: PlanTier = "FREE";
   let producedCount = 0;
 
-  async function charge(imageCount: number): Promise<NextResponse | null> {
+  async function charge(imageCount: number, creditAmount = imageCount): Promise<NextResponse | null> {
     if (creemModerationMode() === "off") {
       spendTier = await localPlanTier(userId);
       return null;
@@ -1466,6 +1468,7 @@ export async function POST(req: Request) {
       userId,
       gate: moderation,
       imageCount,
+      creditAmount,
       reference: `gen:${generationId}`,
       idempotencyKey: `debit:${generationId}`,
     });
@@ -1612,7 +1615,7 @@ export async function POST(req: Request) {
   const imageCount = onAsyncPath
     ? 1
     : (typeof numOutputs === "number" && Number.isFinite(numOutputs) ? Math.ceil(numOutputs) : 2);
-  const blockedSpend = await charge(imageCount);
+  const blockedSpend = await charge(imageCount, creditsForImages(engineType, outputSize, imageCount));
   if (blockedSpend) return blockedSpend;
 
   // Create task — record actual engine used (may differ from requested on fallback)

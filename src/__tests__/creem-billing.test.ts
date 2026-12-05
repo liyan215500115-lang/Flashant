@@ -164,7 +164,11 @@ describe("Creem product selection", () => {
   });
 
   it("fails closed for an unknown tier or a missing product id", () => {
-    expect(() => selectCreemProduct({ planTier: "ENTERPRISE", productId: PRO_ID }, env)).toThrow(/invalid_plan/);
+    expect(() => selectCreemProduct({ planTier: "ENTERPRISE", productId: PRO_ID }, env)).toThrow(/CREEM_ENTERPRISE_PRODUCT_ID/);
+    expect(selectCreemProduct({ planTier: "ENTERPRISE", productId: PRO_ID }, { ...env, CREEM_ENTERPRISE_PRODUCT_ID: "prod_enterprise_test" })).toEqual({
+      planTier: "ENTERPRISE",
+      productId: "prod_enterprise_test",
+    });
     expect(() => selectCreemProduct({ planTier: "PRO" }, {})).toThrow(/CREEM_PRO_PRODUCT_ID/);
     expect(() => selectCreemProduct({ productId: BUSINESS_ID }, env)).toThrow(/invalid_plan/);
   });

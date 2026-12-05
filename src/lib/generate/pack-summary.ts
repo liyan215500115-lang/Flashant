@@ -183,9 +183,9 @@ function joinFailure(locale: AppLocale, view: PackCreditView): string {
   if (failed <= 0) return "";
   if (locale === "zh") {
     const bits: string[] = [];
-    if (refunded > 0) bits.push(`已退回 ${refunded} 点额度`);
+    if (refunded > 0) bits.push(`已退回 ${refunded} 积分`);
     if (notCharged > 0) bits.push(`${notCharged} 张未扣费`);
-    if (unrefunded > 0) bits.push(`${unrefunded} 点额度扣费未能退回`);
+    if (unrefunded > 0) bits.push(`${unrefunded} 积分扣费未能退回`);
     return bits.length > 0
       ? `未成功 ${failed} 张：${bits.join("，")}`
       : `未成功 ${failed} 张`;
@@ -255,7 +255,7 @@ function joinFailure(locale: AppLocale, view: PackCreditView): string {
 
 function headLine(locale: AppLocale, view: PackCreditView): string {
   const { completed, requested, charged } = view;
-  if (locale === "zh") return `已完成 ${completed}/${requested}，实际扣费 ${charged} 点额度`;
+  if (locale === "zh") return `已完成 ${completed}/${requested}，实际扣费 ${charged} 积分`;
   if (locale === "ja") return `${completed}/${requested} 完了、実際の消費は ${charged} クレジット`;
   if (locale === "ko") return `${completed}/${requested} 완료, 실제 차감 ${charged} 크레딧`;
   if (locale === "es") return `Completadas ${completed}/${requested}, se cobraron ${charged} créditos`;

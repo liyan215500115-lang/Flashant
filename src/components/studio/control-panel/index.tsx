@@ -7,6 +7,7 @@ import { BrandPresetSelector } from "./brand-preset-selector";
 import { StylePicker } from "./style-picker";
 import { PromptEnhancer } from "./prompt-enhancer";
 import { useT } from "@/components/i18n-provider";
+import { creditsPerSuccessfulImage } from "@/lib/generate/generation-cost";
 import { MERCHANT_ENGINE_OPTIONS } from "@/lib/generate/pack-engine";
 
 interface ProductImage {
@@ -147,7 +148,7 @@ export function StudioControlPanel({
       <FlashantButton onClick={onGenerate} loading={isGenerating} disabled={!selectedImage || isGenerating}
         label={t("generate.generateCta")} loadingLabel={t("generate.generatingCta")} />
       <p className="text-center text-[11px] text-zinc-500 -mt-1">
-        {t("generate.chargePreview").replace("{count}", "1").replace("{credits}", "1")}
+        {t("generate.chargePreview").replace("{count}", "1").replace("{credits}", String(creditsPerSuccessfulImage(engineType, outputSize)))}
       </p>
       <p className="text-center text-[10px] text-zinc-400 -mt-2">{t("generate.mainImageHint")}</p>
     </div>
