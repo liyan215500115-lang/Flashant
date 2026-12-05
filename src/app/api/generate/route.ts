@@ -1718,7 +1718,7 @@ export async function POST(req: Request) {
       producedCount += 1;
       await db.task.update({
         where: { id: task.id },
-        data: { predictionId: result.predictionId, status: "SUCCEEDED", resultUrl: imageUrl },
+        data: { predictionId: result.predictionId, status: "SUCCEEDED", resultUrl: imageUrl, errorMessage: null },
       });
 
       // Check if all tasks for this project are done
@@ -1728,7 +1728,7 @@ export async function POST(req: Request) {
       if (pendingCount === 0) {
         await db.imageProject.update({
           where: { id: imageProjectId },
-          data: { status: "GENERATED" },
+          data: { status: "GENERATED", errorMessage: null },
         });
       }
 
@@ -1825,7 +1825,7 @@ export async function POST(req: Request) {
               url: output.url, s3Key: output.url,
               fileSize: output.fileSize ?? 0, mimeType: output.mimeType ?? "image/png",
               width: output.width ?? 1024, height: output.height ?? 1024,
-              status: "SUCCEEDED", completedAt: new Date(),
+              status: "SUCCEEDED", completedAt: new Date(), errorMessage: null,
             },
           });
 
@@ -1854,8 +1854,14 @@ export async function POST(req: Request) {
         const firstImg = succeededImages[0];
         const allUrls = succeededImages.map((img) => ({ id: img.id, url: img.url }));
 
-        await db.task.update({ where: { id: task.id }, data: { status: "SUCCEEDED", resultUrl: firstImg?.url ?? "" } });
-        await db.imageProject.update({ where: { id: imageProjectId }, data: { status: "GENERATED" } });
+        await db.task.update({
+          where: { id: task.id },
+          data: { status: "SUCCEEDED", resultUrl: firstImg?.url ?? "", errorMessage: null },
+        });
+        await db.imageProject.update({
+          where: { id: imageProjectId },
+          data: { status: "GENERATED", errorMessage: null },
+        });
 
         return NextResponse.json({
           taskId: task.id, status: "succeeded",
@@ -1939,7 +1945,7 @@ export async function POST(req: Request) {
             url: output.url, s3Key: output.url,
             fileSize: output.fileSize ?? 0, mimeType: output.mimeType ?? "image/png",
             width: output.width ?? 1024, height: output.height ?? 1024,
-            status: "SUCCEEDED", completedAt: new Date(),
+            status: "SUCCEEDED", completedAt: new Date(), errorMessage: null,
           },
         });
 
@@ -1968,8 +1974,14 @@ export async function POST(req: Request) {
       const firstImg = succeededImages[0];
       const allUrls = succeededImages.map((img) => ({ id: img.id, url: img.url }));
 
-      await db.task.update({ where: { id: task.id }, data: { status: "SUCCEEDED", resultUrl: firstImg?.url ?? "" } });
-      await db.imageProject.update({ where: { id: imageProjectId }, data: { status: "GENERATED" } });
+      await db.task.update({
+        where: { id: task.id },
+        data: { status: "SUCCEEDED", resultUrl: firstImg?.url ?? "", errorMessage: null },
+      });
+      await db.imageProject.update({
+        where: { id: imageProjectId },
+        data: { status: "GENERATED", errorMessage: null },
+      });
 
       return NextResponse.json({
         taskId: task.id, status: "succeeded",

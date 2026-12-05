@@ -41,7 +41,11 @@ export function spendErrorResponse(result: ChargeFailure): NextResponse {
   );
 }
 
-/** Attach the refund outcome. The message claims a refund only after a successful reversal. */
+/**
+ * Attach the refund outcome as a boolean.
+ * The message stays the provider reason. Callers choose locked copy from
+ * `creditsRefunded` so a translated sentence cannot flip the polarity.
+ */
 export async function withRefundFlag(
   response: NextResponse,
   refund: { reversed: boolean },
@@ -52,9 +56,6 @@ export async function withRefundFlag(
     if (parsed && typeof parsed === "object") body = parsed as Record<string, unknown>;
   } catch {
     body = {};
-  }
-  if (refund.reversed && typeof body.message === "string" && body.message.length > 0) {
-    body.message = `${body.message} Generation credits were refunded.`;
   }
   body.creditsRefunded = refund.reversed;
   return NextResponse.json(body, { status: response.status });

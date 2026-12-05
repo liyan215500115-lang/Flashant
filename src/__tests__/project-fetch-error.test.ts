@@ -10,16 +10,16 @@ describe("projectGenerationError", () => {
       errorMessage: "No output from provider",
       tasks: [{ status: "FAILED", errorMessage: "No output from provider" }],
     };
-    expect(projectGenerationError(failed, label)).toBe(
-      "Generation failed, please retry: No output from provider"
+    expect(projectGenerationError(failed, label, "en")).toBe(
+      "Generation failed, please retry: The model did not return an image."
     );
 
     const generated = {
       status: "GENERATED",
-      errorMessage: null,
-      tasks: [{ status: "SUCCEEDED", errorMessage: null }],
+      errorMessage: "No output from provider",
+      tasks: [{ status: "SUCCEEDED", errorMessage: "No output from provider" }],
     };
-    expect(projectGenerationError(generated, label)).toBe("");
+    expect(projectGenerationError(generated, label, "en")).toBe("");
   });
 
   it("keeps a FAILED project error from task.errorMessage", () => {

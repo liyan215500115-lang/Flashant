@@ -92,6 +92,19 @@ const GLYPH_LABEL: Record<AppLocale, string> = {
   ar: "هناك حرف ناقص، لذا لم يُنشأ الملصق. الصورة الأصلية لم تتغير.",
 };
 
+const NO_OUTPUT_LABEL: Record<AppLocale, string> = {
+  zh: "模型没有返回图片。",
+  en: "The model did not return an image.",
+  ja: "モデルから画像が返りませんでした。",
+  ko: "모델이 이미지를 반환하지 않았습니다.",
+  es: "El modelo no devolvió ninguna imagen.",
+  fr: "Le modèle n'a renvoyé aucune image.",
+  de: "Das Modell hat kein Bild zurückgegeben.",
+  "pt-BR": "O modelo não devolveu nenhuma imagem.",
+  it: "Il modello non ha restituito alcuna immagine.",
+  ar: "لم يُرجع النموذج أي صورة.",
+};
+
 const GENERIC_LABEL: Record<AppLocale, string> = {
   zh: "生成失败，请重试",
   en: "Generation failed. Please try again.",
@@ -105,10 +118,11 @@ const GENERIC_LABEL: Record<AppLocale, string> = {
   ar: "فشل التوليد. أعد المحاولة.",
 };
 
-type FailureKind = "not_started" | "rate_limit" | "safety" | "timeout" | "caption" | "poster" | "glyph" | "generic" | "raw";
+type FailureKind = "not_started" | "rate_limit" | "safety" | "timeout" | "caption" | "poster" | "glyph" | "no_output" | "generic" | "raw";
 
 function failureKind(reason: string): FailureKind {
-  const text = reason.trim();
+  const text = reason.replace(/(?:\s+Generation credits were refunded\.)+$/gi, "").trim();
+  if (/^no outputs? from (?:provider|replicate)$/i.test(text) || /^no_output$/i.test(text)) return "no_output";
   if (text === "caption_glyphs_missing") return "glyph";
   if (text === "poster_overlay_failed" || text === "poster_not_persisted" || text === "poster_source_unavailable") return "poster";
   if (text === "caption_overlay_failed" || text === "caption_not_persisted") return "caption";
@@ -136,6 +150,7 @@ export function packFailureReasonLabel(reason: string, locale?: string): string 
   if (kind === "caption") return CAPTION_LABEL[code];
   if (kind === "poster") return POSTER_LABEL[code];
   if (kind === "glyph") return GLYPH_LABEL[code];
+  if (kind === "no_output") return NO_OUTPUT_LABEL[code];
   if (kind === "generic") return GENERIC_LABEL[code];
   return reason;
 }
