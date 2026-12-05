@@ -16,6 +16,22 @@ interface ShopifyProductInput {
   images: { url: string; alt?: string }[];
 }
 
+const SHOPIFY_HOST_SUFFIX = ".myshopify.com";
+
+/**
+ * Connections may store either a short handle (`mystore`) or the shop domain
+ * (`mystore.myshopify.com`). Admin API and OAuth hosts need the domain.
+ * Admin UI links need the handle.
+ */
+function shopifyShop(storeName: string): { host: string; handle: string } {
+  const normalized = storeName.trim().replace(/\/+$/, "").toLowerCase();
+  const host = normalized.endsWith(SHOPIFY_HOST_SUFFIX)
+    ? normalized
+    : `${normalized}${SHOPIFY_HOST_SUFFIX}`;
+  const handle = host.slice(0, -SHOPIFY_HOST_SUFFIX.length);
+  return { host, handle };
+}
+
 export async function storeShopifyConnection(
   userId: string,
   storeName: string,
@@ -96,8 +112,9 @@ async function refreshShopifyToken(
   if (!clientId || !clientSecret) return null;
 
   try {
+    const { host } = shopifyShop(storeName);
     const res = await fetch(
-      `https://${storeName}.myshopify.com/admin/oauth/access_token`,
+      `https://${host}/admin/oauth/access_token`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -125,11 +142,11 @@ export async function publishToShopify(
   const token = await getShopifyToken(userId);
   if (!token) return null;
 
-  const storeName = token.storeName;
+  const { host, handle } = shopifyShop(token.storeName);
 
   try {
     const res = await fetch(
-      `https://${storeName}.myshopify.com/admin/api/2024-04/products.json`,
+      `https://${host}/admin/api/2024-04/products.json`,
       {
         method: "POST",
         headers: {
@@ -167,7 +184,7 @@ export async function publishToShopify(
     const productId = data.product.id;
     return {
       postId: String(productId),
-      postUrl: `https://admin.shopify.com/store/${storeName}/products/${productId}`,
+      postUrl: `https://admin.shopify.com/store/${handle}/products/${productId}`,
     };
   } catch (error) {
     if (error instanceof Error && error.message.includes("Shopify API error")) {
