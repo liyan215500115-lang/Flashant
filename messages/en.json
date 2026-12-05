@@ -480,16 +480,16 @@
       "language": "Language"
     },
     "hero": {
-      "headline": "Product photos done in a flash.",
-      "headlineHighlight": "No studio. No wait.",
-      "subheadline": "Upload a product photo, pick a style, and get images you can download in seconds. Connect Shopify when you want to publish.",
+      "headline": "Product Photos.",
+      "headlineHighlight": "Done in a Flash.",
+      "subheadline": "Upload a product photo, pick a style, and get usable product images in seconds. Downloads work on any platform. Connect Shopify to publish to your store in one click.",
       "cta": "Start Free",
       "ctaSub": "10 free credits monthly. No credit card."
     },
     "trustCloud": {
-      "title": "Download first. Publish to Shopify when ready.",
-      "subtitle": "Downloads keep the original image. Shopify is the only store you can publish to, and a download does not resize the file.",
-      "badge": "Download first"
+      "title": "Images in seconds. Ready for any platform.",
+      "subtitle": "Connect Shopify to publish to your store in one click.",
+      "badge": "Ready in seconds"
     },
     "styleShowcase": {
       "title": "Three looks. Real outputs.",
@@ -538,11 +538,11 @@
       },
       "step2": {
         "title": "Pick a style",
-        "desc": "Choose a look. Publishing is Shopify only, and you can generate without a platform spec."
+        "desc": "Choose a look and generate right away."
       },
       "step3": {
-        "title": "Download",
-        "desc": "Grab the full set as a .zip. If your Shopify store is connected, you can also publish there."
+        "title": "Download or publish",
+        "desc": "Grab the full set as a .zip. Connect Shopify to publish to your store in one click."
       }
     },
     "roi": {

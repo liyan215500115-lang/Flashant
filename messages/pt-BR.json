@@ -469,9 +469,9 @@
       "language": "Idioma"
     },
     "hero": {
-      "headline": "Fotos de produto num instante.",
-      "headlineHighlight": "Sem estúdio. Sem espera.",
-      "subheadline": "Envie uma foto do produto, escolha um estilo e baixe as imagens em segundos. Conecte a Shopify quando quiser publicar.",
+      "headline": "Fotos de produto.",
+      "headlineHighlight": "Num instante.",
+      "subheadline": "Envie uma foto do produto, escolha um estilo e receba em segundos imagens de produto utilizáveis. Os downloads funcionam em qualquer plataforma. Conecte o Shopify para publicar na sua loja com um clique.",
       "cta": "Começar grátis",
       "ctaSub": "10 créditos grátis por mês. Sem cartão."
     },
@@ -483,9 +483,9 @@
       "footnote": "O mesmo relógio. Foto do celular → resultado Flashant."
     },
     "trustCloud": {
-      "title": "Baixe primeiro. Publique na Shopify quando estiver pronto.",
-      "subtitle": "Os downloads mantêm a imagem original. A publicação é só no Shopify, e o download não muda o tamanho.",
-      "badge": "Baixe primeiro"
+      "title": "Imagens em segundos. Prontas para qualquer plataforma.",
+      "subtitle": "Conecte o Shopify para publicar na sua loja com um clique.",
+      "badge": "Prontas em segundos"
     },
     "styleShowcase": {
       "title": "Três looks. Resultados reais.",
@@ -534,11 +534,11 @@
       },
       "step2": {
         "title": "Escolha um estilo",
-        "desc": "Escolha o visual. Publicar é só no Shopify, e você também pode gerar sem especificação."
+        "desc": "Escolha um visual e gere na hora."
       },
       "step3": {
-        "title": "Baixar",
-        "desc": "Baixe o conjunto completo em .zip. Se sua loja Shopify estiver conectada, você também pode publicar lá."
+        "title": "Baixar ou publicar",
+        "desc": "Baixe o conjunto completo em .zip. Conecte o Shopify para publicar na sua loja com um clique."
       }
     },
     "roi": {

@@ -295,6 +295,18 @@ describe("site cleanup locks", () => {
       "这是目前唯一的一键发布渠道",
       "This is the only one-click publish path.",
       "Nothing else on this page can",
+      "14 个平台一键发布",
+      "14 platforms",
+      "14 marketplaces",
+      "TikTok 一键发布",
+      "TikTok one-click publish",
+      "publish to TikTok Shop",
+      "出图即合规",
+      "platform-ready",
+      "auto-compliant",
+      "100% compliant",
+      "只支持 Shopify",
+      "Shopify is the only store",
     ];
 
     for (const name of files) {
@@ -333,9 +345,79 @@ describe("site cleanup locks", () => {
     const publishPage = source("src/app/(dashboard)/projects/[id]/publish/page.tsx");
     expect(publishPage).toContain("One-click publish sends the selected images to your Shopify store. For any other platform, download and upload it yourself.");
     expect(publishPage).not.toContain("Nothing else on this page can");
-    expect(zh.landing.hero.headlineHighlight).toBe("拍完就用。");
-    expect(zh.landing.trustCloud.title).toBe("先下载。连上 Shopify 后再发布。");
-    expect(en.landing.trustCloud.subtitle).toContain("Shopify is the only store");
+
+    expect(zh.common.tagline).toBe("一键闪象，万象更新");
+    expect(zh.sidebar.tagline).toBe("一键闪象，万象更新");
+    expect(zh.dashboard.tagline).toBe("一键闪象，万象更新");
+    expect(zh.generate.slogan).toBe("一键闪象，万象更新 · Product photos. Done in a flash.");
+    expect(en.common.tagline).toBe("Product Photos. Done in a Flash.");
+    expect(en.sidebar.tagline).toBe("Product Photos. Done in a Flash.");
+    expect(en.dashboard.tagline).toBe("Product Photos. Done in a Flash.");
+    expect(en.generate.slogan).toBe("Product Photos. Done in a Flash. · 商品图，一拍即成。");
+
+    expect(zh.landing.hero.headline).toBe("一键闪象，");
+    expect(zh.landing.hero.headlineHighlight).toBe("万象更新");
+    expect(zh.landing.hero.headline + zh.landing.hero.headlineHighlight).toBe("一键闪象，万象更新");
+    expect(zh.landing.hero.subheadline).toBe("上传原图，选个风格，几秒钟拿到能用的电商图。下载后各平台都能用，连上 Shopify 还可一键发布。");
+    expect(zh.landing.trustCloud.title).toBe("几秒出图，各平台都能用。");
+    expect(zh.landing.trustCloud.subtitle).toBe("连上 Shopify，还可一键发布到店铺。");
+    expect(zh.landing.trustCloud.badge).toBe("几秒出图");
+    expect(zh.landing.workflow.step2.desc).toBe("挑一个风格，即可直接生成。");
+    expect(zh.landing.workflow.step3.title).toBe("下载或发布");
+    expect(zh.landing.workflow.step3.desc).toBe("生成完成后一键下载全套素材，连上 Shopify 还可一键发布到店铺。");
+
+    expect(en.landing.hero.headline).toBe("Product Photos.");
+    expect(en.landing.hero.headlineHighlight).toBe("Done in a Flash.");
+    expect(`${en.landing.hero.headline} ${en.landing.hero.headlineHighlight}`).toBe(en.common.tagline);
+    expect(en.landing.hero.headline.endsWith(" ")).toBe(false);
+    expect(en.landing.hero.headlineHighlight.startsWith(" ")).toBe(false);
+    expect(en.landing.hero.subheadline).toBe("Upload a product photo, pick a style, and get usable product images in seconds. Downloads work on any platform. Connect Shopify to publish to your store in one click.");
+    expect(en.landing.trustCloud.title).toBe("Images in seconds. Ready for any platform.");
+    expect(en.landing.trustCloud.subtitle).toBe("Connect Shopify to publish to your store in one click.");
+    expect(en.landing.trustCloud.badge).toBe("Ready in seconds");
+    expect(en.landing.workflow.step2.desc).toBe("Choose a look and generate right away.");
+    expect(en.landing.workflow.step3.title).toBe("Download or publish");
+    expect(en.landing.workflow.step3.desc).toBe("Grab the full set as a .zip. Connect Shopify to publish to your store in one click.");
+
+    expect(zh.landing.hero.cta).toBe("免费开始创作");
+    expect(zh.landing.hero.ctaSub).toBe("每月 10 次免费额度，无需信用卡");
+    expect(zh.landing.workflow.title).toBe("三步出图");
+    expect(zh.landing.workflow.subtitle).toBe("从原图到可用素材，三分钟内完工");
+    expect(zh.landing.workflow.step1.title).toBe("上传原图");
+    expect(zh.landing.workflow.step1.desc).toBe("拖入产品照。PNG、JPG、WebP 都可以，单张不超过 20MB。");
+    expect(zh.landing.workflow.step2.title).toBe("选风格");
+    expect(en.landing.hero.cta).toBe("Start Free");
+    expect(en.landing.hero.ctaSub).toBe("10 free credits monthly. No credit card.");
+    expect(en.landing.workflow.title).toBe("Three steps to pro photos");
+    expect(en.landing.workflow.subtitle).toBe("From raw shot to finished assets in under three minutes");
+    expect(en.landing.workflow.step1.title).toBe("Upload");
+    expect(en.landing.workflow.step1.desc).toBe("Drop your product photo. PNG, JPG, WebP — up to 20MB each.");
+    expect(en.landing.workflow.step2.title).toBe("Pick a style");
+
+    const landingClaim = [
+      zh.landing.hero.headline,
+      zh.landing.hero.headlineHighlight,
+      zh.landing.hero.subheadline,
+      zh.landing.trustCloud.title,
+      zh.landing.trustCloud.subtitle,
+      zh.landing.trustCloud.badge,
+      zh.landing.workflow.step2.desc,
+      zh.landing.workflow.step3.title,
+      zh.landing.workflow.step3.desc,
+      en.landing.hero.headline,
+      en.landing.hero.headlineHighlight,
+      en.landing.hero.subheadline,
+      en.landing.trustCloud.title,
+      en.landing.trustCloud.subtitle,
+      en.landing.trustCloud.badge,
+      en.landing.workflow.step2.desc,
+      en.landing.workflow.step3.title,
+      en.landing.workflow.step3.desc,
+    ].join("\n");
+    expect(landingClaim).not.toMatch(/14 个平台一键发布|14 platforms|14 marketplaces/);
+    expect(landingClaim).not.toMatch(/TikTok 一键发布|TikTok one-click publish|publish to TikTok Shop/);
+    expect(landingClaim).not.toMatch(/出图即合规|platform-ready|auto-compliant|100% compliant/);
+    expect(landingClaim).not.toMatch(/只支持 Shopify|Shopify is the only store/);
   });
 
   it("keeps logged-in mobile navigation as real links", () => {

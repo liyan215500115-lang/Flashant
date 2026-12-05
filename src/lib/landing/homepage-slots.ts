@@ -2,14 +2,14 @@
  * Homepage image slots.
  *
  * Hero and the comparison slider stay one-SKU before/after pairs.
- * The Chanel slider pair is exclusive to the slider: Hero and StyleShowcase
+ * The emulsion slider pair is exclusive to the slider: Hero and StyleShowcase
  * must not reference those two paths.
  *
  * StyleShowcase (#styles) is twelve finished frames, four per tab, in
  * reading order. It is not a before/after comparison.
  */
 
-export type HomepageSku = "watch" | "speaker" | "perfume";
+export type HomepageSku = "watch" | "speaker" | "emulsion";
 
 export interface HomepagePair {
   sku: HomepageSku;
@@ -32,8 +32,8 @@ export interface HomepageStyleTab {
 
 export const HOMEPAGE_HERO: HomepagePair = {
   sku: "watch",
-  before: "/marketing/v6/sku-b-omega-watch.webp",
-  after: "/marketing/v6/sku-b-hero-after.webp",
+  before: "/marketing/v6/hero-watch-before.webp",
+  after: "/marketing/v6/hero-watch-after.webp",
 };
 
 export const HOMEPAGE_HERO_ALT = {
@@ -78,9 +78,9 @@ export const HOMEPAGE_STYLE_FRAMES: readonly HomepageStyleTab[] = [
 ];
 
 export const HOMEPAGE_SLIDER: HomepagePair = {
-  sku: "perfume",
-  before: "/marketing/v6/slider-before-sku-a.webp",
-  after: "/marketing/v6/slider-after-material.webp",
+  sku: "emulsion",
+  before: "/marketing/v6/slider-emulsion-before.webp",
+  after: "/marketing/v6/slider-emulsion-after.webp",
 };
 
 export const SLIDER_EXCLUSIVE_PATHS = [

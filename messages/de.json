@@ -469,9 +469,9 @@
       "language": "Sprache"
     },
     "hero": {
-      "headline": "Produktfotos im Handumdrehen.",
-      "headlineHighlight": "Kein Studio. Kein Warten.",
-      "subheadline": "Laden Sie ein Produktfoto hoch, wählen Sie einen Stil und laden Sie die Bilder in Sekunden herunter. Verbinden Sie Shopify, wenn Sie veröffentlichen möchten.",
+      "headline": "Produktfotos.",
+      "headlineHighlight": "Im Handumdrehen.",
+      "subheadline": "Laden Sie ein Produktfoto hoch, wählen Sie einen Stil und erhalten Sie in Sekunden brauchbare Produktbilder. Die Downloads funktionieren auf jeder Plattform. Verbinden Sie Shopify, um mit einem Klick in Ihren Shop zu veröffentlichen.",
       "cta": "Kostenlos starten",
       "ctaSub": "10 Freikredite im Monat. Keine Karte."
     },
@@ -483,9 +483,9 @@
       "footnote": "Dieselbe Uhr. Handyfoto → Flashant-Ausgabe."
     },
     "trustCloud": {
-      "title": "Zuerst herunterladen. Auf Shopify veröffentlichen, wenn Sie bereit sind.",
-      "subtitle": "Downloads behalten das Originalbild. Veröffentlichen geht nur zu Shopify, und der Download ändert die Größe nicht.",
-      "badge": "Zuerst herunterladen"
+      "title": "Bilder in Sekunden. Für jede Plattform bereit.",
+      "subtitle": "Verbinden Sie Shopify, um mit einem Klick in Ihren Shop zu veröffentlichen.",
+      "badge": "In Sekunden bereit"
     },
     "styleShowcase": {
       "title": "Drei Looks. Echte Ergebnisse.",
@@ -534,11 +534,11 @@
       },
       "step2": {
         "title": "Stil wählen",
-        "desc": "Wähle den Look. Veröffentlichen geht nur zu Shopify, und du kannst auch ohne Spezifikation erzeugen."
+        "desc": "Wählen Sie einen Look und erzeugen Sie sofort."
       },
       "step3": {
-        "title": "Herunterladen",
-        "desc": "Holen Sie das gesamte Set als .zip. Ist Ihr Shopify-Shop verbunden, können Sie dort auch veröffentlichen."
+        "title": "Herunterladen oder veröffentlichen",
+        "desc": "Holen Sie das gesamte Set als .zip. Verbinden Sie Shopify, um mit einem Klick in Ihren Shop zu veröffentlichen."
       }
     },
     "roi": {
