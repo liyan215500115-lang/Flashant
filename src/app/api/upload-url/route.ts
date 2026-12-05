@@ -4,7 +4,12 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { createUploadUrl, hasS3Config } from "@/lib/s3";
 import { serverT } from "@/lib/server-t";
-import { BRAND_LOGO_UPLOAD_PREFIX, storeUploadedImage } from "@/lib/store-uploaded-image";
+import { PRODUCT_UPLOAD_KIND } from "@/lib/upload-kind";
+import {
+  BRAND_LOGO_UPLOAD_PREFIX,
+  productUploadPrefix,
+  storeUploadedImage,
+} from "@/lib/store-uploaded-image";
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -54,6 +59,7 @@ export async function POST(req: Request) {
   try {
     const formData = await req.formData();
     const file = formData.get("file");
+    const kindRaw = formData.get("kind");
 
     if (!(file instanceof File)) {
       return NextResponse.json(
@@ -62,9 +68,23 @@ export async function POST(req: Request) {
       );
     }
 
-    // Same-origin upload. When S3 is configured this writes with uploadBuffer
-    // and returns only publicUrl, so the browser never PUTs to the bucket.
-    const stored = await storeUploadedImage(file, BRAND_LOGO_UPLOAD_PREFIX);
+    // Omitted kind keeps the logo path. Product images, accessories, avatars,
+    // and manual edits send PRODUCT_UPLOAD_KIND and keep the products/ key prefix.
+    const kind = typeof kindRaw === "string" ? kindRaw : null;
+    let prefix = BRAND_LOGO_UPLOAD_PREFIX;
+    if (kind === PRODUCT_UPLOAD_KIND) {
+      prefix = productUploadPrefix();
+    } else if (kind !== null && kind !== "logo") {
+      return NextResponse.json(
+        { error: await serverT("error.invalidImage") },
+        { status: 400 }
+      );
+    }
+
+    // Same-origin upload. When S3 is configured this writes with uploadBuffer,
+    // so the browser never PUTs to the bucket. Logos return only publicUrl.
+    // Product-kind uploads also return s3Key so existing image rows can store it.
+    const stored = await storeUploadedImage(file, prefix);
     if (!stored) {
       return NextResponse.json(
         { error: await serverT("error.invalidImage") },
@@ -72,7 +92,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (hasS3Config()) {
+    if (hasS3Config() && kind !== PRODUCT_UPLOAD_KIND) {
       return NextResponse.json({ publicUrl: stored.publicUrl });
     }
 

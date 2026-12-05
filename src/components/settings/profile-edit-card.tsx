@@ -6,6 +6,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Loader2, Check, Camera } from "lucide-react";
 import { toast } from "sonner";
+import { uploadImageBlob } from "@/lib/persist-project-image";
 
 interface Labels {
   accountInfo: string;
@@ -123,28 +124,13 @@ export function ProfileEditCard({ email, currentName, currentImage, labels }: Pr
 
     setAvatarUploading(true);
     try {
-      // 1. Get upload URL
-      const urlRes = await fetch(
-        `/api/upload-url?fileName=${encodeURIComponent(file.name)}&mimeType=${encodeURIComponent(file.type)}`
-      );
-      if (!urlRes.ok) throw new Error("Failed to get upload URL");
-      const config = await urlRes.json();
-
-      // 2. Upload to S3
-      if (config.uploadUrl) {
-        await fetch(config.uploadUrl, {
-          method: "PUT",
-          body: file,
-          headers: { "Content-Type": file.type },
-        });
-      }
-
-      // 3. Save image URL to profile
-      const imgUrl = config.publicUrl || config.uploadUrl;
+      // Same-origin upload. The server writes the object when S3 is configured,
+      // under the existing products/ prefix.
+      const uploaded = await uploadImageBlob(file, file.name);
       const res = await fetch("/api/user/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: imgUrl }),
+        body: JSON.stringify({ image: uploaded.publicUrl }),
       });
 
       if (res.ok) {

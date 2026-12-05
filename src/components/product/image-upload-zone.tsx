@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { Upload, RefreshCw, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/i18n-provider";
+import { uploadImageBlob } from "@/lib/persist-project-image";
 import { toast } from "sonner";
 
 interface ProductImage {
@@ -48,61 +49,15 @@ export function ImageUploadZone({
     if (!file.type.startsWith("image/")) return null;
 
     try {
-      const urlRes = await fetch(
-        `/api/upload-url?fileName=${encodeURIComponent(file.name)}&mimeType=${encodeURIComponent(file.type)}`
-      );
-      if (!urlRes.ok) throw new Error("Failed to get upload URL");
-      const config = await urlRes.json();
-
-      let s3Key: string;
-      let publicUrl: string;
-
-      if (config.mode === "local") {
-        const formData = new FormData();
-        formData.append("file", file);
-        const localRes = await fetch("/api/upload-url", {
-          method: "POST",
-          body: formData,
-        });
-        if (!localRes.ok) throw new Error("Upload failed");
-        const localData = await localRes.json();
-        s3Key = localData.s3Key;
-        publicUrl = localData.publicUrl;
-      } else {
-        // Upload to R2 with up to 2 retries
-        let lastErr: Error | null = null;
-        for (let attempt = 0; attempt < 3; attempt++) {
-          try {
-            const ctrl = new AbortController();
-            const timeout = setTimeout(() => ctrl.abort(), 30_000);
-            const uploadRes = await fetch(config.uploadUrl, {
-              method: "PUT",
-              body: file,
-              headers: { "Content-Type": file.type },
-              signal: ctrl.signal,
-            });
-            clearTimeout(timeout);
-            if (uploadRes.ok) {
-              lastErr = null;
-              break;
-            }
-            lastErr = new Error(`Upload failed (${uploadRes.status})`);
-          } catch (err) {
-            lastErr = err instanceof Error ? err : new Error("Network error");
-          }
-          if (attempt < 2) await new Promise((r) => setTimeout(r, (attempt + 1) * 1000));
-        }
-        if (lastErr) throw lastErr;
-        s3Key = config.s3Key;
-        publicUrl = config.publicUrl;
-      }
+      // Same-origin upload. The server writes the object when S3 is configured.
+      const uploaded = await uploadImageBlob(file, file.name);
 
       const imgRes = await fetch(`/api/products/${activeProjectId}/images`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          s3Key,
-          originalUrl: publicUrl,
+          s3Key: uploaded.s3Key,
+          originalUrl: uploaded.publicUrl,
           fileName: file.name,
           fileSize: file.size,
           mimeType: file.type,
