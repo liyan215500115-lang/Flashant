@@ -469,9 +469,9 @@
       "language": "Langue"
     },
     "hero": {
-      "headline": "Des photos produit en un éclair.",
-      "headlineHighlight": "Pas de studio. Pas d'attente.",
-      "subheadline": "Importez une photo produit, choisissez un style et téléchargez les images en quelques secondes. Connectez Shopify quand vous voulez publier.",
+      "headline": "Photos produit.",
+      "headlineHighlight": "En un éclair.",
+      "subheadline": "Importez une photo produit, choisissez un style et obtenez en quelques secondes des images produit utilisables. Les téléchargements conviennent à toute plateforme. Connectez Shopify pour publier dans votre boutique en un clic.",
       "cta": "Commencer gratuitement",
       "ctaSub": "10 crédits offerts par mois. Sans carte."
     },
@@ -483,9 +483,9 @@
       "footnote": "La même montre. Photo du téléphone → rendu Flashant."
     },
     "trustCloud": {
-      "title": "Téléchargez d'abord. Publiez sur Shopify quand vous êtes prêt.",
-      "subtitle": "Les téléchargements conservent l'image d'origine. La publication se fait uniquement vers Shopify, et le téléchargement ne redimensionne pas le fichier.",
-      "badge": "Téléchargement d'abord"
+      "title": "Des images en quelques secondes. Prêtes pour toute plateforme.",
+      "subtitle": "Connectez Shopify pour publier dans votre boutique en un clic.",
+      "badge": "Prêtes en quelques secondes"
     },
     "styleShowcase": {
       "title": "Trois looks. De vrais rendus.",
@@ -534,11 +534,11 @@
       },
       "step2": {
         "title": "Choisissez un style",
-        "desc": "Choisissez le rendu. La publication se fait uniquement vers Shopify, et vous pouvez générer sans spécification."
+        "desc": "Choisissez un rendu et générez tout de suite."
       },
       "step3": {
-        "title": "Télécharger",
-        "desc": "Récupérez l'ensemble en .zip. Si votre boutique Shopify est connectée, vous pouvez aussi y publier."
+        "title": "Télécharger ou publier",
+        "desc": "Récupérez l'ensemble en .zip. Connectez Shopify pour publier dans votre boutique en un clic."
       }
     },
     "roi": {

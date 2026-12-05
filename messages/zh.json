@@ -480,16 +480,16 @@
       "language": "语言"
     },
     "hero": {
-      "headline": "产品图，",
-      "headlineHighlight": "拍完就用。",
-      "subheadline": "上传一张商品图，选好风格，几秒就能下载成片。需要发布时，再连接 Shopify。",
+      "headline": "一键闪象，",
+      "headlineHighlight": "万象更新",
+      "subheadline": "上传原图，选个风格，几秒钟拿到能用的电商图。下载后各平台都能用，连上 Shopify 还可一键发布。",
       "cta": "免费开始创作",
       "ctaSub": "每月 10 次免费额度，无需信用卡"
     },
     "trustCloud": {
-      "title": "先下载。连上 Shopify 后再发布。",
-      "subtitle": "下载保留原图。发布只支持 Shopify，下载不会按店铺尺寸改图。",
-      "badge": "先下载"
+      "title": "几秒出图，各平台都能用。",
+      "subtitle": "连上 Shopify，还可一键发布到店铺。",
+      "badge": "几秒出图"
     },
     "styleShowcase": {
       "title": "三种成片，都是实拍。",
@@ -538,11 +538,11 @@
       },
       "step2": {
         "title": "选风格",
-        "desc": "选好你想要的效果。发布只支持 Shopify，也可以不指定规格直接生成。"
+        "desc": "挑一个风格，即可直接生成。"
       },
       "step3": {
-        "title": "下载",
-        "desc": "打包成 zip 下载。若已连接 Shopify，也可以发布到店铺。"
+        "title": "下载或发布",
+        "desc": "生成完成后一键下载全套素材，连上 Shopify 还可一键发布到店铺。"
       }
     },
     "roi": {

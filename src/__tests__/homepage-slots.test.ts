@@ -17,11 +17,21 @@ import * as homepageSlots from "@/lib/landing/homepage-slots";
 const ROOT = path.resolve(__dirname, "../..");
 
 const HERO_SLIDER_PATHS = [
-  "/marketing/v6/sku-b-omega-watch.webp",
-  "/marketing/v6/sku-b-hero-after.webp",
-  "/marketing/v6/slider-before-sku-a.webp",
-  "/marketing/v6/slider-after-material.webp",
+  "/marketing/v6/hero-watch-before.webp",
+  "/marketing/v6/hero-watch-after.webp",
+  "/marketing/v6/slider-emulsion-before.webp",
+  "/marketing/v6/slider-emulsion-after.webp",
 ] as const;
+
+/** Accepted 2026-12-05 watch hero and emulsion slider bytes, including the unused square derivatives. */
+const HERO_SLIDER_SHA256: Record<string, string> = {
+  "/marketing/v6/hero-watch-before.webp": "8d8fbae8a4eba424f59628348d4643be61b1aaa9840a75aebfd26f7b4d05d802",
+  "/marketing/v6/hero-watch-before-square-1024.webp": "5110cf114cd47d9c09bed2fb356a9da8e5268dc90ccab27b07a184c33c066df7",
+  "/marketing/v6/hero-watch-after.webp": "8c74171650cca9094b56b1e3af81f59d70cb253580f69b8eec00997d01dba37c",
+  "/marketing/v6/hero-watch-after-square-1024.webp": "8000836b3db7cf8d8498dc31f11a00a04b05e5e2866a87ac8bf47518d7622f41",
+  "/marketing/v6/slider-emulsion-before.webp": "3fe7d946b3c3c42558c7461987ff3b71e4e6634597410c65de5e706625fe0e84",
+  "/marketing/v6/slider-emulsion-after.webp": "e01f0be43ed87d13ee18f3202a0e20b95b44c6555d6a3200709299bc7749ebc9",
+};
 
 const STYLE_IDS = [
   "material-1-leather-bucket",
@@ -158,13 +168,13 @@ describe("homepage slots", () => {
   it("keeps Hero and the slider as same-SKU comparison pairs", () => {
     expect(HOMEPAGE_HERO).toEqual({
       sku: "watch",
-      before: "/marketing/v6/sku-b-omega-watch.webp",
-      after: "/marketing/v6/sku-b-hero-after.webp",
+      before: "/marketing/v6/hero-watch-before.webp",
+      after: "/marketing/v6/hero-watch-after.webp",
     });
     expect(HOMEPAGE_SLIDER).toEqual({
-      sku: "perfume",
-      before: "/marketing/v6/slider-before-sku-a.webp",
-      after: "/marketing/v6/slider-after-material.webp",
+      sku: "emulsion",
+      before: "/marketing/v6/slider-emulsion-before.webp",
+      after: "/marketing/v6/slider-emulsion-after.webp",
     });
     expect(HOMEPAGE_HERO.before).not.toBe(HOMEPAGE_HERO.after);
     expect(HOMEPAGE_SLIDER.before).not.toBe(HOMEPAGE_SLIDER.after);
@@ -174,14 +184,14 @@ describe("homepage slots", () => {
     });
   });
 
-  it("keeps the Chanel slider pair off Hero and StyleShowcase", () => {
+  it("keeps the emulsion slider pair off Hero and StyleShowcase", () => {
     const heroAndStyles = [HOMEPAGE_HERO.before, HOMEPAGE_HERO.after, ...styleSrcs];
     for (const sliderPath of SLIDER_EXCLUSIVE_PATHS) {
       expect(heroAndStyles).not.toContain(sliderPath);
     }
     expect(SLIDER_EXCLUSIVE_PATHS).toEqual([
-      "/marketing/v6/slider-before-sku-a.webp",
-      "/marketing/v6/slider-after-material.webp",
+      "/marketing/v6/slider-emulsion-before.webp",
+      "/marketing/v6/slider-emulsion-after.webp",
     ]);
   });
 
@@ -222,6 +232,18 @@ describe("homepage slots", () => {
 
     for (const protectedPath of HERO_SLIDER_PATHS) {
       expect(statSync(publicFile(protectedPath)).isFile()).toBe(true);
+    }
+    for (const [urlPath, hash] of Object.entries(HERO_SLIDER_SHA256)) {
+      const bytes = readFileSync(publicFile(urlPath));
+      expect(createHash("sha256").update(bytes).digest("hex"), urlPath).toBe(hash);
+    }
+    for (const retired of [
+      "/marketing/v6/sku-b-omega-watch.webp",
+      "/marketing/v6/sku-b-hero-after.webp",
+      "/marketing/v6/slider-before-sku-a.webp",
+      "/marketing/v6/slider-after-material.webp",
+    ]) {
+      expect(() => statSync(publicFile(retired))).toThrow();
     }
   });
 
