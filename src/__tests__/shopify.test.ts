@@ -184,6 +184,42 @@ describe("getShopifyToken", () => {
     delete process.env.SHOPIFY_CLIENT_SECRET;
   });
 
+  it.each(["mystore", "mystore.myshopify.com"])(
+    "refreshes against the myshopify host when the stored name is %s",
+    async (platformStoreName) => {
+      dbMock.platformConnection.findUnique.mockResolvedValue({
+        id: "pc_expired",
+        platformStoreName,
+        accessTokenEncrypted: "encrypted:old_token",
+        refreshTokenEncrypted: "encrypted:refresh_xyz",
+        tokenExpiresAt: new Date(Date.now() - 3600 * 1000),
+        isActive: true,
+      });
+
+      process.env.SHOPIFY_CLIENT_ID = "client_123";
+      process.env.SHOPIFY_CLIENT_SECRET = "secret_456";
+
+      const refreshMock = mockFetch(200, {
+        access_token: "shpat_new_token",
+        scope: "write_products",
+      });
+      vi.stubGlobal("fetch", refreshMock);
+
+      const result = await getShopifyToken("user_expired");
+
+      expect(result).toEqual({
+        accessToken: "shpat_new_token",
+        storeName: platformStoreName,
+      });
+      expect(refreshMock.mock.calls[0][0]).toBe(
+        "https://mystore.myshopify.com/admin/oauth/access_token"
+      );
+
+      delete process.env.SHOPIFY_CLIENT_ID;
+      delete process.env.SHOPIFY_CLIENT_SECRET;
+    }
+  );
+
   it("returns null when refresh fails and marks connection inactive", async () => {
     dbMock.platformConnection.findUnique.mockResolvedValue({
       id: "pc_bad_refresh",
@@ -258,6 +294,38 @@ describe("publishToShopify", () => {
     expect(body.product.title).toBe("Cool T-Shirt");
     expect(body.product.images).toHaveLength(2);
   });
+
+  it.each(["mystore", "mystore.myshopify.com"])(
+    "uses the myshopify API host and short admin handle when the stored name is %s",
+    async (platformStoreName) => {
+      dbMock.platformConnection.findUnique.mockResolvedValue({
+        id: "pc_1",
+        platformStoreName,
+        accessTokenEncrypted: "encrypted:shpat_access123",
+        refreshTokenEncrypted: null,
+        tokenExpiresAt: null,
+        isActive: true,
+      });
+
+      const mock = mockFetch(201, {
+        product: { id: 9876543210, title: "Cool T-Shirt" },
+      });
+      vi.stubGlobal("fetch", mock);
+
+      const result = await publishToShopify("user_1", {
+        title: "Cool T-Shirt",
+        images: [{ url: "https://example.com/img1.png" }],
+      });
+
+      expect(mock.mock.calls[0][0]).toBe(
+        "https://mystore.myshopify.com/admin/api/2024-04/products.json"
+      );
+      expect(result).toEqual({
+        postId: "9876543210",
+        postUrl: "https://admin.shopify.com/store/mystore/products/9876543210",
+      });
+    }
+  );
 
   it("marks connection inactive and returns null on 401", async () => {
     dbMock.platformConnection.findUnique.mockResolvedValue({
