@@ -19,7 +19,7 @@ interface StudioControlPanelProps {
   selectedImage: ProductImage | null;
   sourceImages?: ProductImage[];
   prompt: string; productName: string;
-  engineType: string; targetPlatform: string; targetLanguage: string;
+  engineType: string; outputSize?: string; targetPlatform: string; targetLanguage: string;
   brandPresetId: string | null; isGenerating: boolean;
   activeStyle: string | null;
   onImageChange: (image: ProductImage) => void;
@@ -28,6 +28,7 @@ interface StudioControlPanelProps {
   onPromptChange: (prompt: string) => void;
   onProductNameChange: (name: string) => void;
   onEngineChange: (engine: string) => void;
+  onOutputSizeChange?: (size: string) => void;
   onPlatformChange: (platform: string) => void;
   onLanguageChange: (language: string) => void;
   onBrandPresetChange: (presetId: string | null) => void;
@@ -39,9 +40,9 @@ interface StudioControlPanelProps {
 
 export function StudioControlPanel({
   projectId, resolveProjectId, selectedImage, sourceImages, prompt, productName,
-  engineType, targetPlatform, targetLanguage, brandPresetId, isGenerating,
+  engineType, outputSize = "1024", targetPlatform, targetLanguage, brandPresetId, isGenerating,
   activeStyle, onImageChange, onAccessoryUpload, accessoryImages, onPromptChange,
-  onProductNameChange, onEngineChange, onPlatformChange, onLanguageChange, onBrandPresetChange,
+  onProductNameChange, onEngineChange, onOutputSizeChange, onPlatformChange, onLanguageChange, onBrandPresetChange,
   onStyleChange, onStyleReferenceChange, onStyleReferenceUploaded, onGenerate,
 }: StudioControlPanelProps) {
   const { t, locale } = useT();
@@ -75,7 +76,6 @@ export function StudioControlPanel({
           </div>
           <span className="text-xs font-semibold text-zinc-700">{t("studio.sectionPublishSettings")}</span>
         </div>
-        <p className="text-[11px] leading-relaxed text-zinc-500">{t("studio.exportSpecsHint")}</p>
         <PublishDestination value={targetPlatform} onChange={onPlatformChange} language={targetLanguage} onLanguageChange={onLanguageChange} />
         <BrandPresetSelector value={brandPresetId} onChange={onBrandPresetChange} />
       </div>
@@ -98,6 +98,19 @@ export function StudioControlPanel({
             {MERCHANT_ENGINE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>{t(option.labelKey)}</option>
             ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-medium text-zinc-500">{t("generate.sizeLabel")}</span>
+          <select
+            value={outputSize}
+            onChange={(e) => onOutputSizeChange?.(e.target.value)}
+            aria-label={t("generate.sizeLabel")}
+            className="w-full h-9 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-xs text-zinc-700 dark:text-zinc-200 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/10 transition-all"
+          >
+            <option value="1024">{t("generate.size1024")}</option>
+            <option value="2048">{t("generate.size2048")}</option>
           </select>
         </div>
 

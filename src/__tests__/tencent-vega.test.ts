@@ -181,6 +181,39 @@ describe("Tencent Vega provider", () => {
     expect(init.body).not.toContain(API_KEY);
   });
 
+  it("sends the requested pixel size for both Vega 1.5 Pro and Vega Lite", async () => {
+    const fetchMock = mockFetch(200, {
+      task_id: "task_size",
+      data: [{ url: "https://cdn.example/out.png" }],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const pro = createTencentVegaProvider({ apiKey: API_KEY, baseUrl: BASE_URL, model: IMAGE_MODEL });
+    const lite = createTencentVegaProvider({ apiKey: API_KEY, baseUrl: BASE_URL, model: LITE_MODEL });
+
+    const proResult = await pro.createPrediction({
+      prompt: "square",
+      productImageUrl: "https://cdn.example/product.jpg",
+      width: 2048,
+      height: 2048,
+    });
+    const liteResult = await lite.createPrediction({
+      prompt: "vertical",
+      productImageUrl: "https://cdn.example/product.jpg",
+      width: 363,
+      height: 1024,
+    });
+
+    const proBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const liteBody = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(proBody.model).toBe(IMAGE_MODEL);
+    expect(proBody.size).toBe("2048x2048");
+    expect(liteBody.model).toBe(LITE_MODEL);
+    expect(liteBody.size).toBe("363x1024");
+    expect(proResult.outputs?.[0]).toMatchObject({ width: 2048, height: 2048 });
+    expect(liteResult.outputs?.[0]).toMatchObject({ width: 363, height: 1024 });
+    expect(JSON.stringify([proBody, liteBody])).not.toContain("4096");
+  });
+
   it("accepts an origin, a /v1 prefix, or the full generations URL", () => {
     expect(vegaGenerationsUrl("https://maas.example.test/v1")).toBe(
       "https://maas.example.test/v1/wand/vega-images/generations",

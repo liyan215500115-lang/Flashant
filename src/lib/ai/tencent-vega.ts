@@ -143,12 +143,17 @@ function extractUrls(data: Record<string, unknown>): string[] {
   return urls;
 }
 
-function toOutputs(predictionId: string, urls: string[]): ImageGenerationResult["outputs"] {
+function toOutputs(
+  predictionId: string,
+  urls: string[],
+  width = 1024,
+  height = 1024,
+): ImageGenerationResult["outputs"] {
   return urls.map((url, index) => ({
     id: `${predictionId}_${index}`,
     url,
-    width: 1024,
-    height: 1024,
+    width,
+    height,
     fileSize: 0,
     mimeType: "image/png",
   }));
@@ -194,13 +199,15 @@ export function createTencentVegaProvider(config?: TencentVegaConfig): ImageProv
 
     async createPrediction(input: ImageGenerationInput) {
       const images = vegaReferenceImages(input);
+      const width = input.width ?? 1024;
+      const height = input.height ?? 1024;
       // The model is the one this provider was registered with.
       // Do not honor modelVersion: the single-image flux path fills that
       // with a Replicate model id, and a pack shot must stay on Vega.
       const body: Record<string, unknown> = {
         model,
         prompt: input.prompt,
-        size: `${input.width ?? 1024}x${input.height ?? 1024}`,
+        size: `${width}x${height}`,
       };
       if (images.length > 0) {
         body.input = [
@@ -236,7 +243,7 @@ export function createTencentVegaProvider(config?: TencentVegaConfig): ImageProv
         return {
           predictionId,
           status: "succeeded" as const,
-          outputs: toOutputs(predictionId, urls),
+          outputs: toOutputs(predictionId, urls, width, height),
           webhookId: taskId || undefined,
         };
       }
