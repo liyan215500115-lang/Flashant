@@ -105,6 +105,19 @@ const NO_OUTPUT_LABEL: Record<AppLocale, string> = {
   ar: "لم يُرجع النموذج أي صورة.",
 };
 
+const INVALID_IMAGE_LABEL: Record<AppLocale, string> = {
+  zh: "图片地址无效，无法提交给模型。请重新上传产品图，或关闭风格锁定后再试。",
+  en: "The image address is not valid, so it was not sent to the model. Upload the product image again, or turn off style lock and try again.",
+  ja: "画像のアドレスが無効なため、モデルに送れませんでした。商品画像をアップロードし直すか、スタイル固定をオフにしてください。",
+  ko: "이미지 주소가 올바르지 않아 모델에 보내지 못했습니다. 제품 이미지를 다시 올리거나 스타일 고정을 끄고 다시 시도해 주세요.",
+  es: "La dirección de la imagen no es válida, así que no se envió al modelo. Vuelve a subir la foto del producto o desactiva el bloqueo de estilo.",
+  fr: "L'adresse de l'image n'est pas valide, elle n'a donc pas été envoyée au modèle. Importez à nouveau la photo du produit, ou désactivez le verrouillage de style.",
+  de: "Die Bildadresse ist ungültig und wurde nicht an das Modell gesendet. Laden Sie das Produktbild erneut hoch oder schalten Sie die Stilsperre aus.",
+  "pt-BR": "O endereço da imagem não é válido, então ela não foi enviada ao modelo. Envie a foto do produto de novo ou desative o bloqueio de estilo.",
+  it: "L'indirizzo dell'immagine non è valido, quindi non è stato inviato al modello. Carica di nuovo la foto del prodotto oppure disattiva il blocco dello stile.",
+  ar: "عنوان الصورة غير صالح، لذا لم يُرسل إلى النموذج. أعد رفع صورة المنتج أو أوقف قفل الأسلوب.",
+};
+
 const GENERIC_LABEL: Record<AppLocale, string> = {
   zh: "生成失败，请重试",
   en: "Generation failed. Please try again.",
@@ -118,11 +131,15 @@ const GENERIC_LABEL: Record<AppLocale, string> = {
   ar: "فشل التوليد. أعد المحاولة.",
 };
 
-type FailureKind = "not_started" | "rate_limit" | "safety" | "timeout" | "caption" | "poster" | "glyph" | "no_output" | "generic" | "raw";
+type FailureKind = "not_started" | "rate_limit" | "safety" | "timeout" | "caption" | "poster" | "glyph" | "no_output" | "invalid_image" | "generic" | "raw";
 
 function failureKind(reason: string): FailureKind {
   const text = reason.replace(/(?:\s+Generation credits were refunded\.)+$/gi, "").trim();
   if (/^no outputs? from (?:provider|replicate)$/i.test(text) || /^no_output$/i.test(text)) return "no_output";
+  if (
+    text === "invalid_product_image"
+    || /neither an http\(s\) URL nor a base64-encoded image/i.test(text)
+  ) return "invalid_image";
   if (text === "caption_glyphs_missing") return "glyph";
   if (text === "poster_overlay_failed" || text === "poster_not_persisted" || text === "poster_source_unavailable") return "poster";
   if (text === "caption_overlay_failed" || text === "caption_not_persisted") return "caption";
@@ -151,6 +168,7 @@ export function packFailureReasonLabel(reason: string, locale?: string): string 
   if (kind === "poster") return POSTER_LABEL[code];
   if (kind === "glyph") return GLYPH_LABEL[code];
   if (kind === "no_output") return NO_OUTPUT_LABEL[code];
+  if (kind === "invalid_image") return INVALID_IMAGE_LABEL[code];
   if (kind === "generic") return GENERIC_LABEL[code];
   return reason;
 }

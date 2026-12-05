@@ -1,5 +1,10 @@
 import "server-only";
 
+import {
+  isVegaImageEntry,
+  redactImageLocator,
+  sameVegaAsset,
+} from "@/lib/generate/vega-image-input";
 import type { ImageGenerationInput, ImageGenerationResult, ImageProvider } from "./types";
 
 /** Historical TokenHub default. Production uses TENCENT_MAAS_IMAGE_MODEL when it is set. */
@@ -166,17 +171,35 @@ function toOutputs(
   }));
 }
 
+function noteDroppedVegaImage(slot: "images[0]" | "images[1]", value: string): void {
+  console.warn(JSON.stringify({
+    event: "vega_image_dropped",
+    slot,
+    reason: "illegal_entry",
+    locator: redactImageLocator(value),
+  }));
+}
+
 /**
  * Reference images for TokenHub: the original product first, then the
  * style-lock image. Vega has one reference list, so both travel as
  * `input[].content[]` entries of type `input_image`.
+ * An entry that is not http(s) or base64 is left out. The same asset is
+ * not sent twice when only the signature or the host spelling differs.
  */
 export function vegaReferenceImages(input: ImageGenerationInput): string[] {
   const images: string[] = [];
-  const product = input.productImageUrl?.trim();
-  const reference = input.referenceImageUrl?.trim();
-  if (product) images.push(product);
-  if (reference && reference !== product) images.push(reference);
+  const product = input.productImageUrl?.trim() ?? "";
+  const reference = input.referenceImageUrl?.trim() ?? "";
+  if (product && isVegaImageEntry(product)) images.push(product);
+  else if (product) noteDroppedVegaImage("images[0]", product);
+  if (!reference || images.length === 0) return images;
+  if (sameVegaAsset(reference, product)) return images;
+  if (!isVegaImageEntry(reference)) {
+    noteDroppedVegaImage("images[1]", reference);
+    return images;
+  }
+  images.push(reference);
   return images;
 }
 
