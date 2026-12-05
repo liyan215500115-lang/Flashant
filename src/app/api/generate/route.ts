@@ -72,6 +72,7 @@ import {
   PACK_BUDGET_MS,
 } from "@/lib/generate/pack-timing";
 import { claimProjectPack, normalizePackIdempotencyKey, type PackLockStore } from "@/lib/generate/pack-run";
+import { resolveOutputSize } from "@/lib/generate/output-size";
 import { SINGLE_IMAGE_RUN_MAX, singleImageRunExceedsCap } from "@/lib/generate/single-image-quantity";
 import { vegaVariantUnavailableMessage } from "@/lib/generate/pack-engine";
 import type { PlanTier, Prisma } from "@prisma/client";
@@ -545,6 +546,8 @@ export async function generateDetailPack(input: {
   sleep?: (ms: number) => Promise<void>;
   /** Optional poster overlay. Off unless `enabled` is true. Copy is never sent to the model. */
   poster?: unknown;
+  /** 1024 or 2048. Omitted requests stay on 1024. Does not change the 1-point debit. */
+  outputSize?: unknown;
 }): Promise<NextResponse> {
   const shots = detailShotList(input.detailTypes);
   if (shots.length === 0) {
@@ -1182,13 +1185,14 @@ export async function generateDetailPack(input: {
 
       let attempt: Attempt;
       try {
+        const sized = resolveOutputSize(input.outputSize, shot.key);
         const prediction = await planned.provider.createPrediction({
           prompt: planned.prompt,
           productImageUrl: planned.plan.productImageUrl,
           referenceImageUrl: planned.plan.referenceImageUrl,
           numOutputs: 1,
-          width: 1024,
-          height: 1024,
+          width: sized.width,
+          height: sized.height,
           seed: input.seed || undefined,
         });
         attempt = {
@@ -1389,6 +1393,7 @@ export async function POST(req: Request) {
     sceneStyle,
     packIdempotencyKey,
     poster,
+    outputSize,
   } = await req.json();
 
   if (Array.isArray(detailTypes) && detailTypes.length > 0) {
@@ -1412,6 +1417,7 @@ export async function POST(req: Request) {
       projectTitle,
       packIdempotencyKey: typeof packIdempotencyKey === "string" ? packIdempotencyKey : undefined,
       poster,
+      outputSize,
     });
   }
 
@@ -1569,14 +1575,14 @@ export async function POST(req: Request) {
     }
   }
 
-  // Only Shopify still adds a spec. A saved Amazon/Etsy/TikTok value must not.
-  let genWidth = 1024;
-  let genHeight = 1024;
+  // Only Shopify still adds a prompt suffix. A saved Amazon/Etsy/TikTok value must not.
+  // Pixel size comes from the selector. The Shopify spec card no longer forces 2048.
+  const sized = resolveOutputSize(outputSize);
+  const genWidth = sized.width;
+  const genHeight = sized.height;
   const platformSpec = generationPlatformSpec(targetPlatform);
   if (platformSpec) {
     prompt = `${prompt}, ${platformSpec.promptSuffix}`;
-    genWidth = platformSpec.width;
-    genHeight = platformSpec.height;
   }
 
   // SDXL / fast models: simplify prompt to keyword format for better results

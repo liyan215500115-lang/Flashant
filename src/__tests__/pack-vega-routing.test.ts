@@ -77,9 +77,10 @@ vi.mock("@/lib/overlay-logo", () => ({
 vi.mock("@/lib/server-t", () => ({ serverT: vi.fn(async (key: string) => key) }));
 
 import { generateDetailPack, POST as generatePost } from "@/app/api/generate/route";
+import { chargeScreenedGeneration, refundGenerationDebit } from "@/lib/creem/credits-runtime";
+import { resolveOutputSize } from "@/lib/generate/output-size";
 import { PACK_BUDGET_MS } from "@/lib/generate/pack-timing";
 import { db } from "@/lib/db";
-import { refundGenerationDebit } from "@/lib/creem/credits-runtime";
 
 const PRODUCT = "https://cdn.example/product.jpg";
 const STYLE = "https://cdn.example/style-lock.jpg";
@@ -437,5 +438,134 @@ describe("recommended pack Vega routing", () => {
       row.aiProvider === "vega" && row.modelVersion === "wand-vega-image-1.5-pro"
     )).toBe(true);
     expect(JSON.stringify(rows)).not.toContain("unit-test-placeholder");
+  });
+});
+
+describe("output size", () => {
+  function pixels(call: unknown) {
+    const input = call as { width?: number; height?: number };
+    return { width: input.width, height: input.height };
+  }
+
+  it("keeps a Shopify single image on 1024 unless 2048 is selected", async () => {
+    stubVegaEnv();
+    const liteCreate = vi.fn(async () => ({
+      predictionId: "lite_size",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/lite.png" }],
+    }));
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega-lite") return { createPrediction: liteCreate, getPrediction, model: "wand-vega-image-lite" };
+      throw new Error(`${name} must not run this single image`);
+    });
+
+    const def = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      prompt: "a red ceramic mug",
+      numOutputs: 1,
+      engineType: "vega-lite",
+      targetPlatform: "SHOPIFY",
+    }));
+    expect(def.status).toBe(200);
+    expect(pixels(liteCreate.mock.calls[0][0])).toEqual({ width: 1024, height: 1024 });
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0].imageCount).toBe(1);
+
+    liteCreate.mockClear();
+    vi.mocked(chargeScreenedGeneration).mockClear();
+    const large = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      prompt: "a red ceramic mug",
+      numOutputs: 1,
+      engineType: "vega-lite",
+      targetPlatform: "SHOPIFY",
+      outputSize: "2048",
+    }));
+    expect(large.status).toBe(200);
+    expect(pixels(liteCreate.mock.calls[0][0])).toEqual({ width: 2048, height: 2048 });
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0].imageCount).toBe(1);
+  });
+
+  it("passes 2048 through Vega 1.5 Pro for a single image and ignores a 4k request", async () => {
+    stubVegaEnv();
+    const vegaCreate = vi.fn(async () => ({
+      predictionId: "vega_size",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/out.png" }],
+    }));
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega") return { createPrediction: vegaCreate, getPrediction, model: "wand-vega-image-1.5-pro" };
+      throw new Error(`${name} must not run this single image`);
+    });
+
+    const large = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      prompt: "a red ceramic mug",
+      numOutputs: 1,
+      engineType: "vega",
+      outputSize: 2048,
+    }));
+    expect(large.status).toBe(200);
+    expect(pixels(vegaCreate.mock.calls[0][0])).toEqual({ width: 2048, height: 2048 });
+
+    vegaCreate.mockClear();
+    const rejected = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      prompt: "a red ceramic mug",
+      numOutputs: 1,
+      outputSize: "4k",
+    }));
+    expect(rejected.status).toBe(200);
+    expect(pixels(vegaCreate.mock.calls[0][0])).toEqual({ width: 1024, height: 1024 });
+    expect(providersRequested().every((name) => name === "vega")).toBe(true);
+  });
+
+  it("fits vertical selling-points into the selected tier and keeps packs on Vega 1.5 Pro", async () => {
+    stubVegaEnv();
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega") return { createPrediction, getPrediction, model: "wand-vega-image-1.5-pro" };
+      throw new Error(`${name} must not run this pack`);
+    });
+
+    const small = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      detailTypes: [
+        { key: "selling_points", prompt: "three feature callouts" },
+        { key: "detail", prompt: "detail shot" },
+      ],
+    }));
+    expect(small.status).toBe(200);
+    const smallShots = createPrediction.mock.calls.map((call) => pixels(call[0]));
+    const fitted = resolveOutputSize(undefined, "selling_points");
+    expect(fitted.height).toBeGreaterThan(fitted.width);
+    expect(Math.max(fitted.width, fitted.height)).toBeLessThanOrEqual(1024);
+    expect(Math.max(fitted.width, fitted.height)).not.toBe(2886);
+    expect(smallShots).toContainEqual({ width: fitted.width, height: fitted.height });
+    expect(smallShots).toContainEqual({ width: 1024, height: 1024 });
+    expect(providersRequested().every((name) => name === "vega")).toBe(true);
+    for (const call of vi.mocked(chargeScreenedGeneration).mock.calls) {
+      expect(call[0].imageCount).toBe(1);
+    }
+
+    createPrediction.mockClear();
+    vi.mocked(chargeScreenedGeneration).mockClear();
+    const large = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      outputSize: "2048",
+      detailTypes: [{ key: "selling_points", prompt: "three feature callouts" }],
+    }));
+    expect(large.status).toBe(200);
+    const largeFit = resolveOutputSize("2048", "selling_points");
+    expect(Math.max(largeFit.width, largeFit.height)).toBeLessThanOrEqual(2048);
+    expect(Math.max(largeFit.width, largeFit.height)).toBe(2048);
+    expect(largeFit.height).not.toBe(2886);
+    expect(pixels(createPrediction.mock.calls[0][0])).toEqual({ width: largeFit.width, height: largeFit.height });
+    expect(providersRequested().filter((name) => name !== "vega")).toEqual([]);
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0].imageCount).toBe(1);
   });
 });

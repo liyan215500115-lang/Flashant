@@ -91,6 +91,7 @@ interface StudioDetailPanelProps {
   referenceImageUrl?: string;
   referenceHasPerson?: boolean;
   targetPlatform?: string;
+  outputSize?: string;
   onDetailGenerated?: (results: Array<{key:string;url:string;label:string}>) => void;
   initialResults?: Array<{key:string; url:string; label:string; rawUrl:string; id?: string}>;
   initialFailures?: Array<{ key: string; reason: string }>;
@@ -108,7 +109,7 @@ function hashString(str: string): number {
   return Math.abs(hash);
 }
 
-export function StudioDetailPanel({ projectId, productImageId, basePrompt, sceneStyle, referenceImageUrl, referenceHasPerson, targetPlatform, onDetailGenerated, initialResults, initialFailures, initialSummary, onEngineResolved, onPackSettled, onViewShot }: StudioDetailPanelProps) {
+export function StudioDetailPanel({ projectId, productImageId, basePrompt, sceneStyle, referenceImageUrl, referenceHasPerson, targetPlatform, outputSize = "1024", onDetailGenerated, initialResults, initialFailures, initialSummary, onEngineResolved, onPackSettled, onViewShot }: StudioDetailPanelProps) {
   const { t, locale } = useT();
   const [open, setOpen] = useState(!!initialResults?.length);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(GENERAL_PACK));
@@ -406,6 +407,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
           referenceHasPerson: lockStyle ? referenceHasPerson === true : false,
           seed: styleSeed,
           targetPlatform: targetPlatform || undefined,
+          outputSize,
           numOutputs: 1,
           category: category || undefined,
           packIdempotencyKey,

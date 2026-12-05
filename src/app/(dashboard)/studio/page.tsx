@@ -56,6 +56,7 @@ export default function StudioPage() {
   const [productName, setProductName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [engineType, setEngineType] = useState("vega");
+  const [outputSize, setOutputSize] = useState("1024");
   const [targetPlatform, setTargetPlatform] = useState("SHOPIFY");
   const [targetLanguage, setTargetLanguage] = useState("en");
   const [brandPresetId, setBrandPresetId] = useState<string | null>(null);
@@ -269,6 +270,7 @@ export default function StudioPage() {
           title: productName,
           numOutputs: 1,
           engineType: singleImageEngineType({ selectedEngine: engineType }),
+          outputSize,
           targetPlatform,
           targetLanguage,
           brandPresetId: brandPresetId || undefined,
@@ -342,6 +344,7 @@ export default function StudioPage() {
               prompt={prompt}
               productName={productName}
               engineType={engineType}
+              outputSize={outputSize}
               targetPlatform={targetPlatform}
               targetLanguage={targetLanguage}
               brandPresetId={brandPresetId}
@@ -353,6 +356,7 @@ export default function StudioPage() {
               onPromptChange={setPrompt}
               onProductNameChange={handleProductNameChange}
               onEngineChange={setEngineType}
+              onOutputSizeChange={setOutputSize}
               resolveProjectId={ensureProject}
               onPlatformChange={(p) => {
                 setTargetPlatform(p);
@@ -406,6 +410,7 @@ export default function StudioPage() {
                 )
               }
               targetPlatform={targetPlatform}
+              outputSize={outputSize}
               initialResults={loadedDetailResults}
               initialFailures={loadedDetailFailures}
               initialSummary={loadedPackSummary}
