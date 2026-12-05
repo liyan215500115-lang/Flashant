@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { officialPricingHref } from "@/lib/site-paths";
 
 interface PlanDef {
-  tier: "FREE" | "PRO" | "BUSINESS";
+  tier: "FREE" | "PRO" | "BUSINESS" | "ENTERPRISE";
   name: string;
   price: string;
   period: string;
@@ -43,7 +43,7 @@ export function PricingCards({
   const planHref = officialPricingHref(userLoggedIn);
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 md:gap-6">
       {plans.map((plan) => {
         const active = isActive(plan.tier);
         const isReallyCurrent = currentPlan?.toUpperCase() === plan.tier.toUpperCase();

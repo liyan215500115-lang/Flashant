@@ -394,7 +394,7 @@
     "exportSpecsHint": "Images are generated to the selected platform's size and background rules. Nothing is published to a store.",
     "editingTitle": "Edit project",
     "viewProject": "View project",
-    "packRunHint": "This category’s recommended pack is {n} images. You can also add other types, up to 14 in total. Each run generates and charges for the number selected. There is no project-wide image cap; usage follows your remaining monthly credits (1 credit per successful image, refunded on failure).",
+    "packRunHint": "This category’s recommended pack is {n} images. You can also add other types, up to 14 in total. Each run generates and charges for the number selected. There is no project-wide image cap; usage follows your remaining monthly credits (the cost depends on the selected size and is refunded on failure).",
     "packAllTypesSelected": "All 14 types are selected; this run will generate 14 images.",
     "poster": {
       "title": "Poster template",
@@ -430,7 +430,9 @@
       "badge": "Poster",
       "failed": "The poster was not added. The original image is unchanged.",
       "missingGlyph": "A glyph is missing, so the poster was not created. The original image is unchanged."
-    }
+    },
+    "packSelected": "{count} pack images selected, {credits} credits",
+    "packChargePreview": "This run creates {count} pack images and charges {credits} credits. Failed images are refunded."
   },
   "onboarding": {
     "welcome": "Welcome to Flashant",
@@ -484,7 +486,7 @@
       "headlineHighlight": "Done in a Flash.",
       "subheadline": "Upload a product photo, pick a style, and get usable product images in seconds. Downloads work on any platform. Connect Shopify to publish to your store in one click.",
       "cta": "Start Free",
-      "ctaSub": "10 free credits monthly. No credit card."
+      "ctaSub": "20 free credits monthly. No credit card."
     },
     "trustCloud": {
       "title": "Images in seconds. Ready for any platform.",
@@ -554,7 +556,7 @@
         "cost": {
           "label": "Cost",
           "old": "~$50–100 / SKU",
-          "new": "~$0.50–1 / SKU"
+          "new": "~$0.70–1 / SKU"
         },
         "speed": {
           "label": "Turnaround",
@@ -572,13 +574,13 @@
           "new": "Size and filename notes on export; you still review the listing"
         }
       },
-      "winner": "Flashant runs about $0.50–1 per SKU."
+      "winner": "Flashant runs about $0.70–1 per SKU."
     },
     "bottomCta": {
       "title": "Swap the phone snap. Ship this instead.",
-      "subtitle": "Free to start. 10 credits a month. No card needed.",
+      "subtitle": "Free to start. 20 credits a month. No card needed.",
       "cta": "Start Free",
-      "ctaSub": "10 free credits monthly"
+      "ctaSub": "20 free credits monthly"
     },
     "pricing": {
       "title": "Simple pricing",
@@ -595,7 +597,7 @@
         "free": {
           "name": "Free",
           "desc": "Getting started",
-          "feature1": "10 / month",
+          "feature1": "20 credits / month",
           "feature2": "5 scene templates",
           "feature3": "Shopify size and filename notes",
           "feature4": "AI prompt assist"
@@ -603,7 +605,7 @@
         "pro": {
           "name": "Pro",
           "desc": "Growing brands",
-          "feature1": "100 / month",
+          "feature1": "300 credits / month",
           "feature2": "All templates + HD",
           "feature3": "Shopify one-click",
           "feature4": "Brand logo overlay",
@@ -612,7 +614,16 @@
         "business": {
           "name": "Business",
           "desc": "Brand teams",
-          "feature1": "600 / month",
+          "feature1": "1000 credits / month",
+          "feature2": "All templates + HD",
+          "feature3": "Shopify one-click",
+          "feature4": "Brand logo overlay",
+          "feature5": "Unlimited AI prompts + API"
+        },
+        "enterprise": {
+          "name": "Enterprise",
+          "desc": "Multi-store teams",
+          "feature1": "3000 credits / month",
           "feature2": "All templates + HD",
           "feature3": "Shopify one-click",
           "feature4": "Brand logo overlay",
@@ -680,6 +691,9 @@
     "engineLabel": "AI Engine",
     "engineVega": "Vega 1.5 Pro (Recommended)",
     "engineVegaLite": "Vega Lite",
+    "sizeLabel": "Size",
+    "size1024": "1024 × 1024",
+    "size2048": "2048 × 2048",
     "engineFlux": "FLUX.2 Pro (Recommended)",
     "engineBria": "Bria · Product background swap",
     "engineGptImage": "GPT Image 2 · Text-only ($0.03)",
@@ -701,7 +715,7 @@
     "tabLong": "Detail Page",
     "tabListing": "Listing Copy",
     "quantityUnit": "{count}",
-    "quantityRunCap": "Up to {max} images per run, charged per image.",
+    "quantityRunCap": "Up to {max} images per run, charged in credits.",
     "quantityMaxEnd": "Up to {max} images",
     "sceneDefaultPrompt": "Product placed in a clean, bright setting with natural lighting and premium texture",
     "whiteBgDefaultPrompt": "Pure white background, professional product photography, soft even lighting, high detail clarity",

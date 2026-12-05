@@ -38,26 +38,26 @@ beforeEach(() => {
 
 // ── getQuota ─────────────────────────────────────────────────────────────
 describe("getQuota", () => {
-  it("returns FREE limits (10 generations, 0 platforms)", () => {
+  it("returns FREE limits (20 generations, 0 platforms)", () => {
     const q = getQuota("FREE");
-    expect(q.generationsPerMonth).toBe(10);
+    expect(q.generationsPerMonth).toBe(20);
     expect(q.platforms).toBe(0);
   });
 
-  it("returns PRO limits (100 generations, 1 platform)", () => {
+  it("returns PRO limits (300 generations, 1 platform)", () => {
     const q = getQuota("PRO");
-    expect(q.generationsPerMonth).toBe(100);
+    expect(q.generationsPerMonth).toBe(300);
     expect(q.platforms).toBe(1);
   });
 
   it("returns BUSINESS limits (600 generations, 1 platform)", () => {
     const q = getQuota("BUSINESS");
-    expect(q.generationsPerMonth).toBe(600);
+    expect(q.generationsPerMonth).toBe(1000);
   });
 
-  it("returns ENTERPRISE limits (-1 = unlimited)", () => {
+  it("returns ENTERPRISE limits (3000 generations)", () => {
     const q = getQuota("ENTERPRISE");
-    expect(q.generationsPerMonth).toBe(-1);
+    expect(q.generationsPerMonth).toBe(3000);
   });
 
   it("falls back to FREE for unknown tier", () => {

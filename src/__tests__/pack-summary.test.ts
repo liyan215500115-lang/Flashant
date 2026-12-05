@@ -18,8 +18,8 @@ const partial = {
 describe("pack credit summary", () => {
   it("states the charge, the refund, and the shots that were never debited", () => {
     const zh = formatPackCreditSummary({ ...partial, locale: "zh" });
-    expect(zh).toBe("已完成 3/6，实际扣费 3 点额度。未成功 3 张：已退回 1 点额度，2 张未扣费");
-    expect(zh).not.toBe("已完成 3/6，已退回 1 点额度");
+    expect(zh).toBe("已完成 3/6，实际扣费 3 积分。未成功 3 张：已退回 1 积分，2 张未扣费");
+    expect(zh).not.toBe("已完成 3/6，已退回 1 积分");
     expect(zh).toContain("实际扣费 3");
     expect(zh).toContain("2 张未扣费");
 
@@ -37,7 +37,7 @@ describe("pack credit summary", () => {
       notCharged: 3,
       locale: "zh",
     });
-    expect(zh).toBe("已完成 3/6，实际扣费 3 点额度。未成功 3 张：3 张未扣费");
+    expect(zh).toBe("已完成 3/6，实际扣费 3 积分。未成功 3 张：3 张未扣费");
     expect(zh).not.toContain("已退回");
   });
 
@@ -54,10 +54,10 @@ describe("pack credit summary", () => {
         { key: "lifestyle", reason: "not_started", charged: false, creditsRefunded: false },
       ],
     }, { requested: 6 }, "zh");
-    expect(text).toContain("实际扣费 3 点额度");
-    expect(text).toContain("已退回 1 点额度");
+    expect(text).toContain("实际扣费 3 积分");
+    expect(text).toContain("已退回 1 积分");
     expect(text).toContain("2 张未扣费");
-    expect(text).not.toBe("已完成 3/6，已退回 1 点额度");
+    expect(text).not.toBe("已完成 3/6，已退回 1 积分");
   });
 
   it("gives every supported locale a charged count and a not-charged count", () => {
@@ -67,7 +67,7 @@ describe("pack credit summary", () => {
       expect(text).toContain("6");
       expect(text).toContain("1");
       expect(text).toContain("2");
-      expect(text).not.toBe("已完成 3/6，已退回 1 点额度");
+      expect(text).not.toBe("已完成 3/6，已退回 1 积分");
       expect(text.length).toBeGreaterThan(20);
     }
   });

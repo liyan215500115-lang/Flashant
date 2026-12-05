@@ -3,12 +3,15 @@
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/i18n-provider";
+import { creditsForImages } from "@/lib/generate/generation-cost";
 import { SINGLE_IMAGE_RUN_MAX } from "@/lib/generate/single-image-quantity";
 
 interface QuantitySliderProps {
   value: number;
   onChange: (value: number) => void;
   max?: number;
+  engineType?: string;
+  outputSize?: string;
   className?: string;
 }
 
@@ -16,9 +19,12 @@ export function QuantitySlider({
   value,
   onChange,
   max = SINGLE_IMAGE_RUN_MAX,
+  engineType = "vega",
+  outputSize = "1024",
   className,
 }: QuantitySliderProps) {
   const { t } = useT();
+  const credits = creditsForImages(engineType, outputSize, value);
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -43,7 +49,7 @@ export function QuantitySlider({
       </p>
       {value >= 1 && (
         <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400" data-testid="quantity-charge-preview">
-          {t("generate.chargePreview").replace("{count}", String(value)).replace("{credits}", String(value))}
+          {t("generate.chargePreview").replace("{count}", String(value)).replace("{credits}", String(credits))}
         </p>
       )}
     </div>

@@ -383,7 +383,7 @@
     "sectionGenerateSettings": "Generate Settings",
     "exportSpecsHint": "Images are generated to the selected platform's size and background rules. Nothing is published to a store.",
     "editingTitle": "Edit project",
-    "packRunHint": "This category’s recommended pack is {n} images. You can also add other types, up to 14 in total. Each run generates and charges for the number selected. There is no project-wide image cap; usage follows your remaining monthly credits (1 credit per successful image, refunded on failure).",
+    "packRunHint": "Le lot recommandé de cette catégorie compte {n} images. Vous pouvez ajouter d’autres types, jusqu’à 14 au total. Chaque lancement génère le nombre choisi et débite des crédits. Il n’y a pas de plafond par projet ; cela suit les crédits restants du mois (le coût dépend de la taille choisie et les échecs sont remboursés).",
     "packAllTypesSelected": "All 14 types are selected; this run will generate 14 images.",
     "poster": {
       "title": "Poster template",
@@ -419,7 +419,9 @@
       "badge": "Poster",
       "failed": "The poster was not added. The original image is unchanged.",
       "missingGlyph": "A glyph is missing, so the poster was not created. The original image is unchanged."
-    }
+    },
+    "packSelected": "{count} images sélectionnées, {credits} crédits",
+    "packChargePreview": "Ce lancement crée {count} images et débite {credits} crédits. Les images en échec sont remboursées."
   },
   "onboarding": {
     "welcome": "Welcome to Flashant",
@@ -473,7 +475,7 @@
       "headlineHighlight": "En un éclair.",
       "subheadline": "Importez une photo produit, choisissez un style et obtenez en quelques secondes des images produit utilisables. Les téléchargements conviennent à toute plateforme. Connectez Shopify pour publier dans votre boutique en un clic.",
       "cta": "Commencer gratuitement",
-      "ctaSub": "10 crédits offerts par mois. Sans carte."
+      "ctaSub": "20 crédits offerts par mois. Sans carte."
     },
     "heroCards": {
       "before": "Avant",
@@ -550,7 +552,7 @@
         "cost": {
           "label": "Coût",
           "old": "~50–100 USD / SKU",
-          "new": "~0,50–1 USD / SKU"
+          "new": "~0,70–1 USD / SKU"
         },
         "speed": {
           "label": "Délai",
@@ -568,13 +570,13 @@
           "new": "Notes de taille et de nom de fichier à l'export ; vous vérifiez encore la fiche"
         }
       },
-      "winner": "Flashant coûte environ 0,50–1 USD par SKU."
+      "winner": "Flashant coûte environ 0,70–1 USD par SKU."
     },
     "bottomCta": {
       "title": "Remplacez la photo du téléphone. Publiez celle-ci.",
-      "subtitle": "Gratuit pour commencer. 10 crédits par mois. Sans carte.",
+      "subtitle": "Gratuit pour commencer. 20 crédits par mois. Sans carte.",
       "cta": "Commencer gratuitement",
-      "ctaSub": "10 crédits offerts par mois"
+      "ctaSub": "20 crédits offerts par mois"
     },
     "pricing": {
       "title": "Tarifs simples",
@@ -590,8 +592,8 @@
       "plans": {
         "free": {
           "name": "Gratuit",
-          "desc": "Pour commencer",
-          "feature1": "10 / mois",
+          "desc": "Pour essayer",
+          "feature1": "20 crédits / mois",
           "feature2": "5 modèles de scène",
           "feature3": "Notes de taille et de nom de fichier pour Shopify",
           "feature4": "Aide au prompt par IA"
@@ -599,19 +601,28 @@
         "pro": {
           "name": "Pro",
           "desc": "Marques en croissance",
-          "feature1": "100 / mois",
+          "feature1": "300 crédits / mois",
           "feature2": "Tous les modèles + HD",
           "feature3": "Shopify en un clic",
           "feature4": "Logo de marque incrusté",
           "feature5": "Prompts IA illimités"
         },
         "business": {
-          "name": "Business",
+          "name": "Affaires",
           "desc": "Équipes de marque",
-          "feature1": "600 / mois",
+          "feature1": "1000 crédits / mois",
           "feature2": "Tous les modèles + HD",
           "feature3": "Shopify en un clic",
           "feature4": "Logo de marque incrusté",
+          "feature5": "Prompts IA illimités + API"
+        },
+        "enterprise": {
+          "name": "Entreprise",
+          "desc": "Équipes multi-boutiques",
+          "feature1": "3000 crédits / mois",
+          "feature2": "Tous les modèles + HD",
+          "feature3": "Shopify en un clic",
+          "feature4": "Logo de marque",
           "feature5": "Prompts IA illimités + API"
         }
       }
@@ -665,6 +676,9 @@
     "engineLabel": "AI Engine",
     "engineVega": "Vega 1.5 Pro (Recommandé)",
     "engineVegaLite": "Vega Lite",
+    "sizeLabel": "Taille",
+    "size1024": "1024 × 1024",
+    "size2048": "2048 × 2048",
     "engineFlux": "FLUX.2 Pro (Recommended)",
     "engineFlux2": "FLUX.2 Pro (Recommended)",
     "engineBria": "Bria · Changement de fond produit",
@@ -686,7 +700,7 @@
     "tabLong": "Detail Page",
     "tabListing": "Listing Copy",
     "quantityUnit": "{count}",
-    "quantityRunCap": "Up to {max} images per run, charged per image.",
+    "quantityRunCap": "Jusqu’à {max} images par lancement, débités en crédits.",
     "quantityMaxEnd": "Up to {max} images",
     "sceneDefaultPrompt": "Product placed in a clean, bright setting with natural lighting and premium texture",
     "whiteBgDefaultPrompt": "Pure white background, professional product photography, soft even lighting, high detail clarity",
@@ -703,7 +717,7 @@
     "upscaleError": "Upscale failed",
     "engineGptImage": "GPT Image 2 · Text-only ($0.03)",
     "engineFluxPro": "FLUX.2 Pro (Backup)",
-    "chargePreview": "This run creates {count} images and charges {credits} credits.",
+    "chargePreview": "Ce lancement crée {count} images et débite {credits} crédits.",
     "mainImageHint": "Generate creates the main image. The pack is generated separately on the right."
   },
   "assets": {

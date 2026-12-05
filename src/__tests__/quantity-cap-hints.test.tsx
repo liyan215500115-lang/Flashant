@@ -9,10 +9,10 @@ import { I18nProvider } from "@/components/i18n-provider";
 import { QuantitySlider } from "@/components/product/quantity-slider";
 import { StudioDetailPanel } from "@/components/studio/detail-panel";
 
-const PACK_CONFIRMATION = "将生成 {count} 张套图，消耗 {count} 点额度。失败的图片会退回额度。";
+const PACK_CONFIRMATION = "将生成 {count} 张套图，消耗 {credits} 积分。失败的图片会退回积分。";
 
-function confirmation(count: number) {
-  return PACK_CONFIRMATION.replaceAll("{count}", String(count));
+function confirmation(count: number, credits = count * 3) {
+  return PACK_CONFIRMATION.replaceAll("{count}", String(count)).replaceAll("{credits}", String(credits));
 }
 
 describe("generation quantity hints", () => {
@@ -94,7 +94,7 @@ describe("generation quantity hints", () => {
     expect(hint).toContain("一共 14 种");
     expect(hint).toContain("项目不限总张数");
     expect(hint).toContain("以账户剩余额度为准");
-    expect(hint).toContain("成功一张扣一点，失败退回");
+    expect(hint).toContain("成功的图按所选尺寸扣积分，失败退回");
     expect(text()).not.toContain("已选全部 14 种，本次按 14 张生成。");
     expect(text()).toContain(confirmation(4));
 
@@ -127,16 +127,16 @@ describe("generation quantity hints", () => {
     expect(hint).toContain("up to 14 in total");
     expect(hint).toContain("There is no project-wide image cap");
     expect(hint).toContain("remaining monthly credits");
-    expect(hint).toContain("1 credit per successful image, refunded on failure");
+    expect(hint).toContain("refunded on failure");
     expect(container?.querySelector("[data-testid='pack-all-selected']")).toBeNull();
     expect(text()).toContain("推荐套图 · 服饰配饰 · 6 张");
-    expect(text()).toContain(confirmation(6));
+    expect(text()).toContain("charges 18 credits");
 
     await selectRemainingPackTypes();
     expect(container?.querySelector("[data-testid='pack-all-selected']")?.textContent).toBe(
       "All 14 types are selected; this run will generate 14 images.",
     );
-    expect(text()).toContain(confirmation(14));
+    expect(text()).toContain("charges 42 credits");
   });
 
   it("shows the per-run max of 8, a maximum end label, and chargePreview for the chosen quantity", async () => {
@@ -147,12 +147,12 @@ describe("generation quantity hints", () => {
     );
 
     expect(container?.querySelector("[data-testid='quantity-run-cap']")?.textContent).toBe(
-      "一次最多生成 8 张，将消耗相应点数。",
+      "一次最多生成 8 张，将消耗相应积分。",
     );
     expect(container?.querySelector("[data-testid='quantity-max-end']")?.textContent).toBe("最多 8 张");
     expect(container?.querySelector("[data-testid='quantity-max-end']")?.textContent).not.toBe("8");
     expect(container?.querySelector("[data-testid='quantity-charge-preview']")?.textContent).toBe(
-      "本次生成 4 张，消耗 4 点额度",
+      "本次生成 4 张，消耗 12 积分",
     );
 
     await render(
@@ -161,7 +161,7 @@ describe("generation quantity hints", () => {
       </I18nProvider>,
     );
     expect(container?.querySelector("[data-testid='quantity-charge-preview']")?.textContent).toBe(
-      "本次生成 8 张，消耗 8 点额度",
+      "本次生成 8 张，消耗 24 积分",
     );
 
     await render(
@@ -171,11 +171,11 @@ describe("generation quantity hints", () => {
     );
 
     expect(container?.querySelector("[data-testid='quantity-run-cap']")?.textContent).toBe(
-      "Up to 8 images per run, charged per image.",
+      "Up to 8 images per run, charged in credits.",
     );
     expect(container?.querySelector("[data-testid='quantity-max-end']")?.textContent).toBe("Up to 8 images");
     expect(container?.querySelector("[data-testid='quantity-charge-preview']")?.textContent).toBe(
-      "This run creates 2 images and charges 2 credits.",
+      "This run creates 2 images and charges 6 credits.",
     );
 
     await render(
@@ -184,7 +184,7 @@ describe("generation quantity hints", () => {
       </I18nProvider>,
     );
     expect(container?.querySelector("[data-testid='quantity-charge-preview']")?.textContent).toBe(
-      "This run creates 6 images and charges 6 credits.",
+      "This run creates 6 images and charges 18 credits.",
     );
   });
 });

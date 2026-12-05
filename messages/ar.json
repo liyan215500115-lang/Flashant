@@ -383,7 +383,7 @@
     "sectionGenerateSettings": "Generate Settings",
     "exportSpecsHint": "Images are generated to the selected platform's size and background rules. Nothing is published to a store.",
     "editingTitle": "Edit project",
-    "packRunHint": "This category’s recommended pack is {n} images. You can also add other types, up to 14 in total. Each run generates and charges for the number selected. There is no project-wide image cap; usage follows your remaining monthly credits (1 credit per successful image, refunded on failure).",
+    "packRunHint": "المجموعة الموصى بها لهذه الفئة هي {n} صور. يمكنك إضافة أنواع أخرى حتى 14 نوعًا. كل تشغيل يولّد العدد المختار ويخصم الرصيد. لا يوجد سقف للمشروع؛ يعتمد ذلك على الرصيد الشهري المتبقي (التكلفة تتبع الحجم المختار، وتُرد الصور الفاشلة).",
     "packAllTypesSelected": "All 14 types are selected; this run will generate 14 images.",
     "poster": {
       "title": "Poster template",
@@ -419,7 +419,9 @@
       "badge": "Poster",
       "failed": "The poster was not added. The original image is unchanged.",
       "missingGlyph": "A glyph is missing, so the poster was not created. The original image is unchanged."
-    }
+    },
+    "packSelected": "تم اختيار {count} صور، {credits} من الرصيد",
+    "packChargePreview": "سيتم إنشاء {count} صور وخصم {credits} من الرصيد. تُرد الصور الفاشلة."
   },
   "onboarding": {
     "welcome": "Welcome to Flashant",
@@ -473,7 +475,7 @@
       "headlineHighlight": "في لمح البصر.",
       "subheadline": "ارفع صورة منتج، اختر نمطًا، واحصل خلال ثوانٍ على صور منتج صالحة للاستخدام. تعمل التنزيلات على أي منصة. اربط Shopify لتنشر في متجرك بنقرة واحدة.",
       "cta": "ابدأ مجانًا",
-      "ctaSub": "10 أرصدة مجانية شهريًا. بلا بطاقة."
+      "ctaSub": "20 أرصدة مجانية شهريًا. بلا بطاقة."
     },
     "heroCards": {
       "before": "قبل",
@@ -550,7 +552,7 @@
         "cost": {
           "label": "التكلفة",
           "old": "~50–100 دولار / SKU",
-          "new": "~0.50–1 دولار / SKU"
+          "new": "~0.70–1 دولار / SKU"
         },
         "speed": {
           "label": "المدة",
@@ -568,13 +570,13 @@
           "new": "ملاحظات المقاس واسم الملف عند التصدير؛ وما زلت تراجع البطاقة"
         }
       },
-      "winner": "يكلف Flashant حوالي 0.50–1 دولار لكل SKU."
+      "winner": "يكلف Flashant حوالي 0.70–1 دولار لكل SKU."
     },
     "bottomCta": {
       "title": "استبدل صورة الهاتف. انشر هذه.",
-      "subtitle": "البداية مجانية. 10 أرصدة شهريًا. بلا بطاقة.",
+      "subtitle": "ابدأ مجانًا. 20 رصيدًا شهريًا. بلا بطاقة.",
       "cta": "ابدأ مجانًا",
-      "ctaSub": "10 أرصدة مجانية شهريًا"
+      "ctaSub": "20 رصيدًا مجانيًا شهريًا"
     },
     "pricing": {
       "title": "أسعار بسيطة",
@@ -590,29 +592,38 @@
       "plans": {
         "free": {
           "name": "مجاني",
-          "desc": "للبداية",
-          "feature1": "10 / شهر",
+          "desc": "للتجربة",
+          "feature1": "20 رصيدًا / شهر",
           "feature2": "5 قوالب مشاهد",
           "feature3": "ملاحظات المقاس واسم الملف لـ Shopify",
           "feature4": "مساعدة مطالبات بالذكاء الاصطناعي"
         },
         "pro": {
-          "name": "Pro",
+          "name": "احترافي",
           "desc": "علامات تنمو",
-          "feature1": "100 / شهر",
+          "feature1": "300 رصيد / شهر",
           "feature2": "كل القوالب + HD",
           "feature3": "Shopify بنقرة",
           "feature4": "شعار العلامة فوق الصورة",
           "feature5": "مطالبات ذكاء اصطناعي بلا حد"
         },
         "business": {
-          "name": "Business",
-          "desc": "فرق العلامات",
-          "feature1": "600 / شهر",
+          "name": "أعمال",
+          "desc": "فرق العلامة",
+          "feature1": "1000 رصيد / شهر",
           "feature2": "كل القوالب + HD",
           "feature3": "Shopify بنقرة",
           "feature4": "شعار العلامة فوق الصورة",
           "feature5": "مطالبات ذكاء اصطناعي بلا حد + API"
+        },
+        "enterprise": {
+          "name": "مؤسسة",
+          "desc": "فرق بعدة متاجر",
+          "feature1": "3000 رصيد / شهر",
+          "feature2": "كل القوالب + HD",
+          "feature3": "Shopify بنقرة",
+          "feature4": "شعار العلامة",
+          "feature5": "طلبات ذكاء اصطناعي بلا حد + API"
         }
       }
     },
@@ -665,6 +676,9 @@
     "engineLabel": "AI Engine",
     "engineVega": "Vega 1.5 Pro (موصى به)",
     "engineVegaLite": "Vega Lite",
+    "sizeLabel": "الحجم",
+    "size1024": "1024 × 1024",
+    "size2048": "2048 × 2048",
     "engineFlux": "FLUX.2 Pro (Recommended)",
     "engineFlux2": "FLUX.2 Pro (Recommended)",
     "engineBria": "Bria · تغيير خلفية المنتج",
@@ -686,7 +700,7 @@
     "tabLong": "Detail Page",
     "tabListing": "Listing Copy",
     "quantityUnit": "{count}",
-    "quantityRunCap": "Up to {max} images per run, charged per image.",
+    "quantityRunCap": "حتى {max} صور في كل تشغيل، وتُحسب بالرصيد.",
     "quantityMaxEnd": "Up to {max} images",
     "sceneDefaultPrompt": "Product placed in a clean, bright setting with natural lighting and premium texture",
     "whiteBgDefaultPrompt": "Pure white background, professional product photography, soft even lighting, high detail clarity",
@@ -703,7 +717,7 @@
     "upscaleError": "Upscale failed",
     "engineGptImage": "GPT Image 2 · Text-only ($0.03)",
     "engineFluxPro": "FLUX.2 Pro (Backup)",
-    "chargePreview": "This run creates {count} images and charges {credits} credits.",
+    "chargePreview": "هذا التشغيل ينشئ {count} صورًا ويخصم {credits} من الرصيد.",
     "mainImageHint": "Generate creates the main image. The pack is generated separately on the right."
   },
   "assets": {

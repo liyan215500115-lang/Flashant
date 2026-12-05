@@ -1,6 +1,6 @@
 import { GENERATION_ALLOTMENT, type GenerationTier } from "@/lib/creem/credits";
 
-const FINITE_TIERS = new Set<GenerationTier>(["FREE", "PRO", "BUSINESS"]);
+const FINITE_TIERS = new Set<GenerationTier>(["FREE", "PRO", "BUSINESS", "ENTERPRISE"]);
 
 export interface QuotaSnapshot {
   used: number;
@@ -12,9 +12,8 @@ export interface QuotaSnapshot {
 }
 
 /**
- * Unlimited is a configured allotment, not a loading sentinel.
- * ENTERPRISE's -1 in GENERATION_ALLOTMENT means "no monthly amount configured",
- * so it is not shown as 无限. Free, Pro, and Business never are.
+ * Unlimited is a configured negative allotment, not a loading sentinel.
+ * Free, Pro, Business, and Enterprise are finite monthly grants and are never shown as 无限.
  */
 export function quotaIsUnlimited(input: {
   tier?: string | null;

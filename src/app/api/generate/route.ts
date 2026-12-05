@@ -72,6 +72,8 @@ import {
   PACK_BUDGET_MS,
 } from "@/lib/generate/pack-timing";
 import { claimProjectPack, normalizePackIdempotencyKey, type PackLockStore } from "@/lib/generate/pack-run";
+import { creditsForImages, creditsPerSuccessfulImage } from "@/lib/generate/generation-cost";
+import { resolveOutputSize } from "@/lib/generate/output-size";
 import { SINGLE_IMAGE_RUN_MAX, singleImageRunExceedsCap } from "@/lib/generate/single-image-quantity";
 import { vegaVariantUnavailableMessage } from "@/lib/generate/pack-engine";
 import type { PlanTier, Prisma } from "@prisma/client";
@@ -545,6 +547,8 @@ export async function generateDetailPack(input: {
   sleep?: (ms: number) => Promise<void>;
   /** Optional poster overlay. Off unless `enabled` is true. Copy is never sent to the model. */
   poster?: unknown;
+  /** 1024 or 2048. Omitted requests stay on 1024. Does not change the 1-point debit. */
+  outputSize?: unknown;
 }): Promise<NextResponse> {
   const shots = detailShotList(input.detailTypes);
   if (shots.length === 0) {
@@ -782,7 +786,7 @@ export async function generateDetailPack(input: {
     const charged = Boolean(attempt.hold);
     const refunded = attempt.hold ? (await refundGenerationDebit(attempt.hold)).reversed : false;
     forgetHold(attempt.hold);
-    if (refunded) creditsRefunded += 1;
+    if (refunded) creditsRefunded += attempt.hold?.amount ?? 0;
     const message = reason.slice(0, 500) || "generation_failed";
     const meta = shotMeta(attempt, refunded ? { creditsRefunded: true } : {});
     try {
@@ -1002,7 +1006,7 @@ export async function generateDetailPack(input: {
     if (spec && finalUrl === providerUrl) {
       const refunded = attempt.hold ? (await refundGenerationDebit(attempt.hold)).reversed : false;
       forgetHold(attempt.hold);
-      if (refunded) creditsRefunded += 1;
+      if (refunded) creditsRefunded += attempt.hold?.amount ?? 0;
       if (imageId) {
         try {
           await db.generatedImage.update({
@@ -1052,7 +1056,7 @@ export async function generateDetailPack(input: {
     if (posterJob) {
       await storePosterVersion(attempt, imageId, source, finalUrl !== providerUrl, posterJob);
     }
-    if (attempt.hold) creditsCharged += 1;
+    if (attempt.hold) creditsCharged += attempt.hold.amount;
     try {
       await db.task.create({
         data: {
@@ -1156,6 +1160,7 @@ export async function generateDetailPack(input: {
           userId: input.userId,
           gate: gates[index],
           imageCount: 1,
+          creditAmount: creditsPerSuccessfulImage("vega", input.outputSize),
           reference: `gen:${generationId}:${index}:${shot.key}`,
           idempotencyKey: `debit:${generationId}:${index}:${shot.key}`,
         });
@@ -1182,13 +1187,14 @@ export async function generateDetailPack(input: {
 
       let attempt: Attempt;
       try {
+        const sized = resolveOutputSize(input.outputSize, shot.key);
         const prediction = await planned.provider.createPrediction({
           prompt: planned.prompt,
           productImageUrl: planned.plan.productImageUrl,
           referenceImageUrl: planned.plan.referenceImageUrl,
           numOutputs: 1,
-          width: 1024,
-          height: 1024,
+          width: sized.width,
+          height: sized.height,
           seed: input.seed || undefined,
         });
         attempt = {
@@ -1273,7 +1279,7 @@ export async function generateDetailPack(input: {
   } finally {
     for (const hold of unsettled.values()) {
       const refunded = (await refundGenerationDebit(hold)).reversed;
-      if (refunded) creditsRefunded += 1;
+      if (refunded) creditsRefunded += hold.amount;
     }
     unsettled.clear();
   }
@@ -1389,6 +1395,7 @@ export async function POST(req: Request) {
     sceneStyle,
     packIdempotencyKey,
     poster,
+    outputSize,
   } = await req.json();
 
   if (Array.isArray(detailTypes) && detailTypes.length > 0) {
@@ -1412,6 +1419,7 @@ export async function POST(req: Request) {
       projectTitle,
       packIdempotencyKey: typeof packIdempotencyKey === "string" ? packIdempotencyKey : undefined,
       poster,
+      outputSize,
     });
   }
 
@@ -1451,7 +1459,7 @@ export async function POST(req: Request) {
   let spendTier: PlanTier = "FREE";
   let producedCount = 0;
 
-  async function charge(imageCount: number): Promise<NextResponse | null> {
+  async function charge(imageCount: number, creditAmount = imageCount): Promise<NextResponse | null> {
     if (creemModerationMode() === "off") {
       spendTier = await localPlanTier(userId);
       return null;
@@ -1460,6 +1468,7 @@ export async function POST(req: Request) {
       userId,
       gate: moderation,
       imageCount,
+      creditAmount,
       reference: `gen:${generationId}`,
       idempotencyKey: `debit:${generationId}`,
     });
@@ -1569,14 +1578,14 @@ export async function POST(req: Request) {
     }
   }
 
-  // Only Shopify still adds a spec. A saved Amazon/Etsy/TikTok value must not.
-  let genWidth = 1024;
-  let genHeight = 1024;
+  // Only Shopify still adds a prompt suffix. A saved Amazon/Etsy/TikTok value must not.
+  // Pixel size comes from the selector. The Shopify spec card no longer forces 2048.
+  const sized = resolveOutputSize(outputSize);
+  const genWidth = sized.width;
+  const genHeight = sized.height;
   const platformSpec = generationPlatformSpec(targetPlatform);
   if (platformSpec) {
     prompt = `${prompt}, ${platformSpec.promptSuffix}`;
-    genWidth = platformSpec.width;
-    genHeight = platformSpec.height;
   }
 
   // SDXL / fast models: simplify prompt to keyword format for better results
@@ -1606,7 +1615,7 @@ export async function POST(req: Request) {
   const imageCount = onAsyncPath
     ? 1
     : (typeof numOutputs === "number" && Number.isFinite(numOutputs) ? Math.ceil(numOutputs) : 2);
-  const blockedSpend = await charge(imageCount);
+  const blockedSpend = await charge(imageCount, creditsForImages(engineType, outputSize, imageCount));
   if (blockedSpend) return blockedSpend;
 
   // Create task — record actual engine used (may differ from requested on fallback)

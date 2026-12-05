@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     const result = await createCheckoutSession({
       userId: session.user.id,
       variantId,
-      planTier: planTier as "PRO" | "BUSINESS",
+      planTier: planTier as "PRO" | "BUSINESS" | "ENTERPRISE",
       successUrl: `${baseUrl}/settings/billing?success=true`,
       cancelUrl: `${baseUrl}/settings/billing?canceled=true`,
     });

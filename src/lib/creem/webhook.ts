@@ -80,7 +80,7 @@ export type CreemWebhookOutcome =
       ok: true;
       result: "handled" | "skipped";
       reason?: string;
-      planTier?: "PRO" | "BUSINESS" | "FREE";
+      planTier?: "PRO" | "BUSINESS" | "ENTERPRISE" | "FREE";
     };
 
 function headerValue(

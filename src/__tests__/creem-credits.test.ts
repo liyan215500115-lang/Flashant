@@ -94,11 +94,11 @@ describe("monthly generation grant", () => {
     const free = user();
     const first = await ensureMonthlyGrant(credits, accountId, free, new Date(NOW));
     const second = await ensureMonthlyGrant(credits, accountId, free, new Date(NOW));
-    expect(first).toMatchObject({ granted: true, amount: "10" });
+    expect(first).toMatchObject({ granted: true, amount: "20" });
     expect(second.reason).toBe("at_or_above_allotment");
     expect(credit).toHaveBeenCalledTimes(1);
     expect(credit.mock.calls[0][1]).toEqual({
-      amount: "10",
+      amount: "20",
       reference: monthlyGrantKey(free, new Date(NOW)),
       idempotencyKey: monthlyGrantKey(free, new Date(NOW)),
     });
@@ -109,7 +109,7 @@ describe("monthly generation grant", () => {
     const result = await ensureMonthlyGrant(credits, accountId, user(), new Date(NOW));
     expect(result.reason).toBe("already_granted");
     expect(credit).toHaveBeenCalledTimes(1);
-    expect(credit.mock.calls[0][1].amount).toBe("6");
+    expect(credit.mock.calls[0][1].amount).toBe("16");
     expect(credit.mock.calls[0][1].idempotencyKey).toBe(credit.mock.calls[0][1].reference);
   });
 
@@ -117,12 +117,12 @@ describe("monthly generation grant", () => {
     const { credits, credit } = apiFixture({ balance: "7" });
     const nextMonth = new Date("2026-12-02T00:00:00.000Z");
     const result = await ensureMonthlyGrant(credits, accountId, user(), nextMonth);
-    expect(result.amount).toBe("3");
+    expect(result.amount).toBe("13");
     expect(credit.mock.calls[0][1].idempotencyKey).toContain("month:2026-12");
   });
 
   it("does not credit a paid tier again when the wallet is already at the allotment", async () => {
-    const { credits, credit } = apiFixture({ balance: "100" });
+    const { credits, credit } = apiFixture({ balance: "300" });
     const pro = user({
       tier: "PRO",
       periodStart: new Date("2026-11-01T00:00:00.000Z"),
@@ -158,7 +158,7 @@ describe("monthly generation grant", () => {
 
     const free = apiFixture({ balance: "0" });
     const freeResult = await ensureMonthlyGrant(free.credits, accountId, user({ tier: "FREE" }), new Date(NOW), false);
-    expect(freeResult).toMatchObject({ granted: true, amount: "10" });
+    expect(freeResult).toMatchObject({ granted: true, amount: "20" });
     expect(free.credit).toHaveBeenCalledTimes(1);
   });
 
@@ -173,7 +173,7 @@ describe("monthly generation grant", () => {
       user({ tier: "PRO", billingProvider: "LEMON", periodStart }),
       new Date(NOW),
     );
-    expect(lemonResult).toMatchObject({ granted: true, amount: "60" });
+    expect(lemonResult).toMatchObject({ granted: true, amount: "260" });
     expect(lemon.credit).toHaveBeenCalledTimes(1);
 
     const legacy = apiFixture({ balance: "40" });
@@ -183,7 +183,7 @@ describe("monthly generation grant", () => {
       user({ tier: "BUSINESS", billingProvider: null, periodStart }),
       new Date(NOW),
     );
-    expect(legacyResult).toMatchObject({ granted: true, amount: "560" });
+    expect(legacyResult).toMatchObject({ granted: true, amount: "960" });
     expect(legacy.credit).toHaveBeenCalledTimes(1);
 
     const delivered = apiFixture({ balance: "40" });
@@ -213,16 +213,26 @@ describe("monthly generation grant", () => {
       user({ tier: "FREE", billingProvider: "creem" }),
       new Date(NOW),
     );
-    expect(freeResult).toMatchObject({ granted: true, amount: "10" });
+    expect(freeResult).toMatchObject({ granted: true, amount: "20" });
     expect(free.credit).toHaveBeenCalledTimes(1);
   });
 
-  it("does not invent an enterprise allotment", async () => {
+  it("grants the enterprise allotment locally and skips it after Creem Delivery", async () => {
+    expect(GENERATION_ALLOTMENT.ENTERPRISE).toBe(3000);
     const { credits, credit } = apiFixture({ balance: "0" });
-    const result = await ensureMonthlyGrant(credits, accountId, user({ tier: "ENTERPRISE" }), new Date(NOW));
-    expect(result.reason).toBe("enterprise_allotment_unconfigured");
-    expect(credit).not.toHaveBeenCalled();
-    expect(GENERATION_ALLOTMENT.ENTERPRISE).toBe(-1);
+    const result = await ensureMonthlyGrant(credits, accountId, user({ tier: "ENTERPRISE", billingProvider: "lemon" }), new Date(NOW));
+    expect(result).toMatchObject({ granted: true, amount: "3000" });
+    expect(credit).toHaveBeenCalledTimes(1);
+
+    const delivered = apiFixture({ balance: "0" });
+    const skipped = await ensureMonthlyGrant(
+      delivered.credits,
+      accountId,
+      user({ tier: "ENTERPRISE", billingProvider: "creem" }),
+      new Date(NOW),
+    );
+    expect(skipped).toEqual({ granted: false, reason: "delivery_already_credited", amount: "0" });
+    expect(delivered.credit).not.toHaveBeenCalled();
   });
 });
 
@@ -272,7 +282,7 @@ describe("generation debit", () => {
   it("does not debit when the balance is too low", async () => {
     const { credits, debit } = apiFixture({ balance: "0" });
     const result = await applyGenerationCharge(credits, {
-      user: user({ tier: "ENTERPRISE" }),
+      user: user({ tier: "ENTERPRISE", billingProvider: "creem" }),
       gate: allowGate(),
       imageCount: 1,
       reference: "gen:empty",
@@ -282,7 +292,7 @@ describe("generation debit", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error).toBe("insufficient_credits");
-      expect(result.allotmentConfigured).toBe(false);
+      expect(result.allotmentConfigured).toBe(true);
     }
     expect(debit).not.toHaveBeenCalled();
   });
@@ -356,14 +366,18 @@ describe("wallet quota view", () => {
   it("derives used and remaining from the wallet balance", () => {
     expect(toQuotaView({ tier: "PRO", balance: 40 })).toEqual({
       allowed: true,
-      used: 60,
-      limit: 100,
+      used: 260,
+      limit: 300,
       tier: "PRO",
       balance: 40,
       allotmentConfigured: true,
     });
-    expect(toQuotaView({ tier: "ENTERPRISE", balance: 12 }).allotmentConfigured).toBe(false);
-    expect(toQuotaView({ tier: "ENTERPRISE", balance: 12 }).limit).toBe(12);
+    expect(toQuotaView({ tier: "ENTERPRISE", balance: 12 })).toMatchObject({
+      allotmentConfigured: true,
+      limit: 3000,
+      allowed: true,
+      tier: "ENTERPRISE",
+    });
     expect(toQuotaView({ tier: "ENTERPRISE", balance: 0 }).allowed).toBe(false);
   });
 

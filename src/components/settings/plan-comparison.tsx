@@ -8,7 +8,7 @@ import { BillingActions } from "@/app/(dashboard)/settings/billing/BillingAction
 import { useT } from "@/components/i18n-provider";
 
 interface Plan {
-  tier: "FREE" | "PRO" | "BUSINESS";
+  tier: "FREE" | "PRO" | "BUSINESS" | "ENTERPRISE";
   monthlyPrice: number;
   annualPrice: number;
   features: string[];
@@ -65,7 +65,7 @@ export function PlanComparison({ plans, currentTier, userId, checkoutProvider = 
       </div>
 
       {/* Plan grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {plans.map((plan) => {
           const isCurrent = currentTier === plan.tier;
           const price = billingPeriod === "annual" ? plan.annualPrice : plan.monthlyPrice;

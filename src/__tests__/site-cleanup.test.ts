@@ -380,14 +380,14 @@ describe("site cleanup locks", () => {
     expect(en.landing.workflow.step3.desc).toBe("Grab the full set as a .zip. Connect Shopify to publish to your store in one click.");
 
     expect(zh.landing.hero.cta).toBe("免费开始创作");
-    expect(zh.landing.hero.ctaSub).toBe("每月 10 次免费额度，无需信用卡");
+    expect(zh.landing.hero.ctaSub).toBe("每月 20 积分免费额度，无需信用卡");
     expect(zh.landing.workflow.title).toBe("三步出图");
     expect(zh.landing.workflow.subtitle).toBe("从原图到可用素材，三分钟内完工");
     expect(zh.landing.workflow.step1.title).toBe("上传原图");
     expect(zh.landing.workflow.step1.desc).toBe("拖入产品照。PNG、JPG、WebP 都可以，单张不超过 20MB。");
     expect(zh.landing.workflow.step2.title).toBe("选风格");
     expect(en.landing.hero.cta).toBe("Start Free");
-    expect(en.landing.hero.ctaSub).toBe("10 free credits monthly. No credit card.");
+    expect(en.landing.hero.ctaSub).toBe("20 free credits monthly. No credit card.");
     expect(en.landing.workflow.title).toBe("Three steps to pro photos");
     expect(en.landing.workflow.subtitle).toBe("From raw shot to finished assets in under three minutes");
     expect(en.landing.workflow.step1.title).toBe("Upload");

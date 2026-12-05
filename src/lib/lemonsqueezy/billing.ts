@@ -22,10 +22,10 @@ interface CheckoutSession {
 // ── Tier Limits ──────────────────────────────────────────────────────────
 
 const TIER_LIMITS: Record<PlanTier, { generationsPerMonth: number; platforms: number }> = {
-  FREE: { generationsPerMonth: 10, platforms: 0 },
-  PRO: { generationsPerMonth: 100, platforms: 1 },
-  BUSINESS: { generationsPerMonth: 600, platforms: 1 },
-  ENTERPRISE: { generationsPerMonth: -1, platforms: 4 },
+  FREE: { generationsPerMonth: 20, platforms: 0 },
+  PRO: { generationsPerMonth: 300, platforms: 1 },
+  BUSINESS: { generationsPerMonth: 1000, platforms: 1 },
+  ENTERPRISE: { generationsPerMonth: 3000, platforms: 4 },
 };
 
 // ── Quota Functions ──────────────────────────────────────────────────────
