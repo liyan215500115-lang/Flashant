@@ -441,6 +441,166 @@ describe("recommended pack Vega routing", () => {
   });
 });
 
+describe("pack engine selection", () => {
+  function vegaOnly() {
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega") return { createPrediction, getPrediction, model: "wand-vega-image-1.5-pro" };
+      throw new Error(`${name} must not run this pack`);
+    });
+  }
+
+  it("runs a pack on Vega Lite when that engine is selected and charges 1 credit at either size", async () => {
+    stubVegaEnv();
+    const liteCreate = vi.fn(async () => ({
+      predictionId: "lite_pack",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/lite.png" }],
+    }));
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega-lite") return { createPrediction: liteCreate, getPrediction, model: "wand-vega-image-lite" };
+      throw new Error(`${name} must not run this pack`);
+    });
+
+    const small = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      outputSize: "1024",
+      engineType: "vega-lite",
+      detailTypes: [
+        { key: "lifestyle", prompt: "lifestyle shot" },
+        { key: "detail", prompt: "detail shot" },
+      ],
+    }));
+    expect(small.status).toBe(200);
+    const smallJson = await small.json();
+    expect(smallJson.engine).toBe("vega-lite");
+    expect(smallJson.modelVersion).toBe("wand-vega-image-lite");
+    expect(liteCreate).toHaveBeenCalledTimes(2);
+    expect(providersRequested().every((name) => name === "vega-lite")).toBe(true);
+    const rows = vi.mocked(db.generatedImage.create).mock.calls.map((call) => call[0].data);
+    expect(rows.every((row: { aiProvider: string; modelVersion?: string }) =>
+      row.aiProvider === "vega-lite" && row.modelVersion === "wand-vega-image-lite"
+    )).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain("unit-test-placeholder");
+    for (const call of vi.mocked(chargeScreenedGeneration).mock.calls) {
+      expect(call[0]).toMatchObject({ imageCount: 1, creditAmount: 1 });
+    }
+
+    liteCreate.mockClear();
+    vi.mocked(chargeScreenedGeneration).mockClear();
+    const large = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      outputSize: "2048",
+      engineType: "vega-lite",
+      detailTypes: [{ key: "detail", prompt: "detail shot" }],
+    }));
+    expect(large.status).toBe(200);
+    expect(liteCreate).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 1 });
+    expect(providersRequested().filter((name) => name !== "vega-lite")).toEqual([]);
+  });
+
+  it("keeps an omitted or retired pack engine on Vega 1.5 Pro and prices 1024 at 3 and 2048 at 6", async () => {
+    stubVegaEnv();
+    vegaOnly();
+
+    const omitted = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      detailTypes: [{ key: "detail", prompt: "detail shot" }],
+    }));
+    expect(omitted.status).toBe(200);
+    const omittedJson = await omitted.json();
+    expect(omittedJson.engine).toBe("vega");
+    expect(omittedJson.modelVersion).toBe("wand-vega-image-1.5-pro");
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 3 });
+    expect(providersRequested().every((name) => name === "vega")).toBe(true);
+
+    vi.mocked(chargeScreenedGeneration).mockClear();
+    const large = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      outputSize: "2048",
+      engineType: "vega",
+      detailTypes: [{ key: "detail", prompt: "detail shot" }],
+    }));
+    expect(large.status).toBe(200);
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 6 });
+
+    for (const retired of ["flux", "openai", "gpt-image", "bria"]) {
+      vi.clearAllMocks();
+      allowModeration();
+      stubVegaEnv();
+      vegaOnly();
+      const res = await generatePost(post({
+        imageProjectId: "proj_1",
+        productImageId: "img_1",
+        engineType: retired,
+        detailTypes: [{ key: "lifestyle", prompt: "lifestyle shot" }],
+      }));
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.engine).toBe("vega");
+      expect(providersRequested().every((name) => name === "vega")).toBe(true);
+      expect(providersRequested()).not.toContain(retired);
+      expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 3 });
+    }
+  });
+
+  it("refunds a failed Vega Lite pack shot and does not switch engines", async () => {
+    stubVegaEnv();
+    const liteGet = vi.fn(async () => ({ status: "failed", outputs: [], error: "No output from provider" }));
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega-lite") return { createPrediction, getPrediction: liteGet, model: "wand-vega-image-lite" };
+      throw new Error(`${name} must not run this pack`);
+    });
+    createPrediction.mockResolvedValue({ predictionId: "task_lite", status: "processing", outputs: [] });
+
+    const res = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega-lite",
+      detailTypes: [{ key: "detail", prompt: "detail shot" }],
+    }));
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(liteGet).toHaveBeenCalledWith("task_lite");
+    expect(json.failed[0].reason).toBe("No output from provider");
+    expect(json.failed[0].creditsRefunded).toBe(true);
+    expect(json.creditsCharged).toBe(0);
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 1 });
+    expect(refundGenerationDebit).toHaveBeenCalledTimes(1);
+    expect(providersRequested().every((name) => name === "vega-lite")).toBe(true);
+    expect(vi.mocked(db.generatedImage.create).mock.calls[0][0].data).toMatchObject({
+      aiProvider: "vega-lite",
+      modelVersion: "wand-vega-image-lite",
+      status: "FAILED",
+    });
+  });
+
+  it("fails a Vega Lite pack clearly when that variant is not registered", async () => {
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega-lite") throw new Error("lite not registered");
+      return { createPrediction, getPrediction };
+    });
+    const res = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega-lite",
+      detailTypes: [{ key: "detail", prompt: "detail shot" }],
+    }));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe("engine_unavailable");
+    expect(json.message).toContain("Vega Lite");
+    expect(json.message).not.toMatch(/flux|openai|bria|gpt-image/i);
+    expect(createPrediction).not.toHaveBeenCalled();
+    expect(providersRequested()).toEqual(["vega-lite"]);
+    expect(vi.mocked(chargeScreenedGeneration)).not.toHaveBeenCalled();
+  });
+});
+
 describe("output size", () => {
   function pixels(call: unknown) {
     const input = call as { width?: number; height?: number };

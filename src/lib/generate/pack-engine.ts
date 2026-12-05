@@ -23,10 +23,9 @@ export const MERCHANT_ENGINE_OPTIONS = [
 export type MerchantEngineId = (typeof MERCHANT_ENGINE_OPTIONS)[number]["value"];
 
 /**
- * Engine sent for a single image and for 一键闪象.
+ * Engine sent for a single image, for 一键闪象, and for a pack.
  * Vega Lite is used only when that option is selected.
  * Any other value, including a retired engine, stays on Vega 1.5 Pro.
- * Pack shots do not call this; they stay on `vega`.
  */
 export function singleImageEngineType(input: {
   selectedEngine: string;
@@ -34,6 +33,12 @@ export function singleImageEngineType(input: {
   userChoseEngine?: boolean;
 }): MerchantEngineId {
   return input.selectedEngine.trim() === "vega-lite" ? "vega-lite" : "vega";
+}
+
+/** Pack shots honor the same two merchant engines. Anything else stays on Vega 1.5 Pro. */
+export function packEngineType(selectedEngine: unknown): MerchantEngineId {
+  const value = typeof selectedEngine === "string" ? selectedEngine : "";
+  return singleImageEngineType({ selectedEngine: value });
 }
 
 /** Shown when the selected Vega variant is not registered. Does not name another engine. */

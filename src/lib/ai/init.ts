@@ -74,8 +74,8 @@ export function initProviders(): void {
     }
   }
 
-  // Merchant packs use the registered `vega` engine (Vega 1.5 Pro) and do not fall back.
-  // Single-image generation and 一键闪象 use `vega`, or `vega-lite` when that option is selected.
+  // Merchant packs, single images, and 一键闪象 use `vega`, or `vega-lite` when that option is selected.
+  // A missing variant does not switch engines.
   // These four names are production-only. Do not copy production values onto Preview.
   try {
     registerTencentVegaProviders(registerProvider);

@@ -82,43 +82,85 @@ describe("merchant engine labels", () => {
   });
 });
 
+function studioPanel(engineType: string, outputSize: string, onEngineChange = vi.fn()) {
+  return (
+    <StudioControlPanel
+      projectId={null}
+      selectedImage={null}
+      prompt=""
+      productName=""
+      engineType={engineType}
+      outputSize={outputSize}
+      targetPlatform="SHOPIFY"
+      targetLanguage="zh"
+      brandPresetId={null}
+      isGenerating={false}
+      activeStyle={null}
+      onImageChange={vi.fn()}
+      onPromptChange={vi.fn()}
+      onProductNameChange={vi.fn()}
+      onEngineChange={onEngineChange}
+      onPlatformChange={vi.fn()}
+      onLanguageChange={vi.fn()}
+      onBrandPresetChange={vi.fn()}
+      onStyleChange={vi.fn()}
+      onGenerate={vi.fn()}
+    />
+  );
+}
+
+function openEngineMenu(container: HTMLElement) {
+  const trigger = container.querySelector("[data-testid='engine-select']");
+  if (!(trigger instanceof HTMLButtonElement)) throw new Error("engine select not found");
+  act(() => {
+    trigger.click();
+  });
+  return trigger;
+}
+
+function engineRows(container: HTMLElement) {
+  return [...container.querySelectorAll("[data-testid='engine-option']")].map((option) => ({
+    value: option.getAttribute("data-engine"),
+    credits: option.getAttribute("data-credits"),
+    label: option.querySelector("span.min-w-0")?.textContent,
+    selected: option.getAttribute("aria-selected"),
+    creditIcon: option.querySelector("svg.lucide-zap") !== null,
+  }));
+}
+
 describe("merchant engine dropdowns", () => {
-  it("always lists both Vega variants in the studio control panel", () => {
+  it("prices each studio engine option for the selected size and keeps that menu as the only engine control", () => {
     const onEngineChange = vi.fn();
-    const { container } = mount(
-      <StudioControlPanel
-        projectId={null}
-        selectedImage={null}
-        prompt=""
-        productName=""
-        engineType="vega-lite"
-        targetPlatform="SHOPIFY"
-        targetLanguage="zh"
-        brandPresetId={null}
-        isGenerating={false}
-        activeStyle={null}
-        onImageChange={vi.fn()}
-        onPromptChange={vi.fn()}
-        onProductNameChange={vi.fn()}
-        onEngineChange={onEngineChange}
-        onPlatformChange={vi.fn()}
-        onLanguageChange={vi.fn()}
-        onBrandPresetChange={vi.fn()}
-        onStyleChange={vi.fn()}
-        onGenerate={vi.fn()}
-      />,
-    );
-    const engine = optionSnapshot(container, "AI 算力引擎");
-    expect(engine.options).toEqual([
-      { value: "vega", label: "Vega 1.5 Pro（推荐）" },
-      { value: "vega-lite", label: "Vega Lite" },
+    const small = mount(studioPanel("vega-lite", "1024", onEngineChange));
+    const trigger = openEngineMenu(small.container);
+    expect(trigger.dataset.value).toBe("vega-lite");
+    expect(small.container.querySelectorAll("select[aria-label='AI 算力引擎']")).toHaveLength(0);
+    expect(engineRows(small.container)).toEqual([
+      { value: "vega", credits: "3", label: "Vega 1.5 Pro（推荐）", selected: "false", creditIcon: true },
+      { value: "vega-lite", credits: "1", label: "Vega Lite", selected: "true", creditIcon: true },
     ]);
-    expect(engine.value).toBe("vega-lite");
-    expect(container.textContent).not.toContain("wand-vega");
-    expect(container.textContent).not.toContain("FLUX");
-    expect(container.textContent).not.toContain("Bria");
-    expect(container.textContent).not.toContain("DALL");
-    expect(container.textContent).not.toContain("GPT Image");
+    const selected = small.container.querySelector("[data-engine='vega-lite']");
+    expect(selected?.className).toContain("bg-brand-600");
+    expect(selected?.querySelector("svg.lucide-check")).not.toBeNull();
+    expect(small.container.textContent).not.toContain("wand-vega");
+    expect(small.container.textContent).not.toContain("FLUX");
+    expect(small.container.textContent).not.toContain("Bria");
+    expect(small.container.textContent).not.toContain("DALL");
+    expect(small.container.textContent).not.toContain("GPT Image");
+
+    const pro = small.container.querySelector("[data-engine='vega']");
+    if (!(pro instanceof HTMLButtonElement)) throw new Error("vega option not found");
+    act(() => {
+      pro.click();
+    });
+    expect(onEngineChange).toHaveBeenCalledWith("vega");
+
+    const large = mount(studioPanel("vega", "2048"));
+    openEngineMenu(large.container);
+    expect(engineRows(large.container)).toEqual([
+      { value: "vega", credits: "6", label: "Vega 1.5 Pro（推荐）", selected: "true", creditIcon: true },
+      { value: "vega-lite", credits: "1", label: "Vega Lite", selected: "false", creditIcon: true },
+    ]);
   });
 
   it("always lists both Vega variants in the product control panel", () => {

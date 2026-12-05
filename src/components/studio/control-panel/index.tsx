@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Check, ChevronDown, Zap } from "lucide-react";
 import { ImageUploadZone } from "@/components/product/image-upload-zone";
 import { FlashantButton } from "@/components/product/flashant-button";
 import { PublishDestination } from "./publish-destination";
@@ -9,7 +10,8 @@ import { StylePicker } from "./style-picker";
 import { PromptEnhancer } from "./prompt-enhancer";
 import { useT } from "@/components/i18n-provider";
 import { creditsPerSuccessfulImage } from "@/lib/generate/generation-cost";
-import { MERCHANT_ENGINE_OPTIONS } from "@/lib/generate/pack-engine";
+import { MERCHANT_ENGINE_OPTIONS, packEngineType } from "@/lib/generate/pack-engine";
+import { cn } from "@/lib/utils";
 import { requestPromptEnhance } from "@/lib/studio/request-prompt-enhance";
 import { isUneditedStyleTemplate, templateForStyleKey } from "@/lib/studio/style-template";
 
@@ -40,6 +42,92 @@ interface StudioControlPanelProps {
   onStyleReferenceChange?: (url: string | null) => void;
   onStyleReferenceUploaded?: () => void;
   onGenerate: () => void;
+}
+
+/** The same bolt used beside credits on the dashboard and billing screens. */
+function EngineCredit({ credits }: { credits: number }) {
+  return (
+    <span className="inline-flex items-center gap-0.5 tabular-nums" data-testid="engine-credit">
+      <Zap size={12} className="text-gold-500" strokeWidth={1.5} aria-hidden="true" />
+      <span>{credits}</span>
+    </span>
+  );
+}
+
+function EngineSelect({
+  value,
+  outputSize,
+  onChange,
+}: {
+  value: string;
+  outputSize: string;
+  onChange: (engine: string) => void;
+}) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const selectedId = packEngineType(value);
+  const selected = MERCHANT_ENGINE_OPTIONS.find((option) => option.value === selectedId) ?? MERCHANT_ENGINE_OPTIONS[0];
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        data-testid="engine-select"
+        data-value={selected.value}
+        aria-label={t("generate.engineLabel")}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((current) => !current)}
+        className="flex w-full h-9 items-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-xs text-zinc-700 dark:text-zinc-200 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/10 transition-all"
+      >
+        <span className="min-w-0 flex-1 truncate text-left">{t(selected.labelKey)}</span>
+        <EngineCredit credits={creditsPerSuccessfulImage(selected.value, outputSize)} />
+        <ChevronDown size={14} className={cn("shrink-0 text-zinc-400 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div
+            id={listId}
+            role="listbox"
+            aria-label={t("generate.engineLabel")}
+            className="absolute left-0 right-0 top-full z-20 mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 p-1 shadow-lg"
+          >
+            {MERCHANT_ENGINE_OPTIONS.map((option) => {
+              const active = option.value === selected.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  data-testid="engine-option"
+                  data-engine={option.value}
+                  data-credits={String(creditsPerSuccessfulImage(option.value, outputSize))}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs",
+                    active
+                      ? "bg-brand-600 text-white"
+                      : "text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-700",
+                  )}
+                >
+                  {active ? <Check size={14} className="shrink-0" aria-hidden="true" /> : <span className="w-3.5 shrink-0" aria-hidden="true" />}
+                  <span className="min-w-0 flex-1">{t(option.labelKey)}</span>
+                  <EngineCredit credits={creditsPerSuccessfulImage(option.value, outputSize)} />
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 export function StudioControlPanel({
@@ -169,16 +257,10 @@ export function StudioControlPanel({
           <span className="text-xs font-semibold text-zinc-700">{t("studio.sectionGenerateSettings")}</span>
         </div>
 
-        {/* Engine */}
+        {/* Engine — one selector for the next single image and the next pack. */}
         <div className="flex flex-col gap-1">
           <span className="text-[11px] font-medium text-zinc-500">{t("generate.engineLabel")}</span>
-          <select value={engineType} onChange={(e) => onEngineChange(e.target.value)}
-            aria-label={t("generate.engineLabel")}
-            className="w-full h-9 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-xs text-zinc-700 dark:text-zinc-200 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/10 transition-all">
-            {MERCHANT_ENGINE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{t(option.labelKey)}</option>
-            ))}
-          </select>
+          <EngineSelect value={engineType} outputSize={outputSize} onChange={onEngineChange} />
         </div>
 
         <div className="flex flex-col gap-1">
