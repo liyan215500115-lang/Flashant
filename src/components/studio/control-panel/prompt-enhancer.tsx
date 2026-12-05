@@ -1,65 +1,31 @@
 "use client";
 
-import { useState } from "react";
 import { Wand2, Loader2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/i18n-provider";
 
 interface PromptEnhancerProps {
   imageUrl: string | null;
-  productName: string;
-  currentPrompt: string;
-  styleName: string | null;
-  onEnhanced: (enhancedPrompt: string) => void;
+  loading: boolean;
+  modelWritten: boolean;
+  onEnhance: () => void;
   className?: string;
 }
 
 export function PromptEnhancer({
   imageUrl,
-  productName,
-  currentPrompt,
-  styleName,
-  onEnhanced,
+  loading,
+  modelWritten,
+  onEnhance,
   className,
 }: PromptEnhancerProps) {
-  const { t, locale } = useT();
-  const [loading, setLoading] = useState(false);
-  const [lastGenerated, setLastGenerated] = useState("");
-
-  async function handleEnhance() {
-    if (!imageUrl) return;
-    setLoading(true);
-    try {
-      const res = await fetch("/api/prompts/enhance", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          imageUrl,
-          productName: productName || undefined,
-          sellingPoints: currentPrompt || undefined,
-          styleName: styleName || undefined,
-          targetLanguage: locale,
-        }),
-      });
-      if (!res.ok) return;
-      const { enhanced, reasoning } = await res.json();
-      if (enhanced) {
-        setLastGenerated(enhanced);
-        onEnhanced(enhanced);
-      }
-    } catch {
-      // Silently fail — keep original prompt
-    } finally {
-      setLoading(false);
-    }
-  }
-
+  const { locale } = useT();
   const disabled = !imageUrl || loading;
 
   return (
     <button
       type="button"
-      onClick={handleEnhance}
+      onClick={onEnhance}
       disabled={disabled}
       className={cn(
         "relative w-full flex items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-2.5 text-xs font-semibold transition-all duration-300",
@@ -76,7 +42,7 @@ export function PromptEnhancer({
             {locale === "zh" ? "正在分析产品并生成提示词..." : "Analyzing product & writing prompt..."}
           </span>
         </>
-      ) : lastGenerated ? (
+      ) : modelWritten ? (
         <>
           <Sparkles size={15} className="text-amber-500" />
           <span className="bg-gradient-to-r from-amber-600 to-orange-600 bg-clip-text text-transparent">

@@ -23,19 +23,19 @@ const SCENE_ROLES: Record<string, string> = {
  * They do not add a room, a rim light, or props the style itself does not ask for.
  */
 const SCENE_SETTINGS: Record<string, string> = {
-  white: "a pure white seamless background with soft even studio light and no props",
-  scene: "a bright modern interior with natural window light and a warm editorial mood",
-  in_use: "a candid real-life setting with soft daylight while the product is in use",
-  angles: "even studio light on a pure white background",
-  marble: "a quiet luxury surface with one soft directional key light and desaturated editorial tones",
+  white: "a seamless pure white background with even soft studio light and a quiet ground shadow, no props",
+  scene: "a bright lived-in interior or another fitting real environment, with natural window daylight and warm-neutral tones",
+  in_use: "a relaxed real setting with soft daylight while one person uses the product in a way that fits the item",
+  angles: "even studio light on a seamless white background, one alternate clear angle in a single frame",
+  marble: "a refined stone or dark wood-grain surface with one soft directional light and desaturated warm-neutral tones",
   natural:
-    "a golden-hour outdoor setting — mossy stone, a weathered wood bench, wild grass, or a sandy beach — with warm directional sunset sunlight",
-  cosy: "a warm hygge home interior with linen-filtered light, wood, and a quiet morning mood",
-  dark_moody: "a deep black background with one dramatic spotlight and a cinematic mood",
-  cyberpunk: "a dark wet surface with cyan and magenta neon, fog, and a night-city mood",
-  canvas: "an artist-studio canvas surface with soft north light and watercolor surroundings",
-  kawaii: "a soft pastel setting with even diffused light and a playful mood",
-  infographic: "a clean white product field with even studio light beside a simple information panel",
+    "a golden-hour outdoor setting with warm sunlight, soft long shadows, and natural materials such as stone, timber, earth, or foliage",
+  cosy: "a warm home interior with sheer-curtain window light and linen, wood, and ceramic material tones",
+  dark_moody: "a deep charcoal or near-black field with one dramatic key light and controlled sculptural shadows",
+  cyberpunk: "a wet dark reflective surface with cyan and magenta neon ambient rim light that does not recolor the product",
+  canvas: "a canvas or watercolor-paper surface with soft abstract pigment washes and soft window light, the product unchanged",
+  kawaii: "a soft pastel field with diffused light and a restrained cute mood, the product unchanged and not cartoonized",
+  infographic: "a clean white or light ground with even light and empty space left for a later text overlay, with no drawn lettering",
 };
 
 function normalize(text: string): string {

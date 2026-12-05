@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { Square, Image, User, Gem, Sun, Home, Coffee, Grid3X3, Palette, Smile } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
+import { pickerStyleTemplate } from "@/lib/studio/style-template";
 
 interface StyleDef {
   key: string; zh: string; en: string;
@@ -48,21 +49,11 @@ export function StylePicker({ value, onChange, onReferenceImage, onReferenceImag
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function select(s: StyleDef) {
-    // Vega and other image-to-image engines use the scene prompt that keeps the
-    // product identical to the reference. Bria strips that clause because it
-    // preserves the product on its own.
-    let prompt: string;
-    if (engineType === "vega" || engineType === "vega-lite" || engineType === "flux" || engineType === "bria") {
-      prompt = isZh ? s.promptFluxZh : s.promptFlux;
-      if (engineType === "bria") {
-        prompt = prompt
-          .replace(/Keep the product identical to the reference image,?\s*/i, "")
-          .replace(/保持产品与参考图完全一致[，,]?\s*/g, "");
-      }
-    } else {
-      prompt = isZh ? s.promptZh : s.prompt;
+    if (s.key === value) {
+      onChange("", "");
+      return;
     }
-    onChange(s.key === value ? "" : s.key, s.key === value ? "" : prompt);
+    onChange(s.key, pickerStyleTemplate(s, locale, engineType));
   }
 
   function handleRefUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -83,7 +74,7 @@ export function StylePicker({ value, onChange, onReferenceImage, onReferenceImag
           const Icon = s.icon;
           const isActive = value === s.key;
           return (
-            <button key={s.key} type="button" onClick={() => select(s)}
+            <button key={s.key} type="button" data-style={s.key} onClick={() => select(s)}
               className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all cursor-pointer ${
                 isActive ? "border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500/20" : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600"
               }`}>

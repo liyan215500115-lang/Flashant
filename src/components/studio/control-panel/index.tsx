@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { ImageUploadZone } from "@/components/product/image-upload-zone";
 import { FlashantButton } from "@/components/product/flashant-button";
 import { PublishDestination } from "./publish-destination";
@@ -9,6 +10,8 @@ import { PromptEnhancer } from "./prompt-enhancer";
 import { useT } from "@/components/i18n-provider";
 import { creditsPerSuccessfulImage } from "@/lib/generate/generation-cost";
 import { MERCHANT_ENGINE_OPTIONS } from "@/lib/generate/pack-engine";
+import { requestPromptEnhance } from "@/lib/studio/request-prompt-enhance";
+import { isUneditedStyleTemplate, templateForStyleKey } from "@/lib/studio/style-template";
 
 interface ProductImage {
   id: string; originalUrl: string; fileName: string; mimeType: string;
@@ -47,6 +50,82 @@ export function StudioControlPanel({
   onStyleChange, onStyleReferenceChange, onStyleReferenceUploaded, onGenerate,
 }: StudioControlPanelProps) {
   const { t, locale } = useT();
+  const [enhancing, setEnhancing] = useState(false);
+  const [modelWritten, setModelWritten] = useState(false);
+  const requestSeq = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const imageId = selectedImage?.id ?? null;
+  const seenImageId = useRef<string | null>(imageId);
+
+  function applyEnhanceResult(styleName: string | null, source: "model" | "template", enhanced: string) {
+    if (source === "model" && enhanced) {
+      onPromptChange(enhanced);
+      setModelWritten(true);
+      return;
+    }
+    setModelWritten(false);
+    const fallback = templateForStyleKey(styleName, locale, engineType);
+    if (fallback) onPromptChange(fallback);
+  }
+
+  async function runEnhance(styleName: string | null, includeNotes: boolean) {
+    if (!selectedImage?.originalUrl) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const requestId = ++requestSeq.current;
+    setEnhancing(true);
+    setModelWritten(false);
+    try {
+      const result = await requestPromptEnhance({
+        imageUrl: selectedImage.originalUrl,
+        productImageId: selectedImage.id,
+        productName,
+        sellingPoints: includeNotes ? prompt : undefined,
+        styleName: styleName ?? undefined,
+        targetLanguage: locale,
+      }, controller.signal);
+      if (requestId !== requestSeq.current) return;
+      applyEnhanceResult(styleName, result.source, result.enhanced);
+    } catch {
+      if (controller.signal.aborted || requestId !== requestSeq.current) return;
+      applyEnhanceResult(styleName, "template", "");
+    } finally {
+      if (requestId === requestSeq.current) setEnhancing(false);
+    }
+  }
+
+  function cancelEnhance() {
+    abortRef.current?.abort();
+    requestSeq.current += 1;
+    setEnhancing(false);
+  }
+
+  function handleStyleChange(key: string, template: string) {
+    if (!key) {
+      cancelEnhance();
+      onStyleChange("", prompt);
+      return;
+    }
+    onStyleChange(key, template);
+    if (selectedImage) void runEnhance(key, false);
+  }
+
+  useEffect(() => {
+    const previous = seenImageId.current;
+    seenImageId.current = imageId;
+    if (!imageId || imageId === previous || !activeStyle) return;
+    if (!isUneditedStyleTemplate(prompt, activeStyle, locale, engineType)) return;
+    void runEnhance(activeStyle, false);
+    // Only a new upload should auto-enhance. Style clicks call runEnhance themselves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageId]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -124,7 +203,7 @@ export function StudioControlPanel({
         </div>
 
         {/* Style */}
-        <StylePicker value={activeStyle} onChange={onStyleChange} onReferenceImage={onStyleReferenceChange} onReferenceImageUploaded={onStyleReferenceUploaded} engineType={engineType} />
+        <StylePicker value={activeStyle} onChange={handleStyleChange} onReferenceImage={onStyleReferenceChange} onReferenceImageUploaded={onStyleReferenceUploaded} engineType={engineType} />
 
         {/* Prompt + AI enhancer */}
         <div className="flex flex-col gap-1.5">
@@ -132,20 +211,20 @@ export function StudioControlPanel({
             <span className="text-[11px] font-medium text-zinc-500">{t("generate.sellingPointsLabel")}</span>
           </div>
           <textarea value={prompt} onChange={(e) => onPromptChange(e.target.value)} rows={2}
+            aria-busy={enhancing}
             placeholder={t("generate.sellingPointsPlaceholder")}
             className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2.5 text-xs text-zinc-700 dark:text-zinc-200 placeholder:text-zinc-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/10 transition-all resize-y min-h-[56px]" />
           <PromptEnhancer
             imageUrl={selectedImage?.originalUrl ?? null}
-            productName={productName}
-            currentPrompt={prompt}
-            styleName={activeStyle}
-            onEnhanced={onPromptChange}
+            loading={enhancing}
+            modelWritten={modelWritten}
+            onEnhance={() => { void runEnhance(activeStyle, true); }}
           />
         </div>
       </div>
 
       {/* CTA */}
-      <FlashantButton onClick={onGenerate} loading={isGenerating} disabled={!selectedImage || isGenerating}
+      <FlashantButton onClick={() => { if (!enhancing) onGenerate(); }} loading={isGenerating} disabled={!selectedImage || isGenerating || enhancing}
         label={t("generate.generateCta")} loadingLabel={t("generate.generatingCta")} />
       <p className="text-center text-[11px] text-zinc-500 -mt-1">
         {t("generate.chargePreview").replace("{count}", "1").replace("{credits}", String(creditsPerSuccessfulImage(engineType, outputSize)))}

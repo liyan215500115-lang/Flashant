@@ -39,9 +39,10 @@ describe("selected scene style", () => {
     expect(hint).toContain("户外自然");
     expect(hint.toLowerCase()).toContain("golden-hour");
     expect(hint.toLowerCase()).toContain("outdoor");
-    expect(hint.toLowerCase()).toContain("mossy stone");
-    expect(hint.toLowerCase()).toContain("weathered wood");
-    expect(hint.toLowerCase()).toContain("beach");
+    expect(hint.toLowerCase()).toContain("foliage");
+    expect(hint.toLowerCase()).not.toContain("mossy");
+    expect(hint.toLowerCase()).not.toContain("weathered");
+    expect(hint.toLowerCase()).not.toContain("beach");
     expect(hint.toLowerCase()).not.toContain("large windows");
     expect(hint.toLowerCase()).not.toContain("charcoal");
     expect(hint.toLowerCase()).not.toContain("cyan");
@@ -70,5 +71,24 @@ describe("selected scene style", () => {
       expect(hint).toContain(style.zh);
       expect(hint.toLowerCase()).not.toContain("large windows");
     }
+    const scene = sceneStyleHint(STYLE_PROMPTS.find((style) => style.key === "scene")!);
+    expect(scene.toLowerCase()).not.toContain("wooden table");
+    expect(scene.toLowerCase()).not.toContain("living room");
+    const angles = sceneStyleHint(STYLE_PROMPTS.find((style) => style.key === "angles")!);
+    expect(angles.toLowerCase()).toContain("single frame");
+    expect(angles.toLowerCase()).not.toContain("grid");
+  });
+
+  it("keeps angles as one frame and infographic as blank space for later type", () => {
+    const angles = STYLE_PROMPTS.find((style) => style.key === "angles")!;
+    const info = STYLE_PROMPTS.find((style) => style.key === "infographic")!;
+    expect(angles.promptFlux.toLowerCase()).toContain("not a multi-view grid");
+    expect(angles.promptFluxZh).toContain("非宫格");
+    expect(angles.prompt.toLowerCase()).not.toContain("clean grid");
+    expect(info.promptFlux.toLowerCase()).toContain("no drawn text");
+    expect(info.promptFluxZh).toContain("无自绘文字");
+    expect(info.prompt).not.toContain("Amazon");
+    expect(outdoor.promptFlux.toLowerCase()).not.toContain("mossy");
+    expect(STYLE_PROMPTS.find((style) => style.key === "scene")!.promptFlux.toLowerCase()).not.toContain("wooden table");
   });
 });
