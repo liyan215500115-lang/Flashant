@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getProvider } from "@/lib/ai/registry";
-import { configuredVegaImageModel } from "@/lib/ai/tencent-vega";
+import { configuredVegaImageModel, configuredVegaLiteImageModel } from "@/lib/ai/tencent-vega";
 import { releaseGeneratingProject } from "@/lib/project-status";
 
 // Hobby Fluid Compute default and maximum are both 300 seconds.
@@ -75,7 +75,7 @@ import { claimProjectPack, normalizePackIdempotencyKey, type PackLockStore } fro
 import { creditsForImages, creditsPerSuccessfulImage } from "@/lib/generate/generation-cost";
 import { resolveOutputSize } from "@/lib/generate/output-size";
 import { SINGLE_IMAGE_RUN_MAX, singleImageRunExceedsCap } from "@/lib/generate/single-image-quantity";
-import { vegaVariantUnavailableMessage } from "@/lib/generate/pack-engine";
+import { packEngineType, vegaVariantUnavailableMessage } from "@/lib/generate/pack-engine";
 import type { PlanTier, Prisma } from "@prisma/client";
 
 function debitSnapshot(value: DebitHold | null): { accountId: string; transactionId: string } | null {
@@ -247,11 +247,12 @@ const CATEGORY_PROFILES: Record<string, {
 };
 
 /**
- * Every pack shot uses Vega 1.5 Pro (`vega`), including selling_points, compare, and size.
- * Vega Lite is not applied here. The pack fails before the first shot when `vega` is not registered.
+ * Every shot in one pack uses the selected merchant engine.
+ * Vega Lite runs only when that option is selected. Anything else stays on Vega 1.5 Pro.
+ * The pack fails before the first shot when that variant is not registered.
  */
-function getEngineForDetailType(_detailKey: string): { provider: ReturnType<typeof getProvider>; engine: string } {
-  return { provider: getProvider("vega"), engine: "vega" };
+function getEngineForDetailType(engine: "vega" | "vega-lite"): { provider: ReturnType<typeof getProvider>; engine: "vega" | "vega-lite" } {
+  return { provider: getProvider(engine), engine };
 }
 
 // Model version mapping for engines routed through Replicate.
@@ -264,10 +265,10 @@ const ENGINE_MODELS: Record<string, string> = {
 
 /** Model id stored on the image. Vega's value is the model that was called, never a secret. */
 function modelVersionForEngine(engine: string, provider: { model?: string } | undefined): string | undefined {
-  if (engine === "vega") {
+  if (engine === "vega" || engine === "vega-lite") {
     const fromProvider = typeof provider?.model === "string" ? provider.model.trim() : "";
     if (fromProvider) return fromProvider;
-    return configuredVegaImageModel();
+    return engine === "vega-lite" ? configuredVegaLiteImageModel() : configuredVegaImageModel();
   }
   if (engine === "openai") return "gpt-image-2";
   return ENGINE_MODELS[engine];
@@ -514,7 +515,7 @@ function assemblePackPrompt(
 }
 
 /**
- * One moderation id and one 1-credit debit per pack shot.
+ * One moderation id and one debit per pack shot, priced by the selected engine.
  * The debit is taken when that shot starts, not for the whole pack up front.
  * A failed shot is stored as FAILED and only that shot's debit is reversed.
  * A shot that has not started is not labeled prediction_timeout and is not debited.
@@ -547,13 +548,16 @@ export async function generateDetailPack(input: {
   sleep?: (ms: number) => Promise<void>;
   /** Optional poster overlay. Off unless `enabled` is true. Copy is never sent to the model. */
   poster?: unknown;
-  /** 1024 or 2048. Omitted requests stay on 1024. Does not change the 1-point debit. */
+  /** 1024 or 2048. Omitted requests stay on 1024. The debit follows this size and the selected engine. */
   outputSize?: unknown;
+  /** `vega` or `vega-lite`. Anything else, including an omitted value, stays on Vega 1.5 Pro. */
+  engineType?: unknown;
 }): Promise<NextResponse> {
   const shots = detailShotList(input.detailTypes);
   if (shots.length === 0) {
     return NextResponse.json({ error: "detailTypes are required" }, { status: 400 });
   }
+  const packEngine = packEngineType(input.engineType);
 
   const project = await db.imageProject.findUnique({ where: { id: input.imageProjectId } });
   if (!project || project.userId !== input.userId) {
@@ -659,12 +663,12 @@ export async function generateDetailPack(input: {
   const sharedImageUrl = await prepareReferenceImage(rawBatchUrl);
 
   try {
-    getProvider("vega");
+    getProvider(packEngine);
   } catch {
     await releasePackLock();
     return NextResponse.json({
       error: "engine_unavailable",
-      message: vegaVariantUnavailableMessage("vega"),
+      message: vegaVariantUnavailableMessage(packEngine),
     }, { status: 400 });
   }
 
@@ -754,9 +758,9 @@ export async function generateDetailPack(input: {
       referenceHasPerson: input.referenceHasPerson,
       contextText: shotContext(shot),
     });
-    const picked = getEngineForDetailType(shot.key);
+    const picked = getEngineForDetailType(packEngine);
     const modelVersion = modelVersionForEngine(picked.engine, picked.provider as { model?: string });
-    if (picked.engine === "vega" && modelVersion) vegaModelVersion = modelVersion;
+    if (modelVersion) vegaModelVersion = modelVersion;
     return {
       plan,
       prompt: assemblePackPrompt(shot, plan, { ...input, lockPortrait: usePortrait }),
@@ -1160,7 +1164,7 @@ export async function generateDetailPack(input: {
           userId: input.userId,
           gate: gates[index],
           imageCount: 1,
-          creditAmount: creditsPerSuccessfulImage("vega", input.outputSize),
+          creditAmount: creditsPerSuccessfulImage(packEngine, input.outputSize),
           reference: `gen:${generationId}:${index}:${shot.key}`,
           idempotencyKey: `debit:${generationId}:${index}:${shot.key}`,
         });
@@ -1326,7 +1330,7 @@ export async function generateDetailPack(input: {
   }
 
   const engineFields = vegaModelVersion
-    ? { engine: "vega" as const, modelVersion: vegaModelVersion }
+    ? { engine: packEngine, modelVersion: vegaModelVersion }
     : {};
 
   if (chargeBlocked && generated.length === 0) {
@@ -1420,6 +1424,7 @@ export async function POST(req: Request) {
       packIdempotencyKey: typeof packIdempotencyKey === "string" ? packIdempotencyKey : undefined,
       poster,
       outputSize,
+      engineType,
     });
   }
 

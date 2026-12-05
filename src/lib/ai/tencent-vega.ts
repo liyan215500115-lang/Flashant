@@ -66,6 +66,13 @@ export function configuredVegaImageModel(
   return trimmed(env.TENCENT_MAAS_IMAGE_MODEL) || DEFAULT_VEGA_IMAGE_MODEL;
 }
 
+/** Public Vega Lite model id. Never an API key or base URL. */
+export function configuredVegaLiteImageModel(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return trimmed(env.TENCENT_MAAS_LITE_IMAGE_MODEL) || DEFAULT_VEGA_LITE_IMAGE_MODEL;
+}
+
 /**
  * Register `vega` and `vega-lite` when the TokenHub settings are complete.
  * Returns false without registering when any required value is missing.

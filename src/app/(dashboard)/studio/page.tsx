@@ -490,6 +490,7 @@ export default function StudioPage() {
               }
               targetPlatform={targetPlatform}
               outputSize={outputSize}
+              engineType={engineType}
               initialResults={loadedDetailResults}
               initialFailures={loadedDetailFailures}
               initialSummary={loadedPackSummary}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { packWorkbenchEngine, singleImageEngineType } from "@/lib/generate/pack-engine";
+import { packEngineType, packWorkbenchEngine, singleImageEngineType } from "@/lib/generate/pack-engine";
 import { captionSpecText, isStyleBoilerplateCaption } from "@/lib/generate/info-shots";
 import { isOwnedStorageKey } from "@/lib/stored-image";
 import { noteFilledOnSelect, packShotRequest, persistedShotNotes } from "@/lib/generate/pack-shot-request";
@@ -55,6 +55,18 @@ describe("pack workbench engine", () => {
       userChoseEngine: true,
     })).toBe("vega-lite");
     expect(singleImageEngineType({ selectedEngine: "" })).toBe("vega");
+  });
+
+  it("defaults a pack to Vega 1.5 Pro and accepts only Vega Lite as the other option", () => {
+    expect(packEngineType(undefined)).toBe("vega");
+    expect(packEngineType(null)).toBe("vega");
+    expect(packEngineType("")).toBe("vega");
+    expect(packEngineType("vega")).toBe("vega");
+    expect(packEngineType(" vega-lite ")).toBe("vega-lite");
+    expect(packEngineType("flux")).toBe("vega");
+    expect(packEngineType("openai")).toBe("vega");
+    expect(packEngineType("gpt-image")).toBe("vega");
+    expect(packEngineType("bria")).toBe("vega");
   });
 });
 

@@ -2,7 +2,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../messages/en.json";
 import zh from "../../messages/zh.json";
 import { I18nProvider } from "@/components/i18n-provider";
@@ -34,6 +34,7 @@ describe("generation quantity hints", () => {
     root = null;
     container = null;
     localStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   async function render(node: ReactNode) {
@@ -186,5 +187,61 @@ describe("generation quantity hints", () => {
     expect(container?.querySelector("[data-testid='quantity-charge-preview']")?.textContent).toBe(
       "This run creates 6 images and charges 18 credits.",
     );
+  });
+
+  it("prices a pack from the selected engine and sends that engine", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      generated: [],
+      failed: [],
+      requested: 4,
+      completed: 0,
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await render(
+      <I18nProvider locale="zh" messages={zh}>
+        <StudioDetailPanel
+          projectId="proj-hints"
+          productImageId="img-1"
+          basePrompt="silver earrings"
+          engineType="vega-lite"
+          outputSize="2048"
+        />
+      </I18nProvider>,
+    );
+    await openPack("zh");
+
+    expect(container?.querySelector("[data-testid='pack-engine']")?.textContent).toBe("Vega Lite");
+    expect(container?.querySelectorAll("select")).toHaveLength(0);
+    expect(text()).toContain(confirmation(4, 4));
+    expect(text()).not.toContain(confirmation(4, 24));
+
+    const button = [...(container?.querySelectorAll("button") ?? [])].find((item) =>
+      item.textContent?.startsWith("生成 ") && item.textContent?.includes("张套图"),
+    );
+    if (!button) throw new Error("generate button not found");
+    await act(async () => {
+      button.click();
+    });
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls.some((item) => String(item[0]).includes("/api/generate"))).toBe(true);
+    });
+    const call = fetchMock.mock.calls.find((item) => String(item[0]).includes("/api/generate"));
+    const body = JSON.parse(String((call?.[1] as RequestInit | undefined)?.body));
+    expect(body.engineType).toBe("vega-lite");
+    expect(body.outputSize).toBe("2048");
+    expect(body.detailTypes).toHaveLength(4);
+  });
+
+  it("defaults a pack preview to Vega 1.5 Pro and prices 2048 at 6 credits per image", async () => {
+    await render(
+      <I18nProvider locale="zh" messages={zh}>
+        <StudioDetailPanel projectId="proj-pro" productImageId="img-1" basePrompt="silver earrings" outputSize="2048" />
+      </I18nProvider>,
+    );
+    await openPack("zh");
+    expect(container?.querySelector("[data-testid='pack-engine']")?.textContent).toBe("Vega 1.5 Pro（推荐）");
+    expect(container?.querySelectorAll("select")).toHaveLength(0);
+    expect(text()).toContain(confirmation(4, 24));
   });
 });
