@@ -17,6 +17,7 @@ import { restoreStudioSession, studioDetailPanelVisible } from "@/lib/studio-ses
 import { refreshWorkbenchQuota, type QuotaSnapshot } from "@/lib/quota-display";
 import { singleImageEngineType } from "@/lib/generate/pack-engine";
 import { studioPackBasePrompt } from "@/lib/studio-pack-session";
+import { styleSelectionPatch } from "@/lib/studio/style-selection";
 
 interface ProductImage {
   id: string;
@@ -365,7 +366,11 @@ export default function StudioPage() {
               }}
               onLanguageChange={setTargetLanguage}
               onBrandPresetChange={setBrandPresetId}
-              onStyleChange={(key, prompt) => { setActiveStyle(key); setPrompt(prompt); }}
+              onStyleChange={(key, nextPrompt) => {
+                const next = styleSelectionPatch(prompt, key, nextPrompt);
+                setActiveStyle(next.activeStyle);
+                if (key) setPrompt(next.prompt);
+              }}
               onStyleReferenceChange={setStyleReferenceUrl}
               onGenerate={handleGenerate}
             />

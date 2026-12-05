@@ -1073,10 +1073,12 @@ describe("POST /api/generate pack shots", () => {
     for (const prompt of [lifestyle, atmosphere, inUse]) {
       expect(prompt).toBeTruthy();
       expect(prompt).toContain("黄金时段");
-      expect(prompt).toContain("苔藓");
+      expect(prompt).toContain("石、木、土、植");
+      expect(prompt).not.toContain("苔藓");
       expect(prompt).toContain("户外自然");
       expect(prompt?.toLowerCase()).toContain("golden-hour");
       expect(prompt?.toLowerCase()).toContain("outdoor");
+      expect(prompt?.toLowerCase()).not.toContain("mossy");
       expect(prompt).toContain(PRESERVE_PRODUCT_LETTERING);
       expect(prompt).toContain(SOURCE_STRUCTURE_LOCK);
       expect(prompt).not.toContain("Style lock:");
@@ -1137,7 +1139,8 @@ describe("POST /api/generate pack shots", () => {
     expect(lifestyle).toContain("户外自然");
     expect(lifestyle?.toLowerCase()).toContain("golden-hour");
     expect(lifestyle?.toLowerCase()).toContain("outdoor");
-    expect(lifestyle?.toLowerCase()).toContain("mossy stone");
+    expect(lifestyle?.toLowerCase()).toContain("foliage");
+    expect(lifestyle?.toLowerCase()).not.toContain("mossy");
     expect(lifestyle).not.toContain("large windows");
     expect(lifestyle).not.toContain("dark matte charcoal");
     expect(lifestyle).not.toContain("cyan-blue rim light");

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEPRECATED_STYLE_PROMPTS } from "@/lib/ai/deprecated-style-prompts";
 import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
 import {
   creemApiBaseUrl,
@@ -96,6 +97,18 @@ describe("user-controlled prompt selection", () => {
 
   it("reduceToUserText leaves ordinary product copy intact", () => {
     expect(reduceToUserText("a red mug on an oak desk", fragments)).toBe("a red mug on an oak desk");
+  });
+
+  it("strips a retired full style template and keeps only words the user added", () => {
+    const oldWhite = DEPRECATED_STYLE_PROMPTS.find((style) => style.key === "white")!;
+    const oldNatural = DEPRECATED_STYLE_PROMPTS.find((style) => style.key === "natural")!;
+    expect(oldWhite.promptFlux).not.toBe(white!.promptFlux);
+    expect(promptsForModeration({ prompt: oldWhite.promptFlux }, fragments)).toEqual([]);
+    expect(promptsForModeration({ prompt: oldWhite.promptFluxZh }, fragments)).toEqual([]);
+    const bria = oldWhite.promptFlux.replace(/Keep the product identical to the reference image,?\s*/i, "");
+    expect(promptsForModeration({ prompt: bria }, fragments)).toEqual([]);
+    expect(reduceToUserText(`${oldNatural.prompt} handmade ceramic`, fragments)).toBe("handmade ceramic");
+    expect(reduceToUserText(`${oldNatural.promptFluxZh} 额外卖点`, fragments)).toBe("额外卖点");
   });
 });
 

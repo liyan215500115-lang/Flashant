@@ -1,3 +1,4 @@
+import { deprecatedStylePromptFragments } from "@/lib/ai/deprecated-style-prompts";
 import { stylePromptFragments } from "@/lib/ai/style-prompts";
 import { PLATFORM_SPECS } from "@/lib/platform-specs";
 
@@ -19,5 +20,6 @@ export function sharedStaticPromptFragments(): string[] {
     "Professional product photography",
     ...Object.values(PLATFORM_SPECS).map((spec) => spec.promptSuffix),
     ...stylePromptFragments(),
+    ...deprecatedStylePromptFragments(),
   ];
 }
