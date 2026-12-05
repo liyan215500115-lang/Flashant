@@ -5,6 +5,7 @@ import { ControlPanel } from "./control-panel";
 import { PreviewCanvas } from "./preview-canvas";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/i18n-provider";
+import { singleImageEngineType } from "@/lib/generate/pack-engine";
 
 interface ProductImage {
   id: string;
@@ -64,7 +65,7 @@ export function GenerateTab({
   const [productName, setProductName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [quantity, setQuantity] = useState(4);
-  const [engineType, setEngineType] = useState("flux");
+  const [engineType, setEngineType] = useState("vega");
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [generatedPrompt, setGeneratedPrompt] = useState("");
   const [targetPlatform, setTargetPlatform] = useState("");
@@ -86,7 +87,7 @@ export function GenerateTab({
     setProductName(r.productName || "");
     setPrompt(r.prompt || "");
     setQuantity(r.quantity || 4);
-    setEngineType(r.engineType || "flux");
+    setEngineType(singleImageEngineType({ selectedEngine: r.engineType || "" }));
     setTargetPlatform(r.targetPlatform || "");
   }, []);
 
@@ -162,7 +163,7 @@ export function GenerateTab({
       productImageId: selectedImage.id,
       prompt: prompt || buildPrompt(productName, mode),
       numOutputs: quantity,
-      engineType,
+      engineType: singleImageEngineType({ selectedEngine: engineType }),
     });
   }
 

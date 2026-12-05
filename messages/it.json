@@ -663,6 +663,8 @@
     "unlimited": "Unlimited",
     "historyLabel": "History ({count})",
     "engineLabel": "AI Engine",
+    "engineVega": "Vega 1.5 Pro (Consigliato)",
+    "engineVegaLite": "Vega Lite",
     "engineFlux": "FLUX.2 Pro (Recommended)",
     "engineFlux2": "FLUX.2 Pro (Recommended)",
     "engineBria": "Bria · Cambio sfondo prodotto",

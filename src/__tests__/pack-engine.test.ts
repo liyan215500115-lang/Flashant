@@ -26,17 +26,35 @@ describe("pack workbench engine", () => {
     })).toEqual({ engine: "flux", label: "" });
   });
 
-  it("does not switch the single-image request just because the pack selector shows Vega", () => {
+  it("uses Vega 1.5 Pro for a single image unless Vega Lite is selected", () => {
     expect(singleImageEngineType({
       selectedEngine: "vega",
       packEngineAutoSelected: true,
       userChoseEngine: false,
-    })).toBe("flux");
+    })).toBe("vega");
+    expect(singleImageEngineType({
+      selectedEngine: "flux",
+      packEngineAutoSelected: true,
+      userChoseEngine: false,
+    })).toBe("vega");
     expect(singleImageEngineType({
       selectedEngine: "bria",
       packEngineAutoSelected: true,
       userChoseEngine: true,
-    })).toBe("bria");
+    })).toBe("vega");
+    expect(singleImageEngineType({
+      selectedEngine: "openai",
+      userChoseEngine: true,
+    })).toBe("vega");
+    expect(singleImageEngineType({
+      selectedEngine: "gpt-image",
+    })).toBe("vega");
+    expect(singleImageEngineType({
+      selectedEngine: "vega-lite",
+      packEngineAutoSelected: true,
+      userChoseEngine: true,
+    })).toBe("vega-lite");
+    expect(singleImageEngineType({ selectedEngine: "" })).toBe("vega");
   });
 });
 

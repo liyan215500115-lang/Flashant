@@ -3,9 +3,11 @@ export interface ShotEngineRow {
   modelVersion?: string | null;
 }
 
+const RAW_VEGA_MODEL_ID = /wand-vega/i;
+
 /**
- * The workbench selector follows the engine that actually ran the pack.
- * A Vega shot is labeled with its model id, never the FLUX.2 Pro option.
+ * The stored shot record follows the engine that actually ran.
+ * Its label may be a model id. Merchant dropdowns must not display that id.
  */
 export function workbenchEngineFromShots(shots: readonly ShotEngineRow[]): {
   engine: "vega" | "flux";
@@ -17,14 +19,15 @@ export function workbenchEngineFromShots(shots: readonly ShotEngineRow[]): {
   return { engine: "vega", label: model };
 }
 
+/** Readable dropdown text. A raw Vega model id is replaced with the product name. */
 export function workbenchEngineOptionLabel(input: {
   engine: string;
   vegaLabel?: string | null;
-  fluxLabel: string;
+  fluxLabel?: string;
 }): string {
-  if (input.engine === "vega") {
-    const label = input.vegaLabel?.trim() || "Vega";
-    return label;
-  }
-  return input.fluxLabel;
+  const provided = input.vegaLabel?.trim() || "";
+  const readable = provided && !RAW_VEGA_MODEL_ID.test(provided);
+  if (input.engine === "vega-lite") return readable ? provided : "Vega Lite";
+  if (input.engine === "vega") return readable ? provided : "Vega 1.5 Pro";
+  return input.fluxLabel ?? "";
 }
