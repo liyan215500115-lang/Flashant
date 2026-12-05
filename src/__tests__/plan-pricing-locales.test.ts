@@ -40,8 +40,13 @@ describe("plan pricing copy", () => {
       expect(messages.studio.packChargePreview).toContain("{credits}");
       expect(`${messages.generate.chargePreview} ${messages.studio.packChargePreview} ${plans.free.feature1}`).not.toMatch(/1K|2K/);
     }
-    expect(zh.landing.hero.ctaSub).toBe("每月 10 次免费额度，无需信用卡");
-    expect(en.landing.hero.ctaSub).toBe("10 free credits monthly. No credit card.");
+    expect(zh.landing.hero.ctaSub).toBe("每月 20 积分免费额度，无需信用卡");
+    expect(en.landing.hero.ctaSub).toBe("20 free credits monthly. No credit card.");
+    expect(zh.landing.hero.ctaSub).not.toContain("次");
+    for (const [, messages] of LOCALES) {
+      expect(messages.landing.hero.ctaSub).toMatch(/20/);
+      expect(messages.landing.hero.ctaSub).not.toMatch(/(^|\D)10(\D|$)/);
+    }
     expect(zh.landing.pricing.plans.free.feature1).not.toContain("次");
     expect(zh.generate.chargePreview).toContain("积分");
   });
