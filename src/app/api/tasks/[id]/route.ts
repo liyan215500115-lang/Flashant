@@ -34,6 +34,8 @@ export async function GET(
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
   }
 
+  let creditsRefunded: boolean | undefined;
+
   // ── Trigger Gemini generation on first poll ──
   if (
     task.status === "PENDING" &&
@@ -107,17 +109,17 @@ export async function GET(
 
         await db.imageProject.update({
           where: { id: task.imageProjectId },
-          data: { status: "GENERATED" },
+          data: { status: "GENERATED", errorMessage: null },
         });
       } else {
-        await reverseStoredTaskDebit(id);
+        creditsRefunded = (await reverseStoredTaskDebit(id)).reversed;
         await db.task.update({
           where: { id },
           data: { status: "FAILED", errorMessage: "No output from provider" },
         });
       }
     } catch (err) {
-      await reverseStoredTaskDebit(id);
+      creditsRefunded = (await reverseStoredTaskDebit(id)).reversed;
       await db.task.update({
         where: { id },
         data: { status: "FAILED", errorMessage: err instanceof Error ? err.message : "Unknown error" },
@@ -187,5 +189,6 @@ export async function GET(
       : null,
     poll: updatedTask.status === "PENDING" || updatedTask.status === "PROCESSING",
     nextPollMs: updatedTask.status === "PROCESSING" ? 3000 : 2000,
+    ...(typeof creditsRefunded === "boolean" ? { creditsRefunded } : {}),
   });
 }

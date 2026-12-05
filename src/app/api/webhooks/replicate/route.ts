@@ -105,8 +105,16 @@ export async function POST(req: Request) {
         s3Key: imageKey,
         status: "SUCCEEDED",
         completedAt: new Date(),
+        errorMessage: null,
       },
     });
+
+    if (task?.id) {
+      await db.task.update({
+        where: { id: task.id },
+        data: { status: "SUCCEEDED", resultUrl: imageUrl, errorMessage: null },
+      });
+    }
 
     // If all generations for this project are done, update project status
     const pendingCount = await db.generatedImage.count({
@@ -119,7 +127,7 @@ export async function POST(req: Request) {
     if (pendingCount === 0) {
       await db.imageProject.update({
         where: { id: genImage.imageProjectId },
-        data: { status: "GENERATED" },
+        data: { status: "GENERATED", errorMessage: null },
       });
     }
   } else if (status === "failed") {

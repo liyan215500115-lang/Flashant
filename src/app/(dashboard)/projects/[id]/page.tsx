@@ -51,6 +51,7 @@ import {
 } from "@/lib/generated-image-display";
 import { projectGenerationError } from "@/lib/project-fetch-error";
 import { packFailureReasonLabel } from "@/lib/generate/pack-summary";
+import { studioFailureCopy } from "@/lib/studio-generate-client";
 import { packRunViewFromImages } from "@/lib/generate/pack-run-client";
 import { loadProjectWithRetry } from "@/lib/project-load";
 import { loadProjectQuota, PROJECT_QUOTA_LOADING, type ProjectQuotaState } from "@/lib/project-quota";
@@ -266,14 +267,17 @@ export default function ProductDetailPage() {
         const data = await res.json();
 
         if (data.task.status === "SUCCEEDED" || data.task.status === "FAILED") {
-          if (data.task.status === "FAILED") {
-            const raw = typeof data.task.errorMessage === "string" ? data.task.errorMessage.trim() : "";
-            const detail = raw ? packFailureReasonLabel(raw, locale) : "";
-            const message = detail
-              ? `${t("error.generateFailed")}: ${detail}`
-              : t("error.generateFailed");
-            setError(message);
-            toast.error(message);
+          if (data.task.status === "SUCCEEDED") {
+            setError("");
+          } else if (data.task.status === "FAILED") {
+            const copy = studioFailureCopy({
+              reason: data.task.errorMessage,
+              creditsRefunded: typeof data.creditsRefunded === "boolean" ? data.creditsRefunded : null,
+              t,
+              locale,
+            });
+            setError(copy);
+            toast.error(copy);
           }
           setGeneratingIds((prev) => {
             const next = new Set(prev);

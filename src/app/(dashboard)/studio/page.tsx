@@ -18,6 +18,12 @@ import { refreshWorkbenchQuota, type QuotaSnapshot } from "@/lib/quota-display";
 import { singleImageEngineType } from "@/lib/generate/pack-engine";
 import { studioPackBasePrompt } from "@/lib/studio-pack-session";
 import { styleSelectionPatch } from "@/lib/studio/style-selection";
+import {
+  presentStudioSettlement,
+  recoverStudioGeneration,
+  studioFailureCopy,
+  type StudioProjectSnapshot,
+} from "@/lib/studio-generate-client";
 
 interface ProductImage {
   id: string;
@@ -224,31 +230,49 @@ export default function StudioPage() {
         try {
           const res = await fetch(`/api/tasks/${taskId}`);
           const data = await res.json();
-          if (data.result?.url) {
-            const preview = { id: data.result.id, url: data.result.url, promptUsed: prompt };
-            setLatestImage(preview);
-            setGenerationHistory((prev) => {
-              const next = [preview, ...prev.filter((h) => h.id !== preview.id)];
-              return next.slice(0, 12);
-            });
+          if (data.result?.url || data.task?.status === "SUCCEEDED") {
+            if (data.result?.url) {
+              const preview = { id: data.result.id, url: data.result.url, promptUsed: prompt };
+              setLatestImage(preview);
+              setGenerationHistory((prev) => {
+                const next = [preview, ...prev.filter((h) => h.id !== preview.id)];
+                return next.slice(0, 12);
+              });
+              toast.success(t("generate.success"));
+              refreshQuota("settle");
+            }
+            setGenerationError("");
             setIsGenerating(false);
-            toast.success(t("generate.success"));
-            refreshQuota("settle");
             return;
           }
           if (data.task?.status === "FAILED") {
-            setGenerationError(data.task.errorMessage || t("error.generateFailed"));
-            toast.error(data.task.errorMessage || t("error.generateFailed"));
+            const copy = studioFailureCopy({
+              reason: data.task.errorMessage,
+              creditsRefunded: typeof data.creditsRefunded === "boolean" ? data.creditsRefunded : null,
+              t,
+              locale,
+            });
+            setGenerationError(copy);
+            toast.error(copy);
             setIsGenerating(false);
             return;
           }
           if (data.poll) { pollTimerRef.current = setTimeout(() => { poll(); }, data.nextPollMs ?? 3000); }
           else { setIsGenerating(false); }
-        } catch { setIsGenerating(false); }
+        } catch {
+          if (polls < MAX_POLLS) {
+            pollTimerRef.current = setTimeout(() => { poll(); }, 3000);
+            return;
+          }
+          const copy = t("error.generateUnchecked");
+          setGenerationError(copy);
+          toast.error(copy);
+          setIsGenerating(false);
+        }
       };
       poll();
     },
-    [prompt]
+    [prompt, t, locale, refreshQuota]
   );
 
   async function handleGenerate() {
@@ -259,6 +283,54 @@ export default function StudioPage() {
 
     setIsGenerating(true);
     setGenerationError("");
+    const startedAt = Date.now();
+
+    const showFailure = (copy: string) => {
+      setGenerationError(copy);
+      toast.error(copy);
+    };
+
+    const showRecoveredImage = (image: { id: string; url: string; promptUsed?: string }) => {
+      const preview = { id: image.id, url: image.url, promptUsed: image.promptUsed || prompt };
+      setLatestImage(preview);
+      setGenerationHistory((prev) => {
+        const next = [preview, ...prev.filter((item) => item.id !== preview.id)];
+        return next.slice(0, 12);
+      });
+      setGenerationError("");
+      toast.success(t("generate.success"));
+      refreshQuota("settle");
+    };
+
+    const loadSnapshot = async (): Promise<StudioProjectSnapshot | null> => {
+      const response = await fetch(`/api/products/${pid}`);
+      if (!response.ok) throw new Error("Failed to fetch");
+      const body = await response.json();
+      return body?.project ?? null;
+    };
+
+    const reconcile = async (
+      response: { message?: string | null; error?: string | null; creditsRefunded?: boolean | null; taskId?: string } | null,
+    ) => {
+      const settled = await recoverStudioGeneration({
+        startedAt,
+        fetchProject: loadSnapshot,
+        timeoutMs: response ? 0 : 180_000,
+        untilDeadline: !response,
+      });
+      if (settled.outcome === "success") {
+        showRecoveredImage(settled.image);
+        setIsGenerating(false);
+        return;
+      }
+      if (settled.outcome === "pending" && settled.taskId) {
+        pollTask(settled.taskId);
+        return;
+      }
+      const presented = presentStudioSettlement({ settled, response, t, locale });
+      showFailure(presented.banner);
+      setIsGenerating(false);
+    };
 
     try {
       const res = await fetch("/api/generate", {
@@ -278,29 +350,31 @@ export default function StudioPage() {
           referenceImageUrl: styleReferenceUrl || undefined,
         }),
       });
-      const data = await res.json();
-      if (data.status === "succeeded") {
-        const urls: Array<{ id: string; url: string }> = data.urls ?? (data.url ? [{ id: data.generatedImageId, url: data.url }] : []);
-        const newPreviews = urls.map((u, i) => ({ id: u.id, url: u.url, promptUsed: prompt }));
-        if (newPreviews.length > 0) {
-          setLatestImage(newPreviews[0]);
-          setGenerationHistory((prev) => {
-            const ids = new Set(newPreviews.map((p) => p.id));
-            const next = [...newPreviews, ...prev.filter((h) => !ids.has(h.id))];
-            return next.slice(0, 12);
-          });
-        }
-        toast.success(`Generated ${newPreviews.length} image${newPreviews.length > 1 ? "s" : ""}`);
+      const data = await res.json().catch(() => null);
+      const urls: Array<{ id: string; url: string }> = data?.status === "succeeded"
+        ? (data.urls ?? (data.url ? [{ id: data.generatedImageId, url: data.url }] : []))
+        : [];
+      if (data?.status === "succeeded" && urls.length > 0) {
+        const newPreviews = urls.map((u) => ({ id: u.id, url: u.url, promptUsed: prompt }));
+        setLatestImage(newPreviews[0]);
+        setGenerationHistory((prev) => {
+          const ids = new Set(newPreviews.map((p) => p.id));
+          const next = [...newPreviews, ...prev.filter((h) => !ids.has(h.id))];
+          return next.slice(0, 12);
+        });
+        setGenerationError("");
+        toast.success(t("generate.success"));
         refreshQuota("settle");
-      } else if (data.taskId) {
+      } else if (data?.taskId && data.error !== "generation_failed") {
         pollTask(data.taskId);
         return; // polling manages its own setIsGenerating(false)
-      } else if (data.error) {
-        setGenerationError(data.message || data.error);
-        toast.error(data.message || data.error);
+      } else {
+        await reconcile(data);
+        return;
       }
-    } catch (e) {
-      setGenerationError(e instanceof Error ? e.message : "Network failed");
+    } catch {
+      await reconcile(null);
+      return;
     }
     setIsGenerating(false);
   }

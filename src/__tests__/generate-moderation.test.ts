@@ -165,6 +165,18 @@ describe("POST /api/generate moderation gate", () => {
     expect(chargeMock.mock.calls[0][0].idempotencyKey).toMatch(/^debit:/);
   });
 
+  it("clears a leftover errorMessage when the image succeeds", async () => {
+    fetchMock.mockResolvedValue(moderationResponse("allow"));
+    const res = await generatePost(post("http://localhost/api/generate", body));
+    expect(res.status).toBe(200);
+    const taskWrite = dbMock.task.update.mock.calls.find((call) => call[0].data?.status === "SUCCEEDED");
+    expect(taskWrite?.[0].data.errorMessage).toBeNull();
+    const projectWrite = dbMock.imageProject.update.mock.calls.find((call) => call[0].data?.status === "GENERATED");
+    expect(projectWrite?.[0].data.errorMessage).toBeNull();
+    const imageWrite = dbMock.generatedImage.update.mock.calls.find((call) => call[0].data?.status === "SUCCEEDED");
+    expect(imageWrite?.[0].data.errorMessage).toBeNull();
+  });
+
   it("does not call the model on deny or flag", async () => {
     for (const decision of ["deny", "flag"]) {
       vi.clearAllMocks();
@@ -264,7 +276,8 @@ describe("POST /api/generate moderation gate", () => {
     expect(failed.status).toBe(500);
     const json = await failed.json();
     expect(json.creditsRefunded).toBe(true);
-    expect(json.message).toContain("refunded");
+    expect(json.message).toBe("model down");
+    expect(json.message).not.toContain("Generation credits were refunded");
     expect(refundMock).toHaveBeenCalledWith(expect.objectContaining({ transactionId: "cct_fail" }));
   });
 
