@@ -1,31 +1,25 @@
+import { PRODUCT_UPLOAD_KIND } from "@/lib/upload-kind";
+
 export async function uploadImageBlob(
   blob: Blob,
   fileName: string
 ): Promise<{ s3Key: string; publicUrl: string }> {
   const mimeType = blob.type || "image/png";
-  const file = new File([blob], fileName, { type: mimeType });
-  const urlRes = await fetch(
-    `/api/upload-url?fileName=${encodeURIComponent(fileName)}&mimeType=${encodeURIComponent(mimeType)}`
-  );
-  if (!urlRes.ok) throw new Error("Failed to get upload URL");
-  const config = await urlRes.json();
-
-  if (config.mode === "local") {
-    const formData = new FormData();
-    formData.append("file", file);
-    const localRes = await fetch("/api/upload-url", { method: "POST", body: formData });
-    if (!localRes.ok) throw new Error("Upload failed");
-    const localData = await localRes.json();
-    return { s3Key: localData.s3Key, publicUrl: localData.publicUrl };
+  const file = blob instanceof File ? blob : new File([blob], fileName, { type: mimeType });
+  const formData = new FormData();
+  formData.append("file", file);
+  // Server stores this under the products/ prefix, including avatars.
+  formData.append("kind", PRODUCT_UPLOAD_KIND);
+  const res = await fetch("/api/upload-url", { method: "POST", body: formData });
+  if (!res.ok) throw new Error("Upload failed");
+  const data = (await res.json()) as { s3Key?: unknown; publicUrl?: unknown };
+  if (typeof data.publicUrl !== "string" || data.publicUrl.length === 0) {
+    throw new Error("Upload failed");
   }
-
-  const uploadRes = await fetch(config.uploadUrl, {
-    method: "PUT",
-    body: file,
-    headers: { "Content-Type": mimeType },
-  });
-  if (!uploadRes.ok) throw new Error(`Upload failed (${uploadRes.status})`);
-  return { s3Key: config.s3Key, publicUrl: config.publicUrl };
+  if (typeof data.s3Key !== "string" || data.s3Key.length === 0) {
+    throw new Error("Upload failed");
+  }
+  return { s3Key: data.s3Key, publicUrl: data.publicUrl };
 }
 
 export async function saveGeneratedImage(

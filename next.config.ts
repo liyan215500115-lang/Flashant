@@ -7,6 +7,11 @@ const withNextIntl = createNextIntlPlugin("./src/i18n.ts");
 const isVercel = process.env.VERCEL === "1";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Product photos POST through src/proxy.ts, which buffers the body.
+    // The default 10MB cap would truncate a file the UI still accepts (20MB).
+    proxyClientMaxBodySize: "22mb",
+  },
   // standalone output for Docker self-hosting; default output for Vercel
   ...(!isVercel && { output: "standalone" }),
   outputFileTracingIncludes: FONT_TRACE_INCLUDES,

@@ -85,6 +85,16 @@ describe("same-origin logo upload", () => {
     expect(create.mock.calls[0][0].data.logoUrl).toBe("https://cdn.example/brand-logos/logo.png");
   });
 
+  it("keeps an explicit logo kind on the publicUrl-only response", async () => {
+    const res = await uploadPost(formRequest({ file: logoFile(), kind: "logo" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ publicUrl: "https://cdn.example/brand-logos/logo.png" });
+    expect(body.uploadUrl).toBeUndefined();
+    expect(uploadBuffer.mock.calls[0][2]).toBe("brand-logos/");
+    expect(createUploadUrl).not.toHaveBeenCalled();
+  });
+
   it("stores a replacement logo file with uploadBuffer on preset update", async () => {
     const res = await updatePreset(formRequest({
       logo: logoFile(),
@@ -95,5 +105,93 @@ describe("same-origin logo upload", () => {
     expect(uploadBuffer).toHaveBeenCalledTimes(1);
     expect(saveFileLocally).not.toHaveBeenCalled();
     expect(update.mock.calls[0][0].data.logoUrl).toBe("https://cdn.example/brand-logos/logo.png");
+  });
+});
+
+describe("same-origin product, accessory, and avatar upload", () => {
+  const previousPrefix = process.env.S3_UPLOAD_PREFIX;
+
+  function restorePrefix() {
+    if (previousPrefix === undefined) delete process.env.S3_UPLOAD_PREFIX;
+    else process.env.S3_UPLOAD_PREFIX = previousPrefix;
+  }
+
+  beforeEach(() => {
+    delete process.env.S3_UPLOAD_PREFIX;
+    uploadBuffer.mockResolvedValue({
+      s3Key: "products/abc.png",
+      publicUrl: "https://cdn.example/products/abc.png",
+    });
+  });
+
+  afterEach(() => {
+    restorePrefix();
+  });
+
+  it("writes the file with uploadBuffer under products/ and returns the object key", async () => {
+    const res = await uploadPost(formRequest({ file: logoFile(), kind: "product" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({
+      publicUrl: "https://cdn.example/products/abc.png",
+      s3Key: "products/abc.png",
+    });
+    expect(body.uploadUrl).toBeUndefined();
+    expect(uploadBuffer).toHaveBeenCalledTimes(1);
+    expect(uploadBuffer.mock.calls[0][0]).toBeInstanceOf(Buffer);
+    expect(uploadBuffer.mock.calls[0][1]).toBe("image/png");
+    expect(uploadBuffer.mock.calls[0][2]).toBe("products/");
+    expect(createUploadUrl).not.toHaveBeenCalled();
+    expect(saveFileLocally).not.toHaveBeenCalled();
+  });
+
+  it("uses S3_UPLOAD_PREFIX when it is set, and does not invent an avatars prefix", async () => {
+    process.env.S3_UPLOAD_PREFIX = "tenant/products/";
+    uploadBuffer.mockResolvedValue({
+      s3Key: "tenant/products/abc.png",
+      publicUrl: "https://cdn.example/tenant/products/abc.png",
+    });
+    const res = await uploadPost(formRequest({ file: logoFile(), kind: "product" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      publicUrl: "https://cdn.example/tenant/products/abc.png",
+      s3Key: "tenant/products/abc.png",
+    });
+    expect(uploadBuffer.mock.calls[0][2]).toBe("tenant/products/");
+    expect(String(uploadBuffer.mock.calls[0][2])).not.toContain("avatars/");
+  });
+
+  it("accepts jpeg and webp and rejects a kind or mime outside the upload path", async () => {
+    const jpeg = new File([Uint8Array.from([1])], "photo.jpg", { type: "image/jpg" });
+    const jpegRes = await uploadPost(formRequest({ file: jpeg, kind: "product" }));
+    expect(jpegRes.status).toBe(200);
+    expect(uploadBuffer.mock.calls[0][1]).toBe("image/jpeg");
+
+    uploadBuffer.mockClear();
+    const webp = new File([Uint8Array.from([1])], "photo.webp", { type: "image/webp" });
+    const webpRes = await uploadPost(formRequest({ file: webp, kind: "product" }));
+    expect(webpRes.status).toBe(200);
+    expect(uploadBuffer.mock.calls[0][1]).toBe("image/webp");
+
+    uploadBuffer.mockClear();
+    const gif = new File([Uint8Array.from([1])], "anim.gif", { type: "image/gif" });
+    const gifRes = await uploadPost(formRequest({ file: gif, kind: "product" }));
+    expect(gifRes.status).toBe(400);
+    expect(uploadBuffer).not.toHaveBeenCalled();
+
+    const kindRes = await uploadPost(formRequest({ file: logoFile(), kind: "avatars" }));
+    expect(kindRes.status).toBe(400);
+    expect(uploadBuffer).not.toHaveBeenCalled();
+    expect(createUploadUrl).not.toHaveBeenCalled();
+  });
+
+  it("keeps local product uploads on saveFileLocally and still returns s3Key", async () => {
+    hasS3.value = false;
+    const res = await uploadPost(formRequest({ file: logoFile(), kind: "product" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ s3Key: "/uploads/logo.png", publicUrl: "/uploads/logo.png" });
+    expect(saveFileLocally).toHaveBeenCalledTimes(1);
+    expect(uploadBuffer).not.toHaveBeenCalled();
+    expect(createUploadUrl).not.toHaveBeenCalled();
   });
 });
