@@ -685,7 +685,7 @@ describe("output size", () => {
     expect(providersRequested().every((name) => name === "vega")).toBe(true);
   });
 
-  it("fits vertical selling-points into the selected tier and keeps packs on Vega 1.5 Pro", async () => {
+  it("fits vertical selling-points into the selected tier and leaves an unspecified pack on Vega 1.5 Pro", async () => {
     stubVegaEnv();
     getProviderMock.mockImplementation((name?: string) => {
       if (name === "vega") return { createPrediction, getPrediction, model: "wand-vega-image-1.5-pro" };

@@ -14,7 +14,7 @@ export function packWorkbenchEngine(input: {
   return { engine: "vega", label: fromProvider || fromConfig || "wand-vega-image-1.5-pro" };
 }
 
-/** Always-visible merchant engines. Packs stay on `vega`; single-image may use either. */
+/** Always-visible merchant engines. Single images and pack shots both use Vega 1.5 Pro (`vega`) or Vega Lite (`vega-lite`). */
 export const MERCHANT_ENGINE_OPTIONS = [
   { value: "vega", labelKey: "generate.engineVega" },
   { value: "vega-lite", labelKey: "generate.engineVegaLite" },
