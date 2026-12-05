@@ -162,7 +162,11 @@ describe("recommended pack Vega routing", () => {
 
     expect(providersRequested()).toContain("vega");
     expect(providersRequested()).not.toContain("vega-lite");
-    const shotProviders = providersRequested().filter((name) => name !== "flux");
+    expect(providersRequested()).not.toContain("flux");
+    expect(providersRequested()).not.toContain("openai");
+    expect(providersRequested()).not.toContain("gpt-image");
+    expect(providersRequested()).not.toContain("bria");
+    const shotProviders = providersRequested();
     expect(shotProviders.length).toBeGreaterThan(0);
     expect(shotProviders.every((name) => name === "vega")).toBe(true);
 
@@ -192,52 +196,45 @@ describe("recommended pack Vega routing", () => {
     expect(inputs.find((input) => input.prompt.includes("color_variants shot"))?.referenceImageUrl).toBe(portrait);
   });
 
-  it("falls back to flux when the Vega env vars are missing or the endpoint is incomplete", async () => {
+  it("fails clearly when Vega is missing or not registered and does not call another engine", async () => {
     const missing = await generatePost(post({
       ...recommendedPack(),
       detailTypes: [{ key: "lifestyle", prompt: "lifestyle shot" }],
     }));
-    expect(missing.status).toBe(200);
-    expect(providersRequested()).not.toContain("vega");
-    expect(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.aiProvider).toBe("flux");
+    expect(missing.status).toBe(400);
+    const missingJson = await missing.json();
+    expect(missingJson.error).toBe("engine_unavailable");
+    expect(missingJson.message).toContain("Vega 1.5 Pro");
+    expect(missingJson.message).not.toMatch(/flux|openai|bria|gpt-image/i);
+    expect(providersRequested().filter((name) => name !== "vega")).toEqual([]);
+    expect(vi.mocked(db.generatedImage.create)).not.toHaveBeenCalled();
+    expect(createPrediction).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
     allowModeration();
     stubVegaEnv();
-    vi.stubEnv("TENCENT_MAAS_BASE_URL", "tokenhub.example.test");
-    const incomplete = await generatePost(post({
-      ...recommendedPack(),
-      detailTypes: [{ key: "flatlay", prompt: "flatlay shot" }],
-    }));
-    expect(incomplete.status).toBe(200);
-    expect(providersRequested()).not.toContain("vega");
-    expect(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.aiProvider).toBe("flux");
-  });
-
-  it("falls back to flux when Vega is configured but not registered", async () => {
-    stubVegaEnv();
-    const res = await generatePost(post({
+    const unregistered = await generatePost(post({
       ...recommendedPack(),
       detailTypes: [{ key: "in_use", prompt: "in_use shot" }],
     }));
-    expect(res.status).toBe(200);
+    expect(unregistered.status).toBe(400);
+    const unregisteredJson = await unregistered.json();
+    expect(unregisteredJson.message).toContain("Vega 1.5 Pro");
     expect(providersRequested()).toContain("vega");
-    expect(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.aiProvider).toBe("flux");
-    expect(createPrediction).toHaveBeenCalled();
+    expect(providersRequested()).not.toContain("flux");
+    expect(providersRequested()).not.toContain("openai");
+    expect(createPrediction).not.toHaveBeenCalled();
+    expect(vi.mocked(db.generatedImage.create)).not.toHaveBeenCalled();
   });
 
-  it("keeps selling_points on the OpenAI path when Vega is configured", async () => {
+  it("sends selling_points, compare, and size to Vega 1.5 Pro when it is registered", async () => {
     stubVegaEnv();
-    const openaiCreate = vi.fn(async () => ({
-      predictionId: "oa_1",
-      status: "succeeded",
-      outputs: [{ url: "https://cdn.example/text.png" }],
-    }));
+    const openaiCreate = vi.fn();
     const fluxCreate = vi.fn();
     getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega") return { createPrediction, getPrediction, model: "wand-vega-image-1.5-pro" };
       if (name === "openai") return { createPrediction: openaiCreate, getPrediction };
       if (name === "flux") return { createPrediction: fluxCreate, getPrediction };
-      if (name === "vega") return { createPrediction, getPrediction };
       throw new Error(`unexpected ${name}`);
     });
 
@@ -252,31 +249,95 @@ describe("recommended pack Vega routing", () => {
       ],
     }));
     expect(res.status).toBe(200);
-    expect(openaiCreate).toHaveBeenCalledTimes(3);
+    expect(createPrediction).toHaveBeenCalledTimes(3);
+    expect(openaiCreate).not.toHaveBeenCalled();
     expect(fluxCreate).not.toHaveBeenCalled();
-    expect(createPrediction).not.toHaveBeenCalled();
     const rows = vi.mocked(db.generatedImage.create).mock.calls.map((call) => call[0].data);
-    expect(rows.map((row: { aiProvider: string }) => row.aiProvider)).toEqual(["openai", "openai", "openai"]);
-    expect(rows.every((row: { modelVersion?: string }) => row.modelVersion === "gpt-image-2")).toBe(true);
-    expect(rows.some((row: { modelVersion?: string }) => row.modelVersion === "wand-vega-image-1.5-pro")).toBe(false);
+    expect(rows.map((row: { aiProvider: string }) => row.aiProvider)).toEqual(["vega", "vega", "vega"]);
+    expect(rows.every((row: { modelVersion?: string }) => row.modelVersion === "wand-vega-image-1.5-pro")).toBe(true);
+    expect(rows.some((row: { modelVersion?: string }) => row.modelVersion === "gpt-image-2")).toBe(false);
   });
 
-  it("does not move a single-image request onto Vega", async () => {
+  it("defaults a single-image request to Vega 1.5 Pro", async () => {
     stubVegaEnv();
+    const vegaCreate = vi.fn(async () => ({
+      predictionId: "vega_1",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/out.png" }],
+    }));
     getProviderMock.mockImplementation((name?: string) => {
-      if (name === "vega") throw new Error("single image must not ask for vega");
-      return { createPrediction, getPrediction };
+      if (name === "vega") return { createPrediction: vegaCreate, getPrediction, model: "wand-vega-image-1.5-pro" };
+      throw new Error(`${name} must not run this single image`);
     });
     const res = await generatePost(post({
       imageProjectId: "proj_1",
       productImageId: "img_1",
       prompt: "a red ceramic mug on an oak desk",
       numOutputs: 1,
-      engineType: "flux",
     }));
     expect(res.status).toBe(200);
-    expect(providersRequested()).toContain("flux");
-    expect(providersRequested()).not.toContain("vega");
+    expect(vegaCreate).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(db.task.create).mock.calls[0][0].data.engineType).toBe("vega");
+    expect(providersRequested()).toEqual(["vega"]);
+  });
+
+  it("uses Vega Lite for a single image only when that engine is selected", async () => {
+    stubVegaEnv();
+    const liteCreate = vi.fn(async () => ({
+      predictionId: "lite_1",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/lite.png" }],
+    }));
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega-lite") return { createPrediction: liteCreate, getPrediction, model: "wand-vega-image-lite" };
+      throw new Error(`${name} must not run this single image`);
+    });
+    const res = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      prompt: "a red ceramic mug on an oak desk",
+      numOutputs: 1,
+      engineType: "vega-lite",
+    }));
+    expect(res.status).toBe(200);
+    expect(liteCreate).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(db.task.create).mock.calls[0][0].data.engineType).toBe("vega-lite");
+    expect(providersRequested()).toEqual(["vega-lite"]);
+  });
+
+  it("fails a single image clearly when the selected Vega variant is not registered", async () => {
+    const pro = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      prompt: "a red ceramic mug on an oak desk",
+      numOutputs: 1,
+    }));
+    expect(pro.status).toBe(400);
+    const proJson = await pro.json();
+    expect(proJson.error).toBe("engine_unavailable");
+    expect(proJson.message).toContain("Vega 1.5 Pro");
+    expect(proJson.message).not.toMatch(/flux|openai|bria|gpt-image/i);
+    expect(createPrediction).not.toHaveBeenCalled();
+    expect(providersRequested().filter((name) => name !== "vega")).toEqual([]);
+
+    vi.clearAllMocks();
+    allowModeration();
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega-lite") throw new Error("lite not registered");
+      return { createPrediction, getPrediction };
+    });
+    const lite = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      prompt: "a red ceramic mug on an oak desk",
+      numOutputs: 1,
+      engineType: "vega-lite",
+    }));
+    expect(lite.status).toBe(400);
+    const liteJson = await lite.json();
+    expect(liteJson.message).toContain("Vega Lite");
+    expect(createPrediction).not.toHaveBeenCalled();
+    expect(providersRequested()).toEqual(["vega-lite"]);
   });
 
   it("polls an in-flight Vega shot and refunds only that shot when it fails", async () => {

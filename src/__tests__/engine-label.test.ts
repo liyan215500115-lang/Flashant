@@ -4,7 +4,7 @@ import { workbenchEngineFromShots, workbenchEngineOptionLabel } from "@/lib/gene
 const FLUX = "FLUX.2 Pro（推荐）";
 
 describe("workbench engine label", () => {
-  it("labels a Vega pack with the model that was called", () => {
+  it("keeps the called model id on the shot record and does not show it as the option", () => {
     const selection = workbenchEngineFromShots([
       { aiProvider: "vega", modelVersion: "wand-vega-image-1.5-pro" },
       { aiProvider: "vega", modelVersion: "wand-vega-image-1.5-pro" },
@@ -15,9 +15,19 @@ describe("workbench engine label", () => {
       vegaLabel: selection.label,
       fluxLabel: FLUX,
     });
-    expect(shown).toBe("wand-vega-image-1.5-pro");
-    expect(shown).not.toContain("FLUX.2");
-    expect(shown).not.toContain("推荐");
+    expect(shown).toBe("Vega 1.5 Pro");
+    expect(shown).not.toContain("wand-vega");
+    expect(shown).not.toContain("FLUX");
+    expect(workbenchEngineOptionLabel({
+      engine: "vega",
+      vegaLabel: "Vega 1.5 Pro（推荐）",
+      fluxLabel: FLUX,
+    })).toBe("Vega 1.5 Pro（推荐）");
+    expect(workbenchEngineOptionLabel({
+      engine: "vega-lite",
+      vegaLabel: "wand-vega-image-lite",
+      fluxLabel: FLUX,
+    })).toBe("Vega Lite");
   });
 
   it("keeps the flux label when the shot did not use Vega", () => {

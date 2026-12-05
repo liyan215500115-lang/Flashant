@@ -47,9 +47,11 @@ vi.mock("@/lib/creem/credits-runtime", () => ({
   localPlanTier: vi.fn(async () => "FREE"),
 }));
 vi.mock("@/lib/ai/registry", () => ({
-  getProvider: (name?: string) => name === "openai"
-    ? { createPrediction: openaiCreate, getPrediction: vi.fn() }
-    : { createPrediction: fluxCreate, getPrediction: vi.fn() },
+  getProvider: (name?: string) => {
+    if (name === "vega") return { createPrediction: fluxCreate, getPrediction: vi.fn() };
+    if (name === "openai") return { createPrediction: openaiCreate, getPrediction: vi.fn() };
+    throw new Error(`${name ?? "default"} must not run a pack shot`);
+  },
 }));
 vi.mock("@/lib/s3", () => ({
   getSignedGetUrl: vi.fn(async () => "https://cdn.example/signed.jpg"),
@@ -138,9 +140,9 @@ describe("poster versions stay beside the unlettered pack", () => {
     const res = await generateDetailPack(posterInput("selling_points"));
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(openaiCreate).toHaveBeenCalledTimes(1);
-    expect(fluxCreate).not.toHaveBeenCalled();
-    const prompt = String(openaiCreate.mock.calls[0][0].prompt);
+    expect(fluxCreate).toHaveBeenCalledTimes(1);
+    expect(openaiCreate).not.toHaveBeenCalled();
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain(TITLE);
     expect(prompt).not.toContain("AMBER");
     expect(prompt).not.toContain("开盖可用");
@@ -204,6 +206,7 @@ describe("poster versions stay beside the unlettered pack", () => {
     const emptyJson = await empty.json();
     expect(emptyJson.generated).toHaveLength(1);
     expect(emptyJson.posters).toEqual([]);
-    expect(String(openaiCreate.mock.calls.at(-1)?.[0].prompt)).not.toContain(TITLE);
+    expect(openaiCreate).not.toHaveBeenCalled();
+    expect(String(fluxCreate.mock.calls.at(-1)?.[0].prompt)).not.toContain(TITLE);
   });
 });

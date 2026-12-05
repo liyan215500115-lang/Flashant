@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { loadProjectWithRetry } from "@/lib/project-load";
 import { restoreStudioSession, studioDetailPanelVisible } from "@/lib/studio-session";
 import { refreshWorkbenchQuota, type QuotaSnapshot } from "@/lib/quota-display";
-import { packWorkbenchEngine, singleImageEngineType } from "@/lib/generate/pack-engine";
+import { singleImageEngineType } from "@/lib/generate/pack-engine";
 import { studioPackBasePrompt } from "@/lib/studio-pack-session";
 
 interface ProductImage {
@@ -55,10 +55,7 @@ export default function StudioPage() {
   const [activeStyle, setActiveStyle] = useState<string | null>(null);
   const [productName, setProductName] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [engineType, setEngineType] = useState("flux");
-  const [vegaModelLabel, setVegaModelLabel] = useState("");
-  const packEngineAuto = useRef(false);
-  const engineTouched = useRef(false);
+  const [engineType, setEngineType] = useState("vega");
   const [targetPlatform, setTargetPlatform] = useState("SHOPIFY");
   const [targetLanguage, setTargetLanguage] = useState("en");
   const [brandPresetId, setBrandPresetId] = useState<string | null>(null);
@@ -154,29 +151,6 @@ export default function StudioPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/generate/pack-engine")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: { engine?: string; modelVersion?: string | null } | null) => {
-        if (cancelled || !data) return;
-        const selection = packWorkbenchEngine({
-          vegaConfigured: data.engine === "vega",
-          providerModel: data.modelVersion,
-          configuredModel: data.modelVersion,
-        });
-        if (selection.engine !== "vega" || !selection.label) return;
-        packEngineAuto.current = true;
-        if (engineTouched.current) return;
-        setEngineType("vega");
-        setVegaModelLabel(selection.label);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
     refreshQuota();
     if (existingId) {
       // A projectId that arrives after the first paint must still restore this
@@ -217,7 +191,6 @@ export default function StudioPage() {
         if (session.productName) setProductName(session.productName);
         if (session.engine.engine === "vega") {
           setEngineType("vega");
-          setVegaModelLabel(session.engine.label);
         }
         setLatestImage(session.latestImage);
         setGenerationHistory(session.generationHistory);
@@ -295,11 +268,7 @@ export default function StudioPage() {
           prompt,
           title: productName,
           numOutputs: 1,
-          engineType: singleImageEngineType({
-            selectedEngine: engineType,
-            packEngineAutoSelected: packEngineAuto.current,
-            userChoseEngine: engineTouched.current,
-          }),
+          engineType: singleImageEngineType({ selectedEngine: engineType }),
           targetPlatform,
           targetLanguage,
           brandPresetId: brandPresetId || undefined,
@@ -373,7 +342,6 @@ export default function StudioPage() {
               prompt={prompt}
               productName={productName}
               engineType={engineType}
-              vegaModelLabel={vegaModelLabel}
               targetPlatform={targetPlatform}
               targetLanguage={targetLanguage}
               brandPresetId={brandPresetId}
@@ -384,11 +352,7 @@ export default function StudioPage() {
               accessoryImages={accessoryImages}
               onPromptChange={setPrompt}
               onProductNameChange={handleProductNameChange}
-              onEngineChange={(engine) => {
-                engineTouched.current = true;
-                packEngineAuto.current = false;
-                setEngineType(engine);
-              }}
+              onEngineChange={setEngineType}
               resolveProjectId={ensureProject}
               onPlatformChange={(p) => {
                 setTargetPlatform(p);
@@ -399,10 +363,6 @@ export default function StudioPage() {
               onBrandPresetChange={setBrandPresetId}
               onStyleChange={(key, prompt) => { setActiveStyle(key); setPrompt(prompt); }}
               onStyleReferenceChange={setStyleReferenceUrl}
-              onStyleReferenceUploaded={() => {
-                engineTouched.current = true;
-                setEngineType("flux");
-              }}
               onGenerate={handleGenerate}
             />
           )}
@@ -449,12 +409,6 @@ export default function StudioPage() {
               initialResults={loadedDetailResults}
               initialFailures={loadedDetailFailures}
               initialSummary={loadedPackSummary}
-              onEngineResolved={(selection) => {
-                if (selection.engine === "vega") {
-                  setEngineType("vega");
-                  setVegaModelLabel(selection.label);
-                }
-              }}
               onViewShot={(shot) => {
                 setLatestImage(shot);
                 setGenerationHistory((prev) => {

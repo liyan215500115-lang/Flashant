@@ -678,6 +678,8 @@
     "unlimited": "Unlimited",
     "historyLabel": "History ({count})",
     "engineLabel": "AI Engine",
+    "engineVega": "Vega 1.5 Pro (Recommended)",
+    "engineVegaLite": "Vega Lite",
     "engineFlux": "FLUX.2 Pro (Recommended)",
     "engineBria": "Bria · Product background swap",
     "engineGptImage": "GPT Image 2 · Text-only ($0.03)",

@@ -16,6 +16,7 @@ import {
   screenGenerationPrompts,
 } from "@/lib/creem/moderation";
 import { sharedStaticPromptFragments } from "@/lib/creem/static-fragments";
+import { vegaVariantUnavailableMessage } from "@/lib/generate/pack-engine";
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -54,6 +55,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ results, message: `${results.length} tasks created` });
   }
 
+  const selectedEngine = typeof engineType === "string" && engineType.trim() ? engineType.trim() : "vega";
+  let provider;
+  try {
+    provider = getProvider(selectedEngine);
+  } catch {
+    const readable = vegaVariantUnavailableMessage(selectedEngine);
+    return NextResponse.json(
+      readable
+        ? { error: "engine_unavailable", message: readable }
+        : { error: "engine_unavailable", message: `AI engine "${selectedEngine}" is not available` },
+      { status: 400 },
+    );
+  }
+
   const moderation = await screenGenerationPrompts({
     userId,
     prompts: promptsForModeration({ prompt }, sharedStaticPromptFragments()),
@@ -78,7 +93,6 @@ export async function POST(req: Request) {
     hold = charged.hold;
   }
 
-  const provider = getProvider(engineType || "flux");
   const promptText = prompt || "Professional product photography";
   let started = 0;
 
@@ -88,7 +102,7 @@ export async function POST(req: Request) {
         imageProjectId,
         productImageId: item.productImageId,
         promptTemplateId: promptTemplateId ?? null,
-        engineType: engineType ?? "flux",
+        engineType: selectedEngine,
         status: "PENDING",
       },
     });
@@ -110,7 +124,7 @@ export async function POST(req: Request) {
           s3Key: "pending",
           url: "",
           promptUsed: promptText,
-          aiProvider: engineType ?? "flux",
+          aiProvider: selectedEngine,
           status: "PROCESSING",
           webhookId: pred.predictionId,
           generationMeta: hold

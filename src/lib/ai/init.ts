@@ -34,7 +34,7 @@ export function initProviders(): void {
     // ── Backup img2img engine: bria/generate-background ──
     // Purpose-built for e-commerce product photography (preserves the product, renders a
     // new background from bg_prompt). Verified good fit for the core flow and likely
-    // cheaper than flux-2-pro. Exposed in the UI as a selectable "商品图专用" engine.
+    // cheaper than flux-2-pro. Registered for explicit requests. Not offered in the merchant engine list.
     try {
       registerProvider("bria", createBriaProvider());
     } catch {
@@ -74,9 +74,9 @@ export function initProviders(): void {
     }
   }
 
-  // Recommended detail packs use Vega when every TokenHub setting is present.
+  // Merchant packs use the registered `vega` engine (Vega 1.5 Pro) and do not fall back.
+  // Single-image generation and 一键闪象 use `vega`, or `vega-lite` when that option is selected.
   // These four names are production-only. Do not copy production values onto Preview.
-  // Single-image generation and 一键闪象 keep their own engine selection.
   try {
     registerTencentVegaProviders(registerProvider);
   } catch {

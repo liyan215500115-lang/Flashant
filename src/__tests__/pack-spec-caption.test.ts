@@ -13,8 +13,9 @@ const { getProviderMock, openaiCreate, fluxCreate, uploadBuffer, fetchImageBuffe
     fetchImageBuffer: vi.fn(),
     storage: { enabled: false },
     getProviderMock: vi.fn((name?: string) => {
+      if (name === "vega") return { createPrediction: fluxCreate, getPrediction: vi.fn() };
       if (name === "openai") return { createPrediction: openaiCreate, getPrediction: vi.fn() };
-      return { createPrediction: fluxCreate, getPrediction: vi.fn() };
+      throw new Error(`${name ?? "default"} must not run a pack shot`);
     }),
   };
 });
@@ -178,7 +179,7 @@ describe("info-shot spec captions", () => {
     storage.enabled = true;
     const res = await generateDetailPack(sellingShot());
     expect(res.status).toBe(200);
-    const prompt = String(openaiCreate.mock.calls[0][0].prompt);
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain(SPEC);
     expect(prompt).not.toContain("请写成大字");
     expect(prompt).not.toContain("soft studio light");
@@ -186,7 +187,7 @@ describe("info-shot spec captions", () => {
     expect(prompt).toContain(PRESERVE_PRODUCT_LETTERING);
     expect(prompt).not.toContain("85%");
     expect(prompt).toContain("caption band");
-    expect(fluxCreate).not.toHaveBeenCalled();
+    expect(openaiCreate).not.toHaveBeenCalled();
 
     const storedPrompt = String(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.promptUsed);
     expect(storedPrompt).not.toContain(SPEC);
@@ -199,7 +200,7 @@ describe("info-shot spec captions", () => {
   it("keeps original lettering allowed when the user entered no spec text", async () => {
     const res = await generateDetailPack(sellingShot({ prompt: "核心卖点", specText: "" }));
     expect(res.status).toBe(200);
-    const prompt = String(openaiCreate.mock.calls[0][0].prompt);
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain(BLANKET_TEXT_BAN);
     expect(prompt).toContain("existing brand name");
     expect(prompt).not.toContain("核心卖点");
@@ -217,7 +218,7 @@ describe("info-shot spec captions", () => {
     expect(json.generated).toHaveLength(1);
     expect(json.failed ?? []).toEqual([]);
     expect(fetchImageBuffer).not.toHaveBeenCalled();
-    const prompt = String(openaiCreate.mock.calls[0][0].prompt);
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     const cleanStyleBan = 'Never render prompt instructions such as "Product in clean style" as visible text.';
     expect(prompt).toContain(cleanStyleBan);
     expect(prompt.split(cleanStyleBan).join("")).not.toContain("Product in clean style");

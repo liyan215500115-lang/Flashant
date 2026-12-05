@@ -48,14 +48,11 @@ export function StylePicker({ value, onChange, onReferenceImage, onReferenceImag
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function select(s: StyleDef) {
-    // FLUX (flux-2-pro img2img): scene-focused prompt with explicit style keywords +
-    //   "keep the product identical to the reference image" instruction (see promptFlux).
-    // GPT Image (text-to-image, no reference): full product+scene description (prompt).
-    // Bria (product-preserving bg swap): reuses promptFlux but STRIPS the "keep the
-    //   product identical" clause — bria preserves the product automatically, and that
-    //   instruction is irrelevant to it and can even confuse it (see bria.ts).
+    // Vega and other image-to-image engines use the scene prompt that keeps the
+    // product identical to the reference. Bria strips that clause because it
+    // preserves the product on its own.
     let prompt: string;
-    if (engineType === "flux" || engineType === "bria") {
+    if (engineType === "vega" || engineType === "vega-lite" || engineType === "flux" || engineType === "bria") {
       prompt = isZh ? s.promptFluxZh : s.promptFlux;
       if (engineType === "bria") {
         prompt = prompt

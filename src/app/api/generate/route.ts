@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getProvider } from "@/lib/ai/registry";
-import { configuredVegaImageModel, isTencentVegaConfigured } from "@/lib/ai/tencent-vega";
+import { configuredVegaImageModel } from "@/lib/ai/tencent-vega";
 import { releaseGeneratingProject } from "@/lib/project-status";
 
 // Hobby Fluid Compute default and maximum are both 300 seconds.
@@ -19,7 +19,7 @@ import { compositeSpecCaption } from "@/lib/spec-caption";
 import { composePoster } from "@/lib/poster/compose";
 import { parsePosterJob, posterCopyLines, posterFailureCode } from "@/lib/poster/copy";
 import { prepareReferenceImage } from "@/lib/reference-image";
-import { ASYNC_ENGINES, FALLBACK_ENGINES, BRIA_SCENE_TYPES, BEAUTY_DARK_SURFACE_GUARD } from "@/lib/ai/constants";
+import { ASYNC_ENGINES, BRIA_SCENE_TYPES, BEAUTY_DARK_SURFACE_GUARD } from "@/lib/ai/constants";
 import { chargeScreenedGeneration, localPlanTier, refundGenerationDebit, type DebitHold } from "@/lib/creem/credits-runtime";
 import { spendErrorResponse, withRefundFlag } from "@/lib/creem/http";
 import {
@@ -73,6 +73,7 @@ import {
 } from "@/lib/generate/pack-timing";
 import { claimProjectPack, normalizePackIdempotencyKey, type PackLockStore } from "@/lib/generate/pack-run";
 import { SINGLE_IMAGE_RUN_MAX, singleImageRunExceedsCap } from "@/lib/generate/single-image-quantity";
+import { vegaVariantUnavailableMessage } from "@/lib/generate/pack-engine";
 import type { PlanTier, Prisma } from "@prisma/client";
 
 function debitSnapshot(value: DebitHold | null): { accountId: string; transactionId: string } | null {
@@ -243,25 +244,12 @@ const CATEGORY_PROFILES: Record<string, {
   },
 };
 
-// Detail types where GPT Image 2 (via OpenAI) produces better results than FLUX.
-// These are white-bg info types where text rendering and clean layouts matter.
-const GPT_IMAGE_TYPES = new Set(["selling_points", "compare", "size"]);
-
 /**
- * Pick the engine for one pack shot.
- * selling_points / compare / size stay on OpenAI, then flux.
- * Every other pack shot uses Vega when it is registered, then flux.
- * Single-image generation does not call this.
+ * Every pack shot uses Vega 1.5 Pro (`vega`), including selling_points, compare, and size.
+ * Vega Lite is not applied here. The pack fails before the first shot when `vega` is not registered.
  */
-function getEngineForDetailType(detailKey: string): { provider: ReturnType<typeof getProvider>; engine: string } {
-  if (GPT_IMAGE_TYPES.has(detailKey)) {
-    try { return { provider: getProvider("openai"), engine: "openai" }; } catch {}
-    return { provider: getProvider("flux"), engine: "flux" };
-  }
-  if (isTencentVegaConfigured()) {
-    try { return { provider: getProvider("vega"), engine: "vega" }; } catch {}
-  }
-  return { provider: getProvider("flux"), engine: "flux" };
+function getEngineForDetailType(_detailKey: string): { provider: ReturnType<typeof getProvider>; engine: string } {
+  return { provider: getProvider("vega"), engine: "vega" };
 }
 
 // Model version mapping for engines routed through Replicate.
@@ -667,18 +655,13 @@ export async function generateDetailPack(input: {
   const sharedImageUrl = await prepareReferenceImage(rawBatchUrl);
 
   try {
-    getProvider("flux");
+    getProvider("vega");
   } catch {
-    try {
-      getProvider("gpt-image");
-    } catch {
-      try {
-        getProvider("vega");
-      } catch {
-        await releasePackLock();
-        return NextResponse.json({ error: "No AI engine available" }, { status: 400 });
-      }
-    }
+    await releasePackLock();
+    return NextResponse.json({
+      error: "engine_unavailable",
+      message: vegaVariantUnavailableMessage("vega"),
+    }, { status: 400 });
   }
 
   const generationId = packKey ?? crypto.randomUUID();
@@ -1393,7 +1376,7 @@ export async function POST(req: Request) {
     brandPresetId,
     prompt: customPrompt,
     numOutputs: customNumOutputs,
-    engineType = "flux",
+    engineType = "vega",
     targetPlatform,
     title: projectTitle,
     detailType,
@@ -1605,28 +1588,18 @@ export async function POST(req: Request) {
 
   const modelVersion = ENGINE_MODELS[actualEngine] || ENGINE_MODELS.flux;
 
-  // Resolve provider — fallback to flux for Gemini-based engines when unavailable
+  // The selected engine is used as-is. A missing Vega variant fails here and does not switch engines.
   let provider;
   try {
     provider = getProvider(engineType);
   } catch {
-    if (FALLBACK_ENGINES.has(engineType)) {
-      try {
-        provider = getProvider("flux");
-        actualEngine = "flux";
-        console.warn(`Engine "${engineType}" not available, falling back to flux`);
-      } catch {
-        return NextResponse.json(
-          { error: "No AI engine available" },
-          { status: 400 }
-        );
-      }
-    } else {
-      return NextResponse.json(
-        { error: `AI engine "${engineType}" is not available` },
-        { status: 400 }
-      );
-    }
+    const readable = vegaVariantUnavailableMessage(engineType);
+    return NextResponse.json(
+      readable
+        ? { error: "engine_unavailable", message: readable }
+        : { error: "engine_unavailable", message: `AI engine "${engineType}" is not available` },
+      { status: 400 },
+    );
   }
 
   const onAsyncPath = ASYNC_ENGINES.has(engineType) && actualEngine !== "flux";
@@ -1792,16 +1765,10 @@ export async function POST(req: Request) {
     const briaUnsupportedDetail = !!detailType && !BRIA_SCENE_TYPES.has(detailType);
     if (!sharedImageUrl || briaUnsupportedDetail) {
       const reason = !sharedImageUrl ? "no product image" : `unsupported detailType "${detailType}"`;
-      console.warn(`bria fallback to flux: ${reason}`);
-      try {
-        provider = getProvider("flux");
-        actualEngine = "flux";
-      } catch {
-        return fail(NextResponse.json(
-          { error: "No AI engine available" },
-          { status: 400 }
-        ));
-      }
+      return fail(NextResponse.json({
+        error: "engine_unavailable",
+        message: `Bria cannot handle this request (${reason}). Image generation did not switch to another engine.`,
+      }, { status: 400 }));
     }
   }
 
