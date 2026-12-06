@@ -127,4 +127,27 @@ describe("pack credit summary", () => {
     expect(blob).not.toContain("{");
     expect(packFailureReasonLabel("not_started", "zh")).toBe("未开始生成");
   });
+
+  it("explains an illegal Vega image entry in Chinese instead of the generic retry line", () => {
+    const providerError = 'Vega API error: 400 {"error":{"message":"images[1]: entry is neither an http(s) URL nor a base64-encoded image"}}';
+    const zh = packFailureReasonLabel(providerError, "zh");
+    expect(zh).toContain("图片地址无效");
+    expect(zh).not.toBe("生成失败，请重试");
+    expect(zh).not.toContain("images[1]");
+    expect(zh).not.toContain("{");
+    expect(packFailureReasonLabel(zh, "zh")).toBe(zh);
+
+    const beforeCreate = packFailureReasonLabel("invalid_product_image", "zh");
+    expect(beforeCreate).toContain("图片地址无效");
+    expect(beforeCreate).not.toBe("生成失败，请重试");
+    expect(packFailureReasonLabel(beforeCreate, "zh")).toBe(beforeCreate);
+
+    for (const { code } of LOCALE_OPTIONS) {
+      const label = packFailureReasonLabel(providerError, code);
+      expect(label.length).toBeGreaterThan(8);
+      expect(label).not.toContain("images[1]");
+      expect(label).not.toContain("{");
+      expect(label).not.toBe("生成失败，请重试");
+    }
+  });
 });

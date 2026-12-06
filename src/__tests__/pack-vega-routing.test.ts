@@ -37,6 +37,7 @@ vi.mock("@/lib/db", () => ({
       create: vi.fn(async () => ({ id: "gen_1" })),
       update: vi.fn(async () => ({})),
       findMany: vi.fn(async () => []),
+      findUnique: vi.fn(async () => null),
       count: vi.fn(async () => 0),
     },
     brandPreset: { findUnique: vi.fn() },
@@ -80,7 +81,10 @@ import { generateDetailPack, POST as generatePost } from "@/app/api/generate/rou
 import { chargeScreenedGeneration, refundGenerationDebit } from "@/lib/creem/credits-runtime";
 import { resolveOutputSize } from "@/lib/generate/output-size";
 import { PACK_BUDGET_MS } from "@/lib/generate/pack-timing";
+import { packFailureReasonLabel } from "@/lib/generate/pack-summary";
 import { db } from "@/lib/db";
+import { prepareReferenceImage } from "@/lib/reference-image";
+import { getSignedGetUrl } from "@/lib/s3";
 
 const PRODUCT = "https://cdn.example/product.jpg";
 const STYLE = "https://cdn.example/style-lock.jpg";
@@ -135,6 +139,9 @@ function providersRequested(): string[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(prepareReferenceImage).mockImplementation(async (url: string) => url);
+  vi.mocked(getSignedGetUrl).mockImplementation(async () => "https://cdn.example/signed.jpg");
+  vi.mocked(db.generatedImage.findUnique).mockResolvedValue(null as never);
   clearVegaEnv();
   vi.stubEnv("CREEM_MODERATION", "enforce");
   vi.stubEnv("CREEM_API_KEY", "creem_test_unit");
@@ -730,5 +737,218 @@ describe("output size", () => {
     expect(pixels(createPrediction.mock.calls[0][0])).toEqual({ width: largeFit.width, height: largeFit.height });
     expect(providersRequested().filter((name) => name !== "vega")).toEqual([]);
     expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 6 });
+  });
+});
+
+describe("style-lock reference images", () => {
+  const shots = [
+    { key: "lifestyle", prompt: "lifestyle shot" },
+    { key: "detail", prompt: "detail shot" },
+  ];
+
+  function bothEngines() {
+    stubVegaEnv();
+    getProviderMock.mockImplementation((name?: string) => {
+      if (name === "vega" || name === "vega-lite") {
+        return {
+          createPrediction,
+          getPrediction,
+          model: name === "vega-lite" ? "wand-vega-image-lite" : "wand-vega-image-1.5-pro",
+        };
+      }
+      throw new Error(`${name} must not run this pack`);
+    });
+  }
+
+  function sent() {
+    return createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      productImageUrl: string;
+      referenceImageUrl?: string;
+    });
+  }
+
+  function byPrompt(prompt: string) {
+    return sent().find((input) => input.prompt.includes(prompt));
+  }
+
+  beforeEach(() => {
+    bothEngines();
+  });
+
+  it("sends no second image when style lock is off, on Vega 1.5 Pro and Vega Lite", async () => {
+    for (const engineType of ["vega", "vega-lite"] as const) {
+      vi.mocked(prepareReferenceImage).mockClear();
+      createPrediction.mockClear();
+      const res = await generatePost(post({
+        imageProjectId: "proj_1",
+        productImageId: "img_1",
+        engineType,
+        detailTypes: shots,
+      }));
+      expect(res.status, engineType).toBe(200);
+      expect(byPrompt("lifestyle shot")?.referenceImageUrl, engineType).toBeUndefined();
+      expect(byPrompt("detail shot")?.referenceImageUrl, engineType).toBeUndefined();
+      expect(byPrompt("lifestyle shot")?.productImageUrl, engineType).toBe(PRODUCT);
+      const prepared = vi.mocked(prepareReferenceImage).mock.calls.map((call) => call[0]);
+      expect(prepared, engineType).toEqual([PRODUCT]);
+      const credit = engineType === "vega-lite" ? 1 : 3;
+      expect(vi.mocked(chargeScreenedGeneration).mock.calls.at(-1)?.[0]).toMatchObject({
+        imageCount: 1,
+        creditAmount: credit,
+      });
+    }
+  });
+
+  it("prepares a legal style reference and still clears it on the detail key", async () => {
+    vi.mocked(prepareReferenceImage).mockImplementation(async (url: string) => (
+      url === STYLE ? "https://cdn.example/style-prepared.png" : url
+    ));
+    for (const engineType of ["vega", "vega-lite"] as const) {
+      createPrediction.mockClear();
+      const res = await generatePost(post({
+        imageProjectId: "proj_1",
+        productImageId: "img_1",
+        engineType,
+        baseStyle: "cotton slippers",
+        referenceImageUrl: STYLE,
+        detailTypes: shots,
+      }));
+      expect(res.status, engineType).toBe(200);
+      const json = await res.json();
+      expect(json.failed, engineType).toEqual([]);
+      expect(json.engine, engineType).toBe(engineType);
+      expect(byPrompt("lifestyle shot")?.referenceImageUrl, engineType).toBe("https://cdn.example/style-prepared.png");
+      expect(byPrompt("detail shot")?.referenceImageUrl, engineType).toBeUndefined();
+      expect(byPrompt("detail shot")?.productImageUrl, engineType).toBe(PRODUCT);
+      expect(vi.mocked(prepareReferenceImage).mock.calls.some((call) => call[0] === STYLE), engineType).toBe(true);
+    }
+  });
+
+  it("does not send images[1] when the reference is the same product", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(db.productImage.findUnique).mockResolvedValueOnce({
+      id: "img_1",
+      s3Key: "products/sku.png",
+      originalUrl: "https://pub.example.r2.dev/products/sku.png",
+    } as never);
+    vi.mocked(getSignedGetUrl).mockImplementation(async (key: string) => (
+      `https://acct.example/bucket/${key}?X-Amz-Signature=redact-me`
+    ));
+    const res = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega",
+      baseStyle: "cotton slippers",
+      referenceImageUrl: "https://pub.example.r2.dev/products/sku.png?X-Amz-Signature=redact-me",
+      detailTypes: shots,
+    }));
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.completed).toBe(2);
+    expect(json.failed).toEqual([]);
+    expect(byPrompt("lifestyle shot")?.referenceImageUrl).toBeUndefined();
+    expect(byPrompt("detail shot")?.referenceImageUrl).toBeUndefined();
+    expect(byPrompt("lifestyle shot")?.productImageUrl).toContain("/products/sku.png");
+    const logged = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+    expect(logged).toContain("same_asset");
+    expect(logged).not.toContain("redact-me");
+    expect(logged).not.toContain("X-Amz-");
+
+    createPrediction.mockClear();
+    const queryOnly = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega-lite",
+      baseStyle: "cotton slippers",
+      referenceImageUrl: `${PRODUCT}?X-Amz-Signature=redact-me`,
+      detailTypes: [{ key: "lifestyle", prompt: "lifestyle shot" }],
+    }));
+    expect(queryOnly.status).toBe(200);
+    expect(byPrompt("lifestyle shot")?.referenceImageUrl).toBeUndefined();
+    expect(byPrompt("lifestyle shot")?.productImageUrl).toBe(PRODUCT);
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls.at(-1)?.[0]).toMatchObject({ creditAmount: 1 });
+    const bothLogs = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+    expect(bothLogs).not.toContain("redact-me");
+    expect(bothLogs).not.toContain("X-Amz-");
+    warn.mockRestore();
+  });
+
+  it("keeps generating from the product image when the style reference is illegal", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const engineType of ["vega", "vega-lite"] as const) {
+      createPrediction.mockClear();
+      warn.mockClear();
+      const res = await generatePost(post({
+        imageProjectId: "proj_1",
+        productImageId: "img_1",
+        engineType,
+        baseStyle: "cotton slippers",
+        referenceImageUrl: "/api/generated-images/shot_1/file?X-Amz-Signature=redact-me",
+        detailTypes: shots,
+      }));
+      expect(res.status, engineType).toBe(200);
+      const json = await res.json();
+      expect(json.completed, engineType).toBe(2);
+      expect(json.failed, engineType).toEqual([]);
+      expect(byPrompt("lifestyle shot")?.referenceImageUrl, engineType).toBeUndefined();
+      expect(byPrompt("detail shot")?.referenceImageUrl, engineType).toBeUndefined();
+      expect(byPrompt("lifestyle shot")?.productImageUrl, engineType).toBe(PRODUCT);
+      const logged = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+      expect(logged, engineType).toContain("illegal_entry");
+      expect(logged, engineType).not.toContain("redact-me");
+      expect(logged, engineType).not.toContain("X-Amz-");
+    }
+    warn.mockRestore();
+  });
+
+  it("sends a resolved stored reference and still clears the detail key", async () => {
+    vi.mocked(db.generatedImage.findUnique).mockResolvedValue({
+      s3Key: "generated/face.png",
+      url: "https://pub.example.r2.dev/generated/face.png",
+      project: { userId: "user_1" },
+    } as never);
+    vi.mocked(getSignedGetUrl).mockImplementation(async (key: string) => `https://cdn.example/signed/${key}`);
+    vi.mocked(prepareReferenceImage).mockImplementation(async (url: string) => (
+      url.includes("generated/face.png") ? "https://cdn.example/style-prepared.png" : url
+    ));
+    const res = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega",
+      baseStyle: "cotton slippers",
+      referenceImageUrl: "/api/generated-images/shot_1/file",
+      detailTypes: shots,
+    }));
+    expect(res.status).toBe(200);
+    expect(byPrompt("lifestyle shot")?.referenceImageUrl).toBe("https://cdn.example/style-prepared.png");
+    expect(byPrompt("detail shot")?.referenceImageUrl).toBeUndefined();
+    expect(vi.mocked(chargeScreenedGeneration).mock.calls.at(-1)?.[0]).toMatchObject({ creditAmount: 3 });
+  });
+
+  it("returns a Chinese reason before create when the product image is not a Vega entry", async () => {
+    vi.mocked(prepareReferenceImage).mockResolvedValue("/products/sku.png");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const res = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega",
+      baseStyle: "cotton slippers",
+      referenceImageUrl: STYLE,
+      detailTypes: shots,
+    }));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe("invalid_product_image");
+    expect(json.message).toContain("图片地址无效");
+    expect(json.message).not.toBe("生成失败，请重试");
+    expect(packFailureReasonLabel(json.message, "zh")).toBe(json.message);
+    expect(packFailureReasonLabel(json.message, "zh")).not.toBe("生成失败，请重试");
+    expect(createPrediction).not.toHaveBeenCalled();
+    expect(chargeScreenedGeneration).not.toHaveBeenCalled();
+    const logged = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+    expect(logged).toContain("images[0]");
+    expect(logged).not.toContain("X-Amz-");
+    warn.mockRestore();
   });
 });

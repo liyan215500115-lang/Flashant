@@ -238,6 +238,53 @@ describe("Tencent Vega provider", () => {
     })).toEqual(["https://cdn.example/product.jpg"]);
   });
 
+  it("drops a second image that is the same asset or not http(s) or base64", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const signed = "https://acct.example/bucket/products/sku.png?X-Amz-Signature=redact-me";
+    const publicUrl = "https://pub.example.r2.dev/products/sku.png";
+    expect(vegaReferenceImages({
+      prompt: "macro",
+      productImageUrl: signed,
+      referenceImageUrl: publicUrl,
+    })).toEqual([signed]);
+
+    const illegal = "/api/generated-images/shot_1/file?X-Amz-Signature=redact-me";
+    expect(vegaReferenceImages({
+      prompt: "macro",
+      productImageUrl: "https://cdn.example/product.jpg",
+      referenceImageUrl: illegal,
+    })).toEqual(["https://cdn.example/product.jpg"]);
+
+    const logged = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+    expect(logged).toContain("illegal_entry");
+    expect(logged).toContain("images[1]");
+    expect(logged).not.toContain("X-Amz-Signature");
+    expect(logged).not.toContain("redact-me");
+
+    const fetchMock = mockFetch(200, { task_id: "task_ref" });
+    vi.stubGlobal("fetch", fetchMock);
+    for (const model of [IMAGE_MODEL, LITE_MODEL]) {
+      fetchMock.mockClear();
+      const provider = createTencentVegaProvider({ apiKey: API_KEY, baseUrl: BASE_URL, model });
+      await provider.createPrediction({
+        prompt: "style lock",
+        productImageUrl: "https://cdn.example/product.jpg",
+        referenceImageUrl: illegal,
+      });
+      const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(body.model).toBe(model);
+      expect(body.input[0].content).toEqual([
+        { type: "input_image", image_url: "https://cdn.example/product.jpg" },
+      ]);
+      expect(fetchMock.mock.calls[0][1].body).not.toContain("generated-images");
+      expect(fetchMock.mock.calls[0][1].body).not.toContain("redact-me");
+    }
+    const afterSend = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+    expect(afterSend).not.toContain("X-Amz-Signature");
+    expect(afterSend).not.toContain("redact-me");
+    warn.mockRestore();
+  });
+
   it("uses the public default model when no model is configured", async () => {
     const fetchMock = mockFetch(200, { task_id: "task_default" });
     vi.stubGlobal("fetch", fetchMock);

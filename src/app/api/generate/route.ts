@@ -76,6 +76,9 @@ import { creditsForImages, creditsPerSuccessfulImage } from "@/lib/generate/gene
 import { resolveOutputSize } from "@/lib/generate/output-size";
 import { SINGLE_IMAGE_RUN_MAX, singleImageRunExceedsCap } from "@/lib/generate/single-image-quantity";
 import { packEngineType, vegaVariantUnavailableMessage } from "@/lib/generate/pack-engine";
+import { preparePackReferenceImage, resolveReferenceSource } from "@/lib/generate/pack-reference";
+import { packFailureReasonLabel } from "@/lib/generate/pack-summary";
+import { isVegaImageEntry, redactImageLocator, sameVegaAsset } from "@/lib/generate/vega-image-input";
 import type { PlanTier, Prisma } from "@prisma/client";
 
 function debitSnapshot(value: DebitHold | null): { accountId: string; transactionId: string } | null {
@@ -661,6 +664,47 @@ export async function generateDetailPack(input: {
     ? await getSignedGetUrl(productImage.s3Key, 3600).catch(() => productImage.originalUrl)
     : productImage.originalUrl;
   const sharedImageUrl = await prepareReferenceImage(rawBatchUrl);
+  if (!isVegaImageEntry(sharedImageUrl)) {
+    console.warn(JSON.stringify({
+      event: "vega_image_dropped",
+      slot: "images[0]",
+      reason: "illegal_entry",
+      locator: redactImageLocator(sharedImageUrl),
+    }));
+    await releasePackLock();
+    return NextResponse.json({
+      error: "invalid_product_image",
+      message: packFailureReasonLabel("invalid_product_image", "zh"),
+    }, { status: 400 });
+  }
+
+  const preparedReference = await preparePackReferenceImage({
+    productSourceUrl: rawBatchUrl,
+    productImageUrl: sharedImageUrl,
+    referenceImageUrl: input.referenceImageUrl,
+    prepare: prepareReferenceImage,
+    resolveSource: (url) => resolveReferenceSource({
+      referenceUrl: url,
+      lookupGeneratedFile: async (id) => {
+        const image = await db.generatedImage.findUnique({
+          where: { id },
+          select: { s3Key: true, url: true, project: { select: { userId: true } } },
+        });
+        if (!image?.project || image.project.userId !== input.userId) return null;
+        return { s3Key: image.s3Key, url: image.url };
+      },
+      signKey: (s3Key) => getSignedGetUrl(s3Key, 3600),
+    }),
+  });
+  if (preparedReference.dropped) {
+    console.warn(JSON.stringify({
+      event: "vega_image_dropped",
+      slot: "images[1]",
+      reason: preparedReference.dropped,
+      locator: preparedReference.locator,
+    }));
+  }
+  const referenceForPack = preparedReference.referenceImageUrl;
 
   try {
     getProvider(packEngine);
@@ -721,7 +765,7 @@ export async function generateDetailPack(input: {
   });
   /** Face already known from style lock, or filled when the portrait anchor image lands. */
   let portraitUrl = styleLocked && input.referenceHasPerson
-    ? input.referenceImageUrl?.trim() || undefined
+    ? referenceForPack
     : undefined;
   /** First people shot that can establish the face for later shots in this pack. */
   let anchorKey: string | undefined;
@@ -753,7 +797,7 @@ export async function generateDetailPack(input: {
       detailKey: shot.key,
       category: input.category,
       productImageUrl: sharedImageUrl,
-      referenceImageUrl: input.referenceImageUrl,
+      referenceImageUrl: referenceForPack,
       portraitImageUrl: usePortrait ? portraitUrl : undefined,
       referenceHasPerson: input.referenceHasPerson,
       contextText: shotContext(shot),
@@ -1192,10 +1236,25 @@ export async function generateDetailPack(input: {
       let attempt: Attempt;
       try {
         const sized = resolveOutputSize(input.outputSize, shot.key);
+        let referenceImageUrl = planned.plan.referenceImageUrl;
+        if (referenceImageUrl && (
+          !isVegaImageEntry(referenceImageUrl)
+          || sameVegaAsset(referenceImageUrl, planned.plan.productImageUrl)
+        )) {
+          if (!isVegaImageEntry(referenceImageUrl)) {
+            console.warn(JSON.stringify({
+              event: "vega_image_dropped",
+              slot: "images[1]",
+              reason: "illegal_entry",
+              locator: redactImageLocator(referenceImageUrl),
+            }));
+          }
+          referenceImageUrl = undefined;
+        }
         const prediction = await planned.provider.createPrediction({
           prompt: planned.prompt,
           productImageUrl: planned.plan.productImageUrl,
-          referenceImageUrl: planned.plan.referenceImageUrl,
+          referenceImageUrl,
           numOutputs: 1,
           width: sized.width,
           height: sized.height,
