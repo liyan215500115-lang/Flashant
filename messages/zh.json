@@ -431,7 +431,8 @@
       "reapplying": "正在重做海报…",
       "badge": "海报",
       "failed": "海报没有叠加上去，无字原图仍在。",
-      "missingGlyph": "海报缺字，没有叠加上去。无字原图仍在。"
+      "missingGlyph": "海报缺字，没有叠加上去。无字原图仍在。",
+      "squareHint": "方图字台较矮，建议精简字段"
     }
   },
   "onboarding": {

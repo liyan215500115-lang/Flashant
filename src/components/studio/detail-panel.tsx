@@ -19,6 +19,7 @@ import {
   type PackRunView,
 } from "@/lib/generate/pack-run-client";
 import { creditsForImages } from "@/lib/generate/generation-cost";
+import { resolveOutputSize } from "@/lib/generate/output-size";
 import { packEngineType } from "@/lib/generate/pack-engine";
 import { isInfoShot } from "@/lib/generate/info-shots";
 import { noteFilledOnSelect, packShotRequest, persistedShotNotes } from "@/lib/generate/pack-shot-request";
@@ -606,6 +607,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
   const selectedCount = selected.size;
   const packEngine = packEngineType(engineType);
   const packCredits = creditsForImages(packEngine, outputSize, selectedCount);
+  const outputFrame = resolveOutputSize(outputSize);
   const packEngineLabel = t(packEngine === "vega-lite" ? "generate.engineVegaLite" : "generate.engineVega");
   const packCost = (key: string) => t(key).replace("{count}", String(selectedCount)).replace("{credits}", String(packCredits));
   const packTypeKeys = TYPE_GROUPS.flatMap((group) => group.types);
@@ -792,6 +794,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
             canReapply={results.some((item) => item.unlettered && item.id)}
             reapplying={posterReapplying}
             onReapply={() => { void reapplyPosters(); }}
+            squareFrame={outputFrame.width === outputFrame.height}
           />
           {posterNotice && (
             <p className="mb-2 text-[11px] text-center text-red-600" data-testid="poster-notice">{posterNotice}</p>

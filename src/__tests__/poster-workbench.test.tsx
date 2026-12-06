@@ -116,5 +116,17 @@ describe("poster workbench fields", () => {
     expect(JSON.stringify(body)).not.toContain("磨砂圆柱瓶身");
     expect(en.studio.poster.fieldTitle).toBe("Title");
     expect(zh.studio.poster.fieldTitle).toBe("标题");
+    expect(container?.querySelector("[data-testid='poster-square-hint']")?.textContent).toBe(zh.studio.poster.squareHint);
+  });
+
+  it("shows the short-field hint on square frames only", async () => {
+    await render(
+      <I18nProvider locale="zh" messages={zh}>
+        <StudioDetailPanel projectId="proj-poster" productImageId="img-1" basePrompt="soft light" outputSize="768x1024" />
+      </I18nProvider>,
+    );
+    await openPack();
+    await act(async () => { input("poster-toggle").click(); });
+    expect(container?.querySelector("[data-testid='poster-square-hint']")).toBeNull();
   });
 });

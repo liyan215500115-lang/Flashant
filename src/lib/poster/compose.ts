@@ -15,6 +15,22 @@ import { type PosterLanguage } from "@/lib/poster/options";
 
 export type PosterTemplate = "A" | "B" | "C";
 export type FrameRatio = "portrait" | "square" | "landscape";
+/** Finer than FrameRatio. Band caps and title steps follow this, not a single 45% ceiling. */
+export type BandRatio = "square" | "portrait_34" | "portrait_916" | "landscape_43";
+
+export const MAX_BAND_FRAC: Record<BandRatio, number> = {
+  square: 0.18,
+  portrait_34: 0.2,
+  portrait_916: 0.15,
+  landscape_43: 0.27,
+};
+
+const TITLE_STEPS: Record<BandRatio, readonly number[]> = {
+  square: [56, 48, 44],
+  portrait_34: [72, 64, 56, 48, 44],
+  landscape_43: [64, 56, 48, 44],
+  portrait_916: [64, 56, 48, 44],
+};
 
 const INK = "#2A241C";
 const PAPER = "#F3EEE6";
@@ -100,6 +116,15 @@ export function frameRatio(width: number, height: number): FrameRatio {
   const ratio = width / height;
   if (Math.abs(ratio - 1) <= 0.08) return "square";
   return ratio < 1 ? "portrait" : "landscape";
+}
+
+export function bandRatio(width: number, height: number): BandRatio {
+  if (!(height > 0)) return "square";
+  const ratio = width / height;
+  if (Math.abs(ratio - 1) <= 0.08) return "square";
+  if (ratio > 1) return "landscape_43";
+  if (ratio <= 0.62) return "portrait_916";
+  return "portrait_34";
 }
 
 function brightness(color: Rgb): number {
@@ -314,13 +339,9 @@ function fitSingleLine(
   return chars.slice(0, cut).join("").trim();
 }
 
-function titleSizes(template: PosterTemplate, ratio: FrameRatio, shortSide: number): number[] {
+function titleSizes(ratio: FrameRatio, shortSide: number): number[] {
   const floor = px(44, shortSide);
-  const preferred = template === "A"
-    ? (ratio === "portrait" ? [80, 64] : [64])
-    : template === "B"
-      ? (ratio === "square" ? [56] : [96, 80, 64])
-      : [72, 64];
+  const preferred = ratio === "portrait" ? [80, 64] : [64];
   const sizes = preferred.map((size) => px(size, shortSide)).filter((size) => size >= floor);
   sizes.push(floor);
   return [...new Set(sizes)];
@@ -563,143 +584,404 @@ function fullFrame(raster: Raster): PosterComposeResult["photo"] {
   return { left: 0, top: 0, width: raster.width, height: raster.height };
 }
 
-function planB(copy: PosterCopy, raster: Raster, titleSize: number, language: PosterLanguage): Plan {
-  const ratio = frameRatio(raster.width, raster.height);
-  const shortSide = Math.min(raster.width, raster.height);
-  const padX = ratio === "square" ? px(48, shortSide) : px(80, shortSide);
-  const padTop = ratio === "square" ? px(48, shortSide) : px(56, shortSide);
-  const padBottom = px(48, shortSide);
-  const light = brightness(raster.bg) >= 150;
-  const plate = light ? PAPER_DEEP : INK_FIELD;
-  const ink = light ? { color: INK, softAlpha: 0.72 } : { color: PAPER, softAlpha: 0.78 };
-  // Type sits on the photo, in a bottom band. The band never adds width or
-  // height, so a square stays square and a portrait stays the selected ratio.
-  const maxBand = Math.round(raster.height * 0.45);
-  let band = Math.min(maxBand, Math.max(1, Math.round(raster.height * 0.36)));
-  const textWidth = Math.max(px(40, shortSide), raster.width - padX * 2);
-  const blocksAt = (width: number) => ({
-    head: placeStack({ ...copy, dek: "", tags: [] }, titleSize, shortSide, width, padX, 0, ink.color, ink.softAlpha, "left", language),
-    dek: copy.dek
-      ? placeStack({ series: "", title: "", dek: copy.dek, tags: [] }, titleSize, shortSide, width, padX, 0, ink.color, ink.softAlpha, "left", language)
-      : { runs: [] as Run[], height: 0 },
-    tags: copy.tags.length
-      ? placeStack({ series: "", title: "", dek: "", tags: copy.tags }, titleSize, shortSide, width, padX, 0, ink.color, ink.softAlpha, "left", language)
-      : { runs: [] as Run[], height: 0 },
+function compactPads(shortSide: number): { padX: number; padY: number } {
+  return {
+    padX: Math.round(0.055 * shortSide),
+    padY: Math.max(Math.round(0.03 * shortSide), px(28, shortSide)),
+  };
+}
+
+function cloneCopy(copy: PosterCopy): PosterCopy {
+  return {
+    series: copy.series,
+    title: copy.title,
+    dek: copy.dek,
+    tags: copy.tags.slice(0, 3).map((tag) => ({ en: tag.en, cn: tag.cn })),
+  };
+}
+
+/**
+ * Compact stack. Empty layers add no line and no gap. Gaps match the compact
+ * spec (10 / 10 / 12 / 28 at a 1200 short side). Height runs from the first
+ * em top through the last em bottom plus a 0.20 em descender.
+ */
+function placeCompactStack(
+  copy: PosterCopy,
+  titleSize: number,
+  shortSide: number,
+  maxWidth: number,
+  originX: number,
+  originY: number,
+  color: string,
+  softAlpha: number,
+  align: "left" | "right",
+  language: PosterLanguage,
+): { runs: Run[]; height: number } {
+  const seriesSize = px(22, shortSide);
+  const dekSize = px(26, shortSide);
+  const tagEnSize = px(18, shortSide);
+  const tagCnSize = px(16, shortSide);
+  const cnGap = px(6, shortSide);
+  const gapSeriesTitle = px(10, shortSide);
+  const gapTitleDek = px(10, shortSide);
+  const gapDekTags = px(12, shortSide);
+  const gapTagGroup = px(28, shortSide);
+  const titleLead = Math.max(1, Math.round(titleSize * 0.08));
+  const dekLead = Math.max(1, Math.round(dekSize * 0.35));
+  const runs: Run[] = [];
+  let cursor = originY;
+  const push = (role: Role, text: string, fontSize: number, weight: PosterWeight, trackingEm: number, contrastMin: number) => {
+    const baseline = cursor + fontSize;
+    runs.push({
+      role,
+      text,
+      x: align === "left" ? originX : originX + maxWidth,
+      baseline,
+      fontSize,
+      weight,
+      trackingEm,
+      color,
+      alpha: role === "title" ? 1 : softAlpha,
+      align,
+      contrastMin,
+    });
+    cursor = baseline;
+  };
+
+  if (copy.series) {
+    const text = fitSingleLine(copy.series, maxWidth, seriesSize, "bold", 0.1, language);
+    if (text) {
+      push("series", text, seriesSize, "bold", 0.1, 3.5);
+      cursor += gapSeriesTitle;
+    }
+  }
+  if (copy.title) {
+    const lines = wrapLines(copy.title, maxWidth, titleSize, "bold", 0, 2, language);
+    lines.forEach((line, index) => {
+      push("title", line, titleSize, "bold", 0, 4.5);
+      if (index < lines.length - 1) cursor += titleLead;
+    });
+    if (lines.length > 0 && (copy.dek || copy.tags.length > 0)) cursor += gapTitleDek;
+  }
+  if (copy.dek) {
+    const lines = wrapLines(copy.dek, maxWidth, dekSize, "regular", 0, 2, language);
+    lines.forEach((line, index) => {
+      push("dek", line, dekSize, "regular", 0, 3.5);
+      if (index < lines.length - 1) cursor += dekLead;
+    });
+    if (lines.length > 0 && copy.tags.length > 0) cursor += gapDekTags;
+  }
+  const tags = copy.tags.slice(0, 3);
+  tags.forEach((tag, index) => {
+    const en = fitSingleLine(tag.en.toUpperCase(), maxWidth, tagEnSize, "bold", 0.14, language);
+    if (en) push("tagEn", en, tagEnSize, "bold", 0.14, 3.5);
+    if (tag.cn) {
+      cursor += cnGap;
+      const cn = fitSingleLine(tag.cn, maxWidth, tagCnSize, "regular", 0, language);
+      if (cn) push("tagCn", cn, tagCnSize, "regular", 0, 3.5);
+    }
+    if (index < tags.length - 1) cursor += gapTagGroup;
   });
-  let blocks = blocksAt(textWidth);
-  const gap = px(16, shortSide);
-  const needed = () => padTop + padBottom + blocks.head.height + blocks.dek.height + blocks.tags.height
-    + (copy.dek ? gap : 0)
-    + (copy.tags.length && copy.dek ? gap : 0);
-  let guard = 0;
-  while (needed() > band && band < maxBand && guard < 48) {
-    band = Math.min(maxBand, band + px(20, shortSide));
-    guard += 1;
+  const last = runs[runs.length - 1];
+  if (!last) return { runs, height: 0 };
+  return { runs, height: (cursor - originY) + Math.round(last.fontSize * 0.2) };
+}
+
+interface CompactMeasure {
+  shortSide: number;
+  language: PosterLanguage;
+  maxContent: number;
+  layout: "stack" | "split";
+  textWidth: number;
+  rightWidth: number;
+  padX: number;
+  splitX: number;
+}
+
+function plateForBackground(bg: Rgb): { plate: string; color: string; softAlpha: number } {
+  if (brightness(bg) >= 150) return { plate: PAPER_DEEP, color: INK, softAlpha: 0.72 };
+  return { plate: INK_FIELD, color: PAPER, softAlpha: 0.78 };
+}
+
+function compactContentHeight(copy: PosterCopy, titleSize: number, ctx: CompactMeasure): number {
+  if (ctx.layout === "stack") {
+    return placeCompactStack(
+      copy,
+      titleSize,
+      ctx.shortSide,
+      ctx.textWidth,
+      ctx.padX,
+      0,
+      INK,
+      0.72,
+      "left",
+      ctx.language,
+    ).height;
   }
-  const originY = raster.height - band;
+  const left = placeCompactStack(
+    { series: copy.series, title: copy.title, dek: copy.dek, tags: [] },
+    titleSize,
+    ctx.shortSide,
+    ctx.textWidth,
+    ctx.padX,
+    0,
+    INK,
+    0.72,
+    "left",
+    ctx.language,
+  );
+  const right = placeCompactStack(
+    { series: "", title: "", dek: "", tags: copy.tags },
+    titleSize,
+    ctx.shortSide,
+    ctx.rightWidth,
+    ctx.splitX,
+    0,
+    INK,
+    0.72,
+    "right",
+    ctx.language,
+  );
+  return Math.max(left.height, right.height);
+}
+
+function compactFits(copy: PosterCopy, titleAt1200: number, ctx: CompactMeasure): boolean {
+  return compactContentHeight(copy, px(titleAt1200, ctx.shortSide), ctx) <= ctx.maxContent;
+}
+
+/**
+ * Largest title step that fits, then drop layers. Title size is not raised
+ * again after a layer is removed, and the band is never grown to make room.
+ */
+function chooseCompactCopy(copy: PosterCopy, ratio: BandRatio, ctx: CompactMeasure): { copy: PosterCopy; titleAt1200: number } {
+  const steps = TITLE_STEPS[ratio];
+  let working = cloneCopy(copy);
+  for (const titleAt1200 of steps) {
+    if (compactFits(working, titleAt1200, ctx)) return { copy: working, titleAt1200 };
+  }
+  const titleAt1200 = steps[steps.length - 1];
+  const dropTagCn = () => {
+    for (let index = working.tags.length - 1; index >= 0; index -= 1) {
+      if (working.tags[index].cn) {
+        const next = working.tags.slice();
+        next[index] = { en: working.tags[index].en, cn: "" };
+        working = { ...working, tags: next };
+        return true;
+      }
+    }
+    return false;
+  };
+  while (!compactFits(working, titleAt1200, ctx)) {
+    if (dropTagCn()) continue;
+    if (working.tags.length > 0) {
+      working = { ...working, tags: working.tags.slice(0, -1) };
+      continue;
+    }
+    break;
+  }
+  if (compactFits(working, titleAt1200, ctx)) return { copy: working, titleAt1200 };
+  if (working.title) {
+    const one = wrapLines(working.title, ctx.textWidth, px(titleAt1200, ctx.shortSide), "bold", 0, 1, ctx.language);
+    working = { ...working, title: one[0] ?? "" };
+    if (compactFits(working, titleAt1200, ctx)) return { copy: working, titleAt1200 };
+  }
+  if (working.dek) {
+    working = { ...working, dek: "" };
+    if (compactFits(working, titleAt1200, ctx)) return { copy: working, titleAt1200 };
+  }
+  const seriesOnly: PosterCopy = { series: working.series, title: "", dek: "", tags: [] };
+  const titleOnly: PosterCopy = { series: "", title: working.title, dek: "", tags: [] };
+  const seriesOk = Boolean(working.series) && compactFits(seriesOnly, titleAt1200, ctx);
+  const titleOk = Boolean(working.title) && compactFits(titleOnly, titleAt1200, ctx);
+  if (seriesOk && titleOk) return { copy: titleOnly, titleAt1200 };
+  if (titleOk) return { copy: titleOnly, titleAt1200 };
+  if (seriesOk) return { copy: seriesOnly, titleAt1200 };
+  const titleSize = px(titleAt1200, ctx.shortSide);
+  const seriesHeight = working.series ? compactContentHeight(seriesOnly, titleSize, ctx) : Number.POSITIVE_INFINITY;
+  const titleHeight = working.title ? compactContentHeight(titleOnly, titleSize, ctx) : Number.POSITIVE_INFINITY;
+  if (working.series && seriesHeight <= titleHeight) return { copy: seriesOnly, titleAt1200 };
+  if (working.title) return { copy: titleOnly, titleAt1200 };
+  return { copy: working, titleAt1200 };
+}
+
+export interface CompactBandMetrics {
+  ratio: BandRatio;
+  maxBandFrac: number;
+  maxBand: number;
+  band: number;
+  originY: number;
+  padX: number;
+  padY: number;
+  stackHeight: number;
+  titleAt1200: number;
+  titlePx: number;
+  dekPx: number;
+  seriesPx: number;
+  canvas: { width: number; height: number };
+  plate: string;
+  titleTop: number | null;
+  dekTop: number | null;
+  tagTop: number | null;
+  kept: PosterCopy;
+}
+
+interface CompactBuilt {
+  metrics: CompactBandMetrics;
+  runs: Run[];
+}
+
+function buildCompactBand(
+  copy: PosterCopy,
+  width: number,
+  height: number,
+  language: PosterLanguage,
+  layout: "stack" | "split",
+  ink: { plate: string; color: string; softAlpha: number } = { plate: PAPER_DEEP, color: INK, softAlpha: 0.72 },
+): CompactBuilt {
+  const ratio = bandRatio(width, height);
+  const shortSide = Math.min(width, height);
+  const pads = compactPads(shortSide);
+  const maxBandFrac = MAX_BAND_FRAC[ratio];
+  const maxBand = Math.round(height * maxBandFrac);
+  const maxContent = Math.max(0, maxBand - pads.padY * 2);
+  const columnPad = px(80, shortSide);
+  const splitX = Math.round(width * 0.62);
+  const textWidth = layout === "split"
+    ? Math.max(px(80, shortSide), splitX - columnPad)
+    : Math.max(px(40, shortSide), width - pads.padX * 2);
+  const rightWidth = Math.max(px(80, shortSide), width - splitX - columnPad);
+  const ctx: CompactMeasure = {
+    shortSide,
+    language,
+    maxContent,
+    layout,
+    textWidth,
+    rightWidth,
+    padX: layout === "split" ? columnPad : pads.padX,
+    splitX,
+  };
+  const chosen = chooseCompactCopy(copy, ratio, ctx);
+  const titlePx = px(chosen.titleAt1200, shortSide);
+  const stackHeight = compactContentHeight(chosen.copy, titlePx, ctx);
+  let band = Math.ceil(stackHeight + pads.padY * 2);
+  band = Math.min(band, Math.max(0, maxBand));
+  let originY = height - band;
+  const textTop = originY + pads.padY;
   let runs: Run[];
-  if (!copy.dek && copy.tags.length === 0) {
-    const y = originY + Math.max(padTop, Math.round((band - blocks.head.height) / 2));
-    runs = placeStack({ ...copy, dek: "", tags: [] }, titleSize, shortSide, textWidth, padX, y, ink.color, ink.softAlpha, "left", language).runs;
-  } else if (!copy.dek || copy.tags.length === 0) {
-    runs = placeStack(copy, titleSize, shortSide, textWidth, padX, originY + padTop, ink.color, ink.softAlpha, "left", language).runs;
+  if (layout === "split") {
+    const left = placeCompactStack(
+      { series: chosen.copy.series, title: chosen.copy.title, dek: chosen.copy.dek, tags: [] },
+      titlePx,
+      shortSide,
+      textWidth,
+      columnPad,
+      textTop,
+      ink.color,
+      ink.softAlpha,
+      "left",
+      language,
+    );
+    const right = placeCompactStack(
+      { series: "", title: "", dek: "", tags: chosen.copy.tags },
+      titlePx,
+      shortSide,
+      rightWidth,
+      splitX,
+      textTop,
+      ink.color,
+      ink.softAlpha,
+      "right",
+      language,
+    );
+    runs = [...left.runs, ...right.runs];
   } else {
-    const head = placeStack({ ...copy, dek: "", tags: [] }, titleSize, shortSide, textWidth, padX, originY + padTop, ink.color, ink.softAlpha, "left", language);
-    const dek = placeStack(
-      { series: "", title: "", dek: copy.dek, tags: [] },
-      titleSize,
+    runs = placeCompactStack(
+      chosen.copy,
+      titlePx,
       shortSide,
       textWidth,
-      padX,
-      originY + padTop + head.height + gap,
+      pads.padX,
+      textTop,
       ink.color,
       ink.softAlpha,
       "left",
       language,
-    );
-    const tags = placeStack(
-      { series: "", title: "", dek: "", tags: copy.tags },
-      titleSize,
-      shortSide,
-      textWidth,
-      padX,
-      originY + band - padBottom - blocks.tags.height,
-      ink.color,
-      ink.softAlpha,
-      "left",
-      language,
-    );
-    runs = [...head.runs, ...dek.runs, ...tags.runs];
+    ).runs;
   }
+  const fitted = runs.filter((run) => run.baseline - run.fontSize <= textTop + maxContent + 0.5);
+  if (fitted.length > 0) runs = fitted;
+  if (runs.length === 0) {
+    band = 0;
+    originY = height;
+  }
+  const tops = stackMetrics(runs);
+  return {
+    runs,
+    metrics: {
+      ratio,
+      maxBandFrac,
+      maxBand,
+      band,
+      originY,
+      padX: layout === "split" ? columnPad : pads.padX,
+      padY: pads.padY,
+      stackHeight,
+      titleAt1200: chosen.titleAt1200,
+      titlePx,
+      dekPx: px(26, shortSide),
+      seriesPx: px(22, shortSide),
+      canvas: { width, height },
+      titleTop: tops.titleTop,
+      dekTop: tops.dekTop,
+      tagTop: tops.tagTop,
+      kept: chosen.copy,
+      plate: ink.plate,
+    },
+  };
+}
+
+/** Content-sized bottom band for template B, or the matching plinth for template C. */
+export function layoutCompactBand(
+  copy: PosterCopy,
+  width: number,
+  height: number,
+  language: PosterLanguage = "zh",
+  template: "B" | "C" = "B",
+): CompactBandMetrics {
+  return buildCompactBand(copy, width, height, language, template === "C" ? "split" : "stack").metrics;
+}
+
+function planB(copy: PosterCopy, raster: Raster, language: PosterLanguage): Plan {
+  const ink = plateForBackground(raster.bg);
+  const built = buildCompactBand(copy, raster.width, raster.height, language, "stack", ink);
+  const { band, originY } = built.metrics;
   return {
     template: "B",
     fallback: null,
     canvas: { width: raster.width, height: raster.height },
     photo: fullFrame(raster),
-    plate,
-    plateBox: { left: 0, top: originY, width: raster.width, height: band },
-    runs,
+    plate: ink.plate,
+    plateBox: band > 0 ? { left: 0, top: originY, width: raster.width, height: band } : null,
+    runs: built.runs,
     plinthHeight: 0,
     masthead: 0,
   };
 }
 
-function planC(copy: PosterCopy, raster: Raster, titleSize: number, language: PosterLanguage): Plan {
-  const shortSide = Math.min(raster.width, raster.height);
-  const padX = px(80, shortSide);
-  const padY = px(36, shortSide);
-  const split = Math.round(raster.width * 0.62);
-  const leftWidth = Math.max(px(80, shortSide), split - padX);
-  const rightWidth = Math.max(px(80, shortSide), raster.width - split - padX);
-  const left = placeStack(
-    { ...copy, tags: [] },
-    titleSize,
-    shortSide,
-    leftWidth,
-    padX,
-    0,
-    INK,
-    0.72,
-    "left",
-    language,
-  );
-  const right = placeStack(
-    { series: "", title: "", dek: "", tags: copy.tags },
-    titleSize,
-    shortSide,
-    rightWidth,
-    split,
-    0,
-    INK,
-    0.72,
-    "right",
-    language,
-  );
-  const content = Math.max(left.height, right.height);
-  const full = Boolean(copy.series && copy.title && copy.dek && copy.tags.length > 0);
-  const preferred = full
-    ? Math.max(Math.round(raster.height * 0.25), content + padY * 2)
-    : Math.max(px(72, shortSide), content + padY * 2);
-  const plinth = Math.max(1, Math.min(preferred, Math.round(raster.height * 0.45)));
-  const shift = raster.height - plinth + padY;
-  const runs = [...left.runs, ...right.runs].map((run) => ({ ...run, baseline: run.baseline + shift }));
+function planC(copy: PosterCopy, raster: Raster, language: PosterLanguage): Plan {
+  const built = buildCompactBand(copy, raster.width, raster.height, language, "split");
+  const { band, originY } = built.metrics;
   return {
     template: "C",
     fallback: null,
     canvas: { width: raster.width, height: raster.height },
     photo: fullFrame(raster),
     plate: PAPER_DEEP,
-    plateBox: { left: 0, top: raster.height - plinth, width: raster.width, height: plinth },
-    runs,
-    plinthHeight: plinth,
+    plateBox: band > 0 ? { left: 0, top: originY, width: raster.width, height: band } : null,
+    runs: built.runs,
+    plinthHeight: band,
     masthead: 0,
   };
-}
-
-function titleFits(copy: PosterCopy, titleSize: number, maxWidth: number, language: PosterLanguage): boolean {
-  if (!copy.title) return true;
-  const lines = wrapLines(copy.title, maxWidth, titleSize, "bold", 0, 2, language);
-  return lines.every((line) => measurePosterText(line, titleSize, "bold", 0, language) <= maxWidth + 0.5);
 }
 
 function planTemplate(
@@ -708,26 +990,16 @@ function planTemplate(
   raster: Raster,
   language: PosterLanguage,
 ): Plan | "overflow" {
-  const ratio = frameRatio(raster.width, raster.height);
-  const shortSide = Math.min(raster.width, raster.height);
-  const sizes = titleSizes(template, ratio, shortSide);
   if (template === "A") {
-    for (const size of sizes) {
+    const ratio = frameRatio(raster.width, raster.height);
+    const shortSide = Math.min(raster.width, raster.height);
+    for (const size of titleSizes(ratio, shortSide)) {
       const planned = planA(copy, raster, size, language);
       if (planned !== "overflow") return planned;
     }
     return "overflow";
   }
-  const margin = template === "B" && ratio === "square" ? px(48, shortSide) : px(80, shortSide);
-  const column = template === "C"
-    ? Math.round(raster.width * 0.62) - margin
-    : raster.width - margin * 2;
-  let chosen = sizes[sizes.length - 1];
-  for (const size of sizes) {
-    chosen = size;
-    if (titleFits(copy, size, Math.max(px(40, shortSide), column), language)) break;
-  }
-  return template === "B" ? planB(copy, raster, chosen, language) : planC(copy, raster, chosen, language);
+  return template === "B" ? planB(copy, raster, language) : planC(copy, raster, language);
 }
 
 function inspectA(plan: Plan, raster: Raster, language: PosterLanguage): "collision" | "contrast" | null {
