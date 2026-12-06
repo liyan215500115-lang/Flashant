@@ -692,7 +692,7 @@ describe("output size", () => {
     expect(providersRequested().every((name) => name === "vega")).toBe(true);
   });
 
-  it("fits vertical selling-points into the selected tier and leaves an unspecified pack on Vega 1.5 Pro", async () => {
+  it("uses the selected frame for selling_points and leaves an unspecified pack on Vega 1.5 Pro", async () => {
     stubVegaEnv();
     getProviderMock.mockImplementation((name?: string) => {
       if (name === "vega") return { createPrediction, getPrediction, model: "wand-vega-image-1.5-pro" };
@@ -709,12 +709,11 @@ describe("output size", () => {
     }));
     expect(small.status).toBe(200);
     const smallShots = createPrediction.mock.calls.map((call) => pixels(call[0]));
-    const fitted = resolveOutputSize(undefined, "selling_points");
-    expect(fitted.height).toBeGreaterThan(fitted.width);
-    expect(Math.max(fitted.width, fitted.height)).toBeLessThanOrEqual(1024);
-    expect(Math.max(fitted.width, fitted.height)).not.toBe(2886);
-    expect(smallShots).toContainEqual({ width: fitted.width, height: fitted.height });
-    expect(smallShots).toContainEqual({ width: 1024, height: 1024 });
+    expect(resolveOutputSize(undefined, "selling_points")).toEqual({ width: 1024, height: 1024, edge: 1024 });
+    expect(smallShots).toEqual([
+      { width: 1024, height: 1024 },
+      { width: 1024, height: 1024 },
+    ]);
     expect(providersRequested().every((name) => name === "vega")).toBe(true);
     for (const call of vi.mocked(chargeScreenedGeneration).mock.calls) {
       expect(call[0].imageCount).toBe(1);
@@ -730,13 +729,30 @@ describe("output size", () => {
       detailTypes: [{ key: "selling_points", prompt: "three feature callouts" }],
     }));
     expect(large.status).toBe(200);
-    const largeFit = resolveOutputSize("2048", "selling_points");
-    expect(Math.max(largeFit.width, largeFit.height)).toBeLessThanOrEqual(2048);
-    expect(Math.max(largeFit.width, largeFit.height)).toBe(2048);
-    expect(largeFit.height).not.toBe(2886);
-    expect(pixels(createPrediction.mock.calls[0][0])).toEqual({ width: largeFit.width, height: largeFit.height });
+    expect(resolveOutputSize("2048", "selling_points")).toEqual({ width: 2048, height: 2048, edge: 2048 });
+    expect(pixels(createPrediction.mock.calls[0][0])).toEqual({ width: 2048, height: 2048 });
     expect(providersRequested().filter((name) => name !== "vega")).toEqual([]);
     expect(vi.mocked(chargeScreenedGeneration).mock.calls[0][0]).toMatchObject({ imageCount: 1, creditAmount: 6 });
+
+    createPrediction.mockClear();
+    vi.mocked(chargeScreenedGeneration).mockClear();
+    const portrait = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      outputSize: "768x1024",
+      detailTypes: [
+        { key: "selling_points", prompt: "three feature callouts" },
+        { key: "detail", prompt: "detail shot" },
+      ],
+    }));
+    expect(portrait.status).toBe(200);
+    const portraitShots = createPrediction.mock.calls.map((call) => pixels(call[0]));
+    expect(portraitShots).toHaveLength(2);
+    expect(portraitShots.every((shot) => shot.width === 768 && shot.height === 1024)).toBe(true);
+    for (const call of vi.mocked(chargeScreenedGeneration).mock.calls) {
+      expect(call[0].imageCount).toBe(1);
+      expect(call[0].creditAmount).toBe(3);
+    }
   });
 });
 

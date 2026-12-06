@@ -117,8 +117,9 @@ describe("poster layout", () => {
     }, "A"));
     expect(result?.template).toBe("B");
     expect(result?.fallback).toBe("collision");
-    expect(result?.canvas.height).toBeGreaterThan(480);
-    expect(result?.photo.top).toBeGreaterThan(0);
+    expect(result?.canvas).toEqual({ width: 360, height: 480 });
+    expect(result?.photo).toEqual({ left: 0, top: 0, width: 360, height: 480 });
+    expect(result?.masthead).toBe(0);
     const { data, info } = await sharp(result!.buffer).raw().toBuffer({ resolveWithObject: true });
     let red = 0;
     for (let i = 0; i < data.length; i += info.channels) {
@@ -138,7 +139,9 @@ describe("poster layout", () => {
     const result = await composePoster(image, job({ ...COPY, tags: [], dek: "" }, "A"));
     expect(result?.template).toBe("B");
     expect(result?.fallback).toBe("contrast");
-    expect(result?.photo.top).toBeGreaterThan(0);
+    expect(result?.canvas).toEqual({ width: 360, height: 480 });
+    expect(result?.photo).toEqual({ left: 0, top: 0, width: 360, height: 480 });
+    expect(result?.masthead).toBe(0);
   });
 
   it("shrinks the C plinth when only the title remains", async () => {
@@ -150,8 +153,10 @@ describe("poster layout", () => {
       dek: "",
       tags: [],
     }, "C", "zh", "material"));
+    expect(full?.canvas).toEqual({ width: 480, height: 480 });
+    expect(titleOnly?.canvas).toEqual({ width: 480, height: 480 });
     expect(full?.plinthHeight).toBeGreaterThan(titleOnly?.plinthHeight ?? 0);
-    expect((titleOnly?.plinthHeight ?? 1) / (titleOnly?.canvas.height ?? 1)).toBeLessThan(0.22);
+    expect((titleOnly?.plinthHeight ?? 1) / (titleOnly?.canvas.height ?? 1)).toBeLessThan(0.45);
     expect(titleOnly?.stack.dekTop).toBeNull();
     expect(titleOnly?.stack.tagTop).toBeNull();
   });
@@ -170,12 +175,38 @@ describe("poster layout", () => {
       color: { r: 180, g: 40, b: 40 },
     }, { r: 22, g: 18, b: 16 });
     const result = await composePoster(image, job(COPY, "A"));
-    expect(result?.template === "A" ? result.canvas : result?.canvas).toMatchObject(
-      result?.template === "A" ? { width: 480, height: 360 } : { width: 480 },
-    );
-    if (result?.template === "A") {
-      expect(result.canvas).toEqual({ width: 480, height: 360 });
+    expect(result?.canvas).toEqual({ width: 480, height: 360 });
+    const meta = await sharp(result!.buffer).metadata();
+    expect(meta.width).toBe(480);
+    expect(meta.height).toBe(360);
+  });
+
+  it("keeps portrait, landscape, and square posters on the source frame", async () => {
+    const portrait = await frame(192, 256, null, { r: 22, g: 18, b: 16 });
+    const landscape = await frame(256, 192, null, { r: 22, g: 18, b: 16 });
+    const square = await frame(240, 240, null, { r: 22, g: 18, b: 16 });
+    const cases = [
+      [portrait, { width: 192, height: 256 }, "B"],
+      [landscape, { width: 256, height: 192 }, "B"],
+      [square, { width: 240, height: 240 }, "B"],
+      [portrait, { width: 192, height: 256 }, "C"],
+      [square, { width: 240, height: 240 }, "C"],
+    ] as const;
+    for (const [image, size, template] of cases) {
+      const result = await composePoster(image, job(COPY, template));
+      expect(result?.canvas).toEqual(size);
+      const meta = await sharp(result!.buffer).metadata();
+      expect(meta.width).toBe(size.width);
+      expect(meta.height).toBe(size.height);
     }
+    const squareB = await composePoster(square, job(COPY, "B"));
+    expect(squareB?.photo).toEqual({ left: 0, top: 0, width: 240, height: 240 });
+    expect(squareB?.masthead).toBe(0);
+    expect(squareB?.canvas.width).toBe(squareB?.canvas.height);
+    const portraitB = await composePoster(portrait, job(COPY, "B"));
+    expect(portraitB?.photo).toEqual({ left: 0, top: 0, width: 192, height: 256 });
+    expect(portraitB?.masthead).toBe(0);
+    expect(portraitB?.canvas).toEqual({ width: 192, height: 256 });
   });
 });
 

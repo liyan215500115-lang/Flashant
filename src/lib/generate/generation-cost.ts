@@ -2,7 +2,8 @@ import { parseOutputEdge } from "@/lib/generate/output-size";
 
 /**
  * Credits kept for one successful image.
- * Vega Lite is 1 at either size. Vega 1.5 Pro is 3 at 1024 and 6 at 2048.
+ * Vega Lite is 1 at either long-side tier. Vega 1.5 Pro is 3 when the long
+ * side is 1024 and 6 when it is 2048, including non-square frames.
  * A failed image is reversed, so only a success keeps this charge.
  * Engines outside the merchant studio stay at 1 credit per image.
  */

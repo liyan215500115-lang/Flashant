@@ -10,6 +10,7 @@ import { StylePicker } from "./style-picker";
 import { PromptEnhancer } from "./prompt-enhancer";
 import { useT } from "@/components/i18n-provider";
 import { creditsPerSuccessfulImage } from "@/lib/generate/generation-cost";
+import { OUTPUT_SIZE_OPTIONS } from "@/lib/generate/output-size";
 import { MERCHANT_ENGINE_OPTIONS, packEngineType } from "@/lib/generate/pack-engine";
 import { cn } from "@/lib/utils";
 import { requestPromptEnhance } from "@/lib/studio/request-prompt-enhance";
@@ -271,8 +272,9 @@ export function StudioControlPanel({
             aria-label={t("generate.sizeLabel")}
             className="w-full h-9 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-xs text-zinc-700 dark:text-zinc-200 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/10 transition-all"
           >
-            <option value="1024">{t("generate.size1024")}</option>
-            <option value="2048">{t("generate.size2048")}</option>
+            {OUTPUT_SIZE_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>{t(`generate.size${option.id}`)}</option>
+            ))}
           </select>
         </div>
 

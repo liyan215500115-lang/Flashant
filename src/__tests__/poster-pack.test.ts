@@ -162,8 +162,10 @@ describe("poster versions stay beside the unlettered pack", () => {
     const posterUpload = uploadBuffer.mock.calls[1][0] as Buffer;
     const originalMeta = await sharp(originalUpload).metadata();
     const posterMeta = await sharp(posterUpload).metadata();
+    expect(originalMeta.width).toBe(before.width);
     expect(originalMeta.height).toBe(before.height);
-    expect(posterMeta.height).toBeGreaterThan(before.height ?? 0);
+    expect(posterMeta.width).toBe(before.width);
+    expect(posterMeta.height).toBe(before.height);
     expect(originalUpload.equals(posterUpload)).toBe(false);
 
     const updates = vi.mocked(db.generatedImage.update).mock.calls.map((call) => call[0]);
