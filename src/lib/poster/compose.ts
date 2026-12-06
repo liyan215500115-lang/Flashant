@@ -85,6 +85,8 @@ interface Plan {
   canvas: { width: number; height: number };
   photo: PosterComposeResult["photo"];
   plate: string | null;
+  /** Plate painted on the photo. It never changes the canvas size. */
+  plateBox: { left: number; top: number; width: number; height: number } | null;
   runs: Run[];
   plinthHeight: number;
   masthead: number;
@@ -550,10 +552,15 @@ function planA(copy: PosterCopy, raster: Raster, titleSize: number, language: Po
     canvas: { width: raster.width, height: raster.height },
     photo: { left: 0, top: 0, width: raster.width, height: raster.height },
     plate: null,
+    plateBox: null,
     runs,
     plinthHeight: 0,
     masthead: 0,
   };
+}
+
+function fullFrame(raster: Raster): PosterComposeResult["photo"] {
+  return { left: 0, top: 0, width: raster.width, height: raster.height };
 }
 
 function planB(copy: PosterCopy, raster: Raster, titleSize: number, language: PosterLanguage): Plan {
@@ -565,12 +572,11 @@ function planB(copy: PosterCopy, raster: Raster, titleSize: number, language: Po
   const light = brightness(raster.bg) >= 150;
   const plate = light ? PAPER_DEEP : INK_FIELD;
   const ink = light ? { color: INK, softAlpha: 0.72 } : { color: PAPER, softAlpha: 0.78 };
-  let rail = ratio === "square"
-    ? Math.round(raster.width * 0.38 / 0.62)
-    : ratio === "landscape"
-      ? px(450, shortSide)
-      : Math.round(raster.height * 0.36 / 0.64);
-  const textWidthOf = () => Math.max(px(40, shortSide), (ratio === "square" ? rail : raster.width) - padX * 2);
+  // Type sits on the photo, in a bottom band. The band never adds width or
+  // height, so a square stays square and a portrait stays the selected ratio.
+  const maxBand = Math.round(raster.height * 0.45);
+  let band = Math.min(maxBand, Math.max(1, Math.round(raster.height * 0.36)));
+  const textWidth = Math.max(px(40, shortSide), raster.width - padX * 2);
   const blocksAt = (width: number) => ({
     head: placeStack({ ...copy, dek: "", tags: [] }, titleSize, shortSide, width, padX, 0, ink.color, ink.softAlpha, "left", language),
     dek: copy.dek
@@ -580,33 +586,32 @@ function planB(copy: PosterCopy, raster: Raster, titleSize: number, language: Po
       ? placeStack({ series: "", title: "", dek: "", tags: copy.tags }, titleSize, shortSide, width, padX, 0, ink.color, ink.softAlpha, "left", language)
       : { runs: [] as Run[], height: 0 },
   });
-  let blocks = blocksAt(textWidthOf());
+  let blocks = blocksAt(textWidth);
   const gap = px(16, shortSide);
   const needed = () => padTop + padBottom + blocks.head.height + blocks.dek.height + blocks.tags.height
     + (copy.dek ? gap : 0)
     + (copy.tags.length && copy.dek ? gap : 0);
   let guard = 0;
-  while (needed() > rail && guard < 48) {
-    rail += px(20, shortSide);
-    if (ratio === "square") blocks = blocksAt(textWidthOf());
+  while (needed() > band && band < maxBand && guard < 48) {
+    band = Math.min(maxBand, band + px(20, shortSide));
     guard += 1;
   }
-  const width = textWidthOf();
+  const originY = raster.height - band;
   let runs: Run[];
   if (!copy.dek && copy.tags.length === 0) {
-    const y = Math.max(padTop, Math.round((rail - blocks.head.height) / 2));
-    runs = placeStack({ ...copy, dek: "", tags: [] }, titleSize, shortSide, width, padX, y, ink.color, ink.softAlpha, "left", language).runs;
+    const y = originY + Math.max(padTop, Math.round((band - blocks.head.height) / 2));
+    runs = placeStack({ ...copy, dek: "", tags: [] }, titleSize, shortSide, textWidth, padX, y, ink.color, ink.softAlpha, "left", language).runs;
   } else if (!copy.dek || copy.tags.length === 0) {
-    runs = placeStack(copy, titleSize, shortSide, width, padX, padTop, ink.color, ink.softAlpha, "left", language).runs;
+    runs = placeStack(copy, titleSize, shortSide, textWidth, padX, originY + padTop, ink.color, ink.softAlpha, "left", language).runs;
   } else {
-    const head = placeStack({ ...copy, dek: "", tags: [] }, titleSize, shortSide, width, padX, padTop, ink.color, ink.softAlpha, "left", language);
+    const head = placeStack({ ...copy, dek: "", tags: [] }, titleSize, shortSide, textWidth, padX, originY + padTop, ink.color, ink.softAlpha, "left", language);
     const dek = placeStack(
       { series: "", title: "", dek: copy.dek, tags: [] },
       titleSize,
       shortSide,
-      width,
+      textWidth,
       padX,
-      padTop + head.height + gap,
+      originY + padTop + head.height + gap,
       ink.color,
       ink.softAlpha,
       "left",
@@ -616,9 +621,9 @@ function planB(copy: PosterCopy, raster: Raster, titleSize: number, language: Po
       { series: "", title: "", dek: "", tags: copy.tags },
       titleSize,
       shortSide,
-      width,
+      textWidth,
       padX,
-      rail - padBottom - blocks.tags.height,
+      originY + band - padBottom - blocks.tags.height,
       ink.color,
       ink.softAlpha,
       "left",
@@ -626,27 +631,16 @@ function planB(copy: PosterCopy, raster: Raster, titleSize: number, language: Po
     );
     runs = [...head.runs, ...dek.runs, ...tags.runs];
   }
-  if (ratio === "square") {
-    return {
-      template: "B",
-      fallback: null,
-      canvas: { width: raster.width + rail, height: raster.height },
-      photo: { left: rail, top: 0, width: raster.width, height: raster.height },
-      plate,
-      runs,
-      plinthHeight: 0,
-      masthead: rail,
-    };
-  }
   return {
     template: "B",
     fallback: null,
-    canvas: { width: raster.width, height: raster.height + rail },
-    photo: { left: 0, top: rail, width: raster.width, height: raster.height },
+    canvas: { width: raster.width, height: raster.height },
+    photo: fullFrame(raster),
     plate,
+    plateBox: { left: 0, top: originY, width: raster.width, height: band },
     runs,
     plinthHeight: 0,
-    masthead: rail,
+    masthead: 0,
   };
 }
 
@@ -683,16 +677,19 @@ function planC(copy: PosterCopy, raster: Raster, titleSize: number, language: Po
   );
   const content = Math.max(left.height, right.height);
   const full = Boolean(copy.series && copy.title && copy.dek && copy.tags.length > 0);
-  const defaultPlinth = Math.round(raster.height * 0.25 / 0.75);
-  const plinth = full ? Math.max(defaultPlinth, content + padY * 2) : Math.max(px(72, shortSide), content + padY * 2);
-  const shift = raster.height + padY;
+  const preferred = full
+    ? Math.max(Math.round(raster.height * 0.25), content + padY * 2)
+    : Math.max(px(72, shortSide), content + padY * 2);
+  const plinth = Math.max(1, Math.min(preferred, Math.round(raster.height * 0.45)));
+  const shift = raster.height - plinth + padY;
   const runs = [...left.runs, ...right.runs].map((run) => ({ ...run, baseline: run.baseline + shift }));
   return {
     template: "C",
     fallback: null,
-    canvas: { width: raster.width, height: raster.height + plinth },
-    photo: { left: 0, top: 0, width: raster.width, height: raster.height },
+    canvas: { width: raster.width, height: raster.height },
+    photo: fullFrame(raster),
     plate: PAPER_DEEP,
+    plateBox: { left: 0, top: raster.height - plinth, width: raster.width, height: plinth },
     runs,
     plinthHeight: plinth,
     masthead: 0,
@@ -724,9 +721,7 @@ function planTemplate(
   const margin = template === "B" && ratio === "square" ? px(48, shortSide) : px(80, shortSide);
   const column = template === "C"
     ? Math.round(raster.width * 0.62) - margin
-    : ratio === "square"
-      ? Math.round(raster.width * 0.38 / 0.62) - margin * 2
-      : raster.width - margin * 2;
+    : raster.width - margin * 2;
   let chosen = sizes[sizes.length - 1];
   for (const size of sizes) {
     chosen = size;
@@ -779,27 +774,20 @@ function svgFor(runs: Run[], width: number, height: number, language: PosterLang
 }
 
 async function renderPlan(photo: Buffer, plan: Plan, language: PosterLanguage): Promise<Buffer> {
-  let base: Buffer;
-  if (!plan.plate) {
-    base = photo;
-  } else {
-    const color = hexToRgb(plan.plate);
-    const plate = await sharp({
+  const layers: sharp.OverlayOptions[] = [];
+  if (plan.plate && plan.plateBox && plan.plateBox.width > 0 && plan.plateBox.height > 0) {
+    const rect = await sharp({
       create: {
-        width: plan.canvas.width,
-        height: plan.canvas.height,
+        width: plan.plateBox.width,
+        height: plan.plateBox.height,
         channels: 3,
-        background: color,
+        background: hexToRgb(plan.plate),
       },
     }).png().toBuffer();
-    base = await sharp(plate).composite([{
-      input: photo,
-      left: plan.photo.left,
-      top: plan.photo.top,
-    }]).png().toBuffer();
+    layers.push({ input: rect, left: plan.plateBox.left, top: plan.plateBox.top });
   }
-  const svg = svgFor(plan.runs, plan.canvas.width, plan.canvas.height, language);
-  return sharp(base).composite([{ input: svg, top: 0, left: 0 }]).png().toBuffer();
+  layers.push({ input: svgFor(plan.runs, plan.canvas.width, plan.canvas.height, language), top: 0, left: 0 });
+  return sharp(photo).composite(layers).png().toBuffer();
 }
 
 function resultFrom(job: PosterJob, plan: Plan, buffer: Buffer): PosterComposeResult {
@@ -820,9 +808,10 @@ function resultFrom(job: PosterJob, plan: Plan, buffer: Buffer): PosterComposeRe
 
 /**
  * Draw a poster on a copy of the unlettered photo.
+ * The canvas is the source frame. Type is painted on that image. A square
+ * does not gain a side column, and a portrait does not gain a top rail.
  * Returns null when there is nothing to letter. Throws caption_glyphs_missing
- * instead of painting a .notdef box. Template A falls back to B; B only grows
- * the rail and never puts type on the photo.
+ * instead of painting a .notdef box. Template A falls back to B.
  */
 export async function composePoster(image: Buffer, job: PosterJob): Promise<PosterComposeResult | null> {
   if (!posterHasType(job.copy)) return null;

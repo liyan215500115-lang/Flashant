@@ -13,6 +13,7 @@ import ptBR from "../../messages/pt-BR.json";
 import zh from "../../messages/zh.json";
 import { I18nProvider } from "@/components/i18n-provider";
 import { StudioControlPanel } from "@/components/studio/control-panel";
+import { OUTPUT_SIZE_OPTIONS } from "@/lib/generate/output-size";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -93,10 +94,15 @@ describe("merchant output size and platform spec tip", () => {
       const select = container.querySelector(`select[aria-label="${messages.generate.sizeLabel}"]`) as HTMLSelectElement;
       expect(select).not.toBeNull();
       expect(select.value).toBe("1024");
-      expect([...select.options].map((option) => ({ value: option.value, label: option.text }))).toEqual([
-        { value: "1024", label: "1024 × 1024" },
-        { value: "2048", label: "2048 × 2048" },
-      ]);
+      const catalog = messages.generate as Record<string, string>;
+      expect([...select.options].map((option) => ({ value: option.value, label: option.text }))).toEqual(
+        OUTPUT_SIZE_OPTIONS.map((option) => ({
+          value: option.id,
+          label: catalog[`size${option.id}`],
+        })),
+      );
+      expect(catalog.size768x1024).toBe("768 × 1024（3:4）");
+      expect(catalog.size1152x2048).toBe("1152 × 2048（9:16）");
       expect(text).toContain(messages.generate.brandLabel);
       expect(text).toContain(messages.studio.sectionGenerateSettings);
       expect(text).not.toContain("1K");
@@ -114,6 +120,11 @@ describe("merchant output size and platform spec tip", () => {
         select.dispatchEvent(new Event("change", { bubbles: true }));
       });
       expect(onOutputSizeChange).toHaveBeenCalledWith("2048");
+      act(() => {
+        setter?.call(select, "768x1024");
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(onOutputSizeChange).toHaveBeenCalledWith("768x1024");
       roots.pop()?.unmount();
     }
   });
