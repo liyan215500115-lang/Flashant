@@ -10,7 +10,9 @@ import {
   extraPackInstructions,
   JEWELRY_SILHOUETTE_LOCK,
   LIFESTYLE_DISTINCT_COMPOSITION,
-  MULTI_ANGLE_DISTINCT_VIEWS,
+  MULTI_ANGLE_SINGLE_FRAME,
+  NO_SCENE_STYLE_ON_NON_SCENE,
+  PRODUCT_PERSON_FIDELITY,
   NO_ELECTRONICS_ON_NONELECTRONIC,
   NO_INVENTED_ACCESSORIES,
   NO_SOURCE_WATERMARK,
@@ -24,7 +26,6 @@ import {
   shotIncludesPerson,
   SINGLE_COLOR_MERCHANDISING,
   SOURCE_STRUCTURE_LOCK,
-  STYLE_LOCK_SAME_PRODUCT,
 } from "@/lib/generate/detail-shot";
 
 const product = "https://cdn.example/earrings.jpg";
@@ -106,10 +107,11 @@ describe("pack detail close-ups", () => {
       detailKey: "flatlay",
       styleLocked: true,
     });
-    expect(locked).toContain(STYLE_LOCK_SAME_PRODUCT);
-    expect(locked).toContain("same material");
-    expect(locked).toContain("same color");
-    expect(locked).toContain("same overall style");
+    expect(locked).toContain(PRODUCT_PERSON_FIDELITY);
+    expect(locked).toContain("color, material, and overall shape language");
+    expect(locked).toContain("not copying one still life");
+    expect(locked).toContain("Close lids and cases fully");
+    expect(locked).toContain(NO_SCENE_STYLE_ON_NON_SCENE);
     expect(locked).toContain("AI生成");
     expect(locked).toContain("即梦AI");
     expect(locked.toLowerCase()).toContain("do not reproduce");
@@ -119,37 +121,29 @@ describe("pack detail close-ups", () => {
       detailKey: "flatlay",
       styleLocked: false,
     });
-    expect(open).not.toContain("Style lock:");
+    expect(open).not.toContain("Style lock is");
     expect(open).toContain(NO_SOURCE_WATERMARK);
+    expect(open).toContain(NO_SCENE_STYLE_ON_NON_SCENE);
   });
 
-  it("asks multi-angle shots for distinguishable views instead of a symmetrical duplicate", () => {
+  it("asks multi-angle shots for one frame instead of a panel collage", () => {
     const prompt = applyPackPromptGuards("gold earrings angles", {
       detailKey: "multi_angle",
       styleLocked: true,
     });
-    expect(prompt).toContain(MULTI_ANGLE_DISTINCT_VIEWS);
-    expect(prompt).toContain("true side near 90 degrees");
-    expect(prompt.toLowerCase()).toContain("nearly symmetrical");
-    expect(prompt.toLowerCase()).toContain("earring");
+    expect(prompt).toContain(MULTI_ANGLE_SINGLE_FRAME);
+    expect(prompt).toContain("Single frame only");
+    expect(prompt.toLowerCase()).toContain("do not collage");
+    expect(prompt).not.toContain("Every panel");
     expect(prompt).not.toContain("2×2");
-    expect(MULTI_ANGLE_DISTINCT_VIEWS.toLowerCase()).not.toContain("equal spacing");
-    expect(prompt).toContain(STYLE_LOCK_SAME_PRODUCT);
-    expect(prompt).toContain("same face");
-    expect(prompt).toContain("same features");
-    expect(prompt).toContain("same skin tone");
+    expect(prompt).not.toContain("ear post");
+    expect(prompt).not.toContain("背扣");
+    expect(MULTI_ANGLE_SINGLE_FRAME.toLowerCase()).not.toContain("equal spacing");
+    expect(MULTI_ANGLE_SINGLE_FRAME.toLowerCase()).not.toContain("#ffffff");
+    expect(prompt).toContain(PRODUCT_PERSON_FIDELITY);
+    expect(prompt).toContain("skin tone");
     expect(prompt).toContain(NO_SOURCE_WATERMARK);
-  });
-
-  it("keeps every multi-angle panel on one SKU and requires the earring finding", () => {
-    expect(MULTI_ANGLE_DISTINCT_VIEWS).toContain("same SKU");
-    expect(MULTI_ANGLE_DISTINCT_VIEWS).toContain("same outline");
-    expect(MULTI_ANGLE_DISTINCT_VIEWS).toContain("same bezel or frame");
-    expect(MULTI_ANGLE_DISTINCT_VIEWS.toLowerCase()).toContain("liquify");
-    expect(MULTI_ANGLE_DISTINCT_VIEWS).toContain("ear post");
-    expect(MULTI_ANGLE_DISTINCT_VIEWS).toContain("背扣");
-    expect(MULTI_ANGLE_DISTINCT_VIEWS.toLowerCase()).toContain("ports");
-    expect(MULTI_ANGLE_DISTINCT_VIEWS.toLowerCase()).not.toContain("equal spacing");
+    expect(prompt).toContain(NO_SCENE_STYLE_ON_NON_SCENE);
   });
 });
 
@@ -266,18 +260,21 @@ describe("pack fidelity instructions", () => {
   });
 
   it("makes usage and atmosphere compositions different frames", () => {
-    expect(LIFESTYLE_DISTINCT_COMPOSITION).toContain("real usage setting");
-    expect(LIFESTYLE_DISTINCT_COMPOSITION).toContain("Do not repeat the atmosphere shot");
+    expect(LIFESTYLE_DISTINCT_COMPOSITION).toContain("wider than in-use");
+    expect(LIFESTYLE_DISTINCT_COMPOSITION).toContain("atmosphere hero");
     expect(ATMOSPHERE_DISTINCT_COMPOSITION).toContain("Spatial mood");
-    expect(ATMOSPHERE_DISTINCT_COMPOSITION).toContain("lone hero");
-    expect(ATMOSPHERE_DISTINCT_COMPOSITION).toContain("Do not repeat the usage shot");
+    expect(ATMOSPHERE_DISTINCT_COMPOSITION).toContain("Lone product hero");
+    expect(ATMOSPHERE_DISTINCT_COMPOSITION).toContain("distinct from in_use and lifestyle");
     expect(LIFESTYLE_DISTINCT_COMPOSITION).not.toBe(ATMOSPHERE_DISTINCT_COMPOSITION);
   });
 
   it("passes a portrait into color variants and not into a product-only angle shot", () => {
     expect(shotIncludesPerson({ detailKey: "color_variants", category: "fashion", contextText: "gold earrings" })).toBe(true);
     expect(shotIncludesPerson({ detailKey: "lifestyle", category: "fashion", contextText: "gold earrings" })).toBe(true);
-    expect(shotIncludesPerson({ detailKey: "in_use", category: "home", contextText: "litter box" })).toBe(true);
+    expect(shotIncludesPerson({ detailKey: "in_use", category: "home", contextText: "litter box" })).toBe(false);
+    expect(shotIncludesPerson({ detailKey: "in_use", category: "home", contextText: "ceramic mug" })).toBe(true);
+    expect(shotIncludesPerson({ detailKey: "in_use", category: "electronics", contextText: "bluetooth speaker" })).toBe(false);
+    expect(shotIncludesPerson({ detailKey: "in_use", category: "electronics", contextText: "蓝牙耳机 white charging case" })).toBe(true);
     expect(shotIncludesPerson({ detailKey: "lifestyle", category: "home", contextText: "litter box on a rug" })).toBe(false);
     expect(shotIncludesPerson({ detailKey: "scene_atmosphere", category: "home", contextText: "litter box" })).toBe(false);
     expect(shotIncludesPerson({ detailKey: "multi_angle", category: "electronics", contextText: "front of the case" })).toBe(false);

@@ -41,10 +41,12 @@ import {
   extraPackInstructions,
   isPortraitAnchor,
   JEWELRY_SILHOUETTE_LOCK,
+  FIDELITY_EN,
   LIFESTYLE_DISTINCT_COMPOSITION,
   MULTI_ANGLE_CAMERA,
-  MULTI_ANGLE_DISTINCT_VIEWS,
+  MULTI_ANGLE_SINGLE_FRAME,
   NO_ELECTRONICS_ON_NONELECTRONIC,
+  NO_SCENE_STYLE_ON_NON_SCENE,
   NO_INVENTED_ACCESSORIES,
   NO_SOURCE_WATERMARK,
   NO_UNSEEN_STRUCTURE,
@@ -54,19 +56,21 @@ import {
   PORTRAIT_REFERENCE_LOCK,
   PRODUCT_MACRO_LOCK,
   SELLING_POINTS_UNCHANGED_PRODUCT,
+  PRODUCT_PERSON_FIDELITY,
   shotIncludesPerson,
   SINGLE_COLOR_MERCHANDISING,
   SOURCE_STRUCTURE_LOCK,
-  STYLE_LOCK_SAME_PRODUCT,
   type PackShotPlan,
 } from "@/lib/generate/detail-shot";
 import {
-  isSceneShot,
+  allowSceneStyleLighting,
   resolveSelectedStyle,
   sceneShotRole,
   sceneStyleHint,
   sceneStyleStaticFragments,
+  stripStyleEssays,
 } from "@/lib/generate/scene-style";
+import { classifyUsageMode, usageInsert, usageInsertFragments } from "@/lib/generate/usage-mode";
 import {
   heroMissReason,
   heroStoredOutput,
@@ -109,53 +113,53 @@ const TYPE_TEMPLATES: Record<string, {
   // ── Scene types (model + real environment) ──
   lifestyle: {
     composition: LIFESTYLE_DISTINCT_COMPOSITION,
-    lighting: "Soft natural daylight 5600K from large windows or open shade, warm neutral undertones, gentle shadows",
-    camera: "50mm lens, f/2.2, shallow depth of field, editorial lifestyle composition",
-    mood: "Aspirational yet attainable, warm and inviting atmosphere, Kinfolk/Cereal magazine aesthetic",
-    technical: "4K, photorealistic, professional product photography, sharp focus on product",
+    lighting: "Soft daylight",
+    camera: "≈50mm, moderate depth; environmental context readable",
+    mood: "Lived-in, attainable, warm and believable",
+    technical: "Photoreal. No magazine brand names. No on-image text.",
   },
   scene_atmosphere: {
     composition: ATMOSPHERE_DISTINCT_COMPOSITION,
-    lighting: "Single dramatic directional key light at 45°, deep rich shadows, controlled specular highlights, cinematic chiaroscuro",
-    camera: "85mm lens, f/1.8, ultra-shallow depth of field, product pin-sharp against dramatic bokeh",
-    mood: "Cinematic, moody, high-end luxury atmosphere, Byredo/Diptyque editorial aesthetic",
-    technical: "4K, photorealistic, maximum quality, cinematic color grading",
+    lighting: "",
+    camera: "≈85mm feel, shallow depth, product pin-sharp",
+    mood: "Cinematic mood without naming luxury houses",
+    technical: "Photoreal. No on-image text. No 8K tokens.",
   },
   in_use: {
-    composition: "Product being actively used or worn by a person, candid mid-action moment, focus on product and interaction area",
-    lighting: "Soft diffused daylight 5500K, natural ambient light, no studio feel",
-    camera: "50mm lens, f/2.0, shallow depth of field, product in sharp focus, editorial lifestyle quality",
-    mood: "Candid and natural, captured moment feel, Everlane/Uniqlo lookbook style, warm genuine atmosphere",
-    technical: "4K, photorealistic, editorial lifestyle photography",
+    composition: "IN USE only: medium-close candid of true category usage with required person-product contact. Distinct from wider lifestyle and from atmosphere hero.",
+    lighting: "Soft daylight",
+    camera: "50mm feel, shallow depth, product and contact sharp, face secondary if needed",
+    mood: "Candid everyday realness, not fashion-drama",
+    technical: "Photoreal editorial lifestyle photography. No 8K/4K tokens. No on-image text.",
   },
   // ── Product detail types ──
   detail: {
-    composition: "Extreme close-up filling 90% of frame, focus on texture and material quality, no product packaging visible",
-    lighting: "Soft diffused ring light, subtle directional accent at 30° to reveal surface texture, controlled highlights",
-    camera: "100mm macro lens, f/2.8, very shallow depth of field, crisp micro-texture detail",
-    mood: "Premium craftsmanship reveal, tactile and luxurious feel",
-    technical: "8K, maximum sharpness, photorealistic macro photography",
+    composition: "Extreme close-up of material and structure; product surface dominates; no packaging hero; no scene environment",
+    lighting: "Soft diffused macro light with a gentle raking accent to reveal texture — not neon, not window-lifestyle plates",
+    camera: "≈100mm macro feel, shallow depth, micro-texture sharp",
+    mood: "Tactile craftsmanship reveal",
+    technical: "Photoreal macro. No on-image text. No 8K tokens. No #FFFFFF requirement.",
   },
   multi_angle: {
-    composition: MULTI_ANGLE_DISTINCT_VIEWS,
-    lighting: "Consistent soft studio lighting across all views, same exposure and white balance, so only the camera angle changes",
+    composition: MULTI_ANGLE_SINGLE_FRAME,
+    lighting: "Consistent soft studio light on white or light ground — not scene neon, not lifestyle windows",
     camera: MULTI_ANGLE_CAMERA,
-    mood: "Clean professional catalog presentation, informative and precise",
-    technical: "8K, photorealistic, professional product catalog photography",
+    mood: "Clean catalog clarity",
+    technical: "Photoreal packshot. No collage. No on-image text. No 8K tokens. No #FFFFFF literal.",
   },
   flatlay: {
-    composition: "Overhead flat lay from directly above, product surrounded by complementary accessories, product at center",
-    lighting: "Soft even diffused lighting from two 45° angles, no harsh shadows, clean neutral illumination",
-    camera: "35mm lens, f/8 for full frame sharpness, perfectly perpendicular overhead angle",
-    mood: "Editorial catalog style, curated and intentional arrangement, Kinfolk flat lay aesthetic",
-    technical: "8K, photorealistic, professional flat lay product photography",
+    composition: "Overhead flat lay from directly above, product centered, only complementary items that fit. Even soft light. No left-style wet-neon rooms.",
+    lighting: "Soft even diffused lighting, no harsh shadows, clean neutral illumination",
+    camera: "Overhead, full frame sharpness, perfectly perpendicular",
+    mood: "Clean catalog arrangement",
+    technical: "Photoreal flat lay. No on-image text. No 8K tokens.",
   },
   color_variants: {
-    composition: "Product color variants in clean horizontal grid, equal spacing, consistent angle and scale across all variants",
+    composition: "Product color variants in a clean display, consistent angle and scale. No scene-style lighting.",
     lighting: "Consistent soft studio lighting, identical exposure for accurate color comparison",
-    camera: "f/11 for edge-to-edge sharpness, fixed camera position across variants",
+    camera: "Fixed camera position across displays",
     mood: "Professional catalog presentation, clean and informative",
-    technical: "8K, photorealistic, professional product catalog photography",
+    technical: "Photoreal catalog. No on-image text. No 8K tokens.",
   },
   // ── Info/spec types (white bg + text overlay via Canvas) ──
   selling_points: {
@@ -163,50 +167,50 @@ const TYPE_TEMPLATES: Record<string, {
     lighting: "Three-point studio lighting: large softbox key from top-left, subtle fill from front, soft separation from the background, 5500K. No colored glow, under-glow, or decorative rim light that is not in the source photo",
     camera: "f/8 for full product sharpness, 70mm lens, straight-on product photography angle",
     mood: "Clean minimal e-commerce packshot, pure professional presentation",
-    technical: "8K sharp focus, pure white background #FFFFFF, professional e-commerce product photography",
+    technical: "Photoreal e-commerce product photography. No on-image text.",
   },
   material: {
-    composition: "Extreme macro close-up of product material and texture, filling 90% of frame, clean white background, empty space for text overlay",
-    lighting: "Soft diffused ring light, subtle directional accent to reveal surface texture, 5000K",
-    camera: "100mm macro lens, f/2.8, very shallow depth of field, crisp micro-texture detail",
+    composition: "Extreme macro close-up of product material and texture, filling most of the frame, clean light ground, empty margin for text overlay",
+    lighting: "Soft diffused macro light, subtle directional accent to reveal surface texture",
+    camera: "Macro feel, very shallow depth of field, crisp micro-texture detail",
     mood: "Premium material showcase, tactile and informative",
-    technical: "8K, maximum sharpness, photorealistic macro photography, pure white background",
+    technical: "Photoreal macro. No on-image text. No 8K tokens.",
   },
   size: {
-    composition: "Product on pure white background with common reference object for scale comparison, both equally sharp, generous empty space for text overlay",
-    lighting: "Clean studio lighting 5500K, even illumination, no shadows on background",
-    camera: "f/8 for full depth of field, 50mm lens, straight-on angle",
+    composition: "Product on a light ground with a common real-world scale reference, both equally sharp, generous empty space for text overlay. Do not draw rulers or text.",
+    lighting: "Clean even studio light, no shadows on the ground",
+    camera: "Straight-on angle, both product and reference sharp",
     mood: "Professional size reference photography, clean and informative",
-    technical: "4K, photorealistic, professional product photography, pure white background",
+    technical: "Photoreal. No on-image text.",
   },
   craft: {
-    composition: "Product on clean white surface, still-life composition revealing workmanship details, empty space for text overlay",
-    lighting: "Soft directional key light raking at 30° to reveal surface texture and craftsmanship, subtle fill at 10%",
-    camera: "85mm lens, f/5.6, shallow depth of field highlighting craftsmanship details",
+    composition: "Still life on a clean surface revealing workmanship, empty margin for text overlay. No scene neon.",
+    lighting: "Soft directional key light raking to reveal surface texture and craftsmanship",
+    camera: "Shallow depth of field highlighting craftsmanship details",
     mood: "Artisanal quality reveal, craftsmanship and attention to detail",
-    technical: "4K, photorealistic, professional product photography, pure white background",
+    technical: "Photoreal. No on-image text.",
   },
   compare: {
     composition: `${COMPARE_SPLIT_LAYOUT}. ${COMPARE_ONLY_REAL_ATTRIBUTES}`,
     lighting: "Same white balance both sides, equal product scale. Lighting finish may differ when that is the contrast (casual mixed daylight vs finished 5500K studio). Do not use the exact same key height and the same angle on both halves.",
     camera: "Equal focal length and equal product size both sides, f/8–f/11. The camera position must change: a front or higher-angle view versus a three-quarter or near-90-degree side. A small turn is not an angle change.",
     mood: "Professional comparison presentation, clean and informative, empty space for text overlay",
-    technical: "8K, photorealistic, professional product comparison photography, pure white background",
+    technical: "Photoreal comparison. No on-image text. No scene-style lighting.",
   },
-  // ── Brand/experience types ──
+  // ── Brand/experience types. Not scene shots: do not inject the left style. ──
   brand_story: {
     composition: "Premium unboxing of this exact product body only. Packaging may appear only if it is in the source image. Do not surround the product with invented accessories.",
-    lighting: "Warm window light 5000K, soft natural illumination, gentle wrap-around shadows",
-    camera: "50mm lens, f/4, slight overhead angle, editorial quality",
-    mood: "Premium unboxing experience, anticipation and luxury, editorial magazine quality",
-    technical: "4K, photorealistic, premium editorial product photography",
+    lighting: "Warm window light, soft natural illumination, gentle wrap-around shadows",
+    camera: "Slight overhead angle, editorial quality",
+    mood: "Premium unboxing of this product body",
+    technical: "Photoreal. No on-image text.",
   },
   gift_accessory: {
-    composition: "Main product on a clean white surface with only accessories that are visible in the source image or named in the copy. Do not invent extras to fill the frame.",
-    lighting: "Soft even studio lighting from two 45° angles, all items equally illuminated, no shadows",
-    camera: "f/11 for edge-to-edge sharpness across all items, 50mm lens",
+    composition: "Main product on a clean light surface with only accessories that are visible in the source image or named in the copy. Do not invent extras, cables, or ports.",
+    lighting: "Soft even studio light, all items equally illuminated",
+    camera: "Edge-to-edge sharpness across the real items",
     mood: "Clean visual inventory, professional and comprehensive",
-    technical: "8K, photorealistic, professional product photography, pure white background",
+    technical: "Photoreal. No on-image text. No scene neon.",
   },
 };
 
@@ -234,6 +238,8 @@ const CATEGORY_PROFILES: Record<string, {
   electronics: {
     name: "3C数码",
     defaultStyle: "dark_moody",
+    // H.1: keep in_use off the default list so recommended counts and credits stay put.
+    // A manually checked in_use shot still follows the electronics usage rules.
     recommendedTypes: ["selling_points", "multi_angle", "detail", "compare", "lifestyle", "scene_atmosphere"],
     compositionHint: "Sleek tech product. Do not add neon rim lights, under-glow, ports, or colored lighting that is not in the source photo.",
   },
@@ -380,9 +386,12 @@ function generationStaticFragments(): string[] {
     "Keep any person visually identical to the reference image — same face, same body, same clothing.",
     BEAUTY_PERSON_CLOSEUP_PROMPT,
     PRODUCT_MACRO_LOCK,
-    STYLE_LOCK_SAME_PRODUCT,
-    MULTI_ANGLE_DISTINCT_VIEWS,
+    FIDELITY_EN,
+    PRODUCT_PERSON_FIDELITY,
+    MULTI_ANGLE_SINGLE_FRAME,
     MULTI_ANGLE_CAMERA,
+    NO_SCENE_STYLE_ON_NON_SCENE,
+    ...usageInsertFragments(),
     NO_SOURCE_WATERMARK,
     COMPARE_SPLIT_LAYOUT,
     COMPARE_ONLY_REAL_ATTRIBUTES,
@@ -436,14 +445,17 @@ function assemblePackPrompt(
     lockPortrait?: boolean;
     /** Left-side style key. Independent of style lock, which is `baseStyle`. */
     sceneStyle?: string;
+    /** Product title. Used for usage classification, not pasted as a scene. */
+    projectTitle?: string;
   },
 ): string {
   const styleLocked = packStyleLocked(input);
   if (plan.promptOverride) {
     const guardedOverride = applyPackPromptGuards(plan.promptOverride, { detailKey: dt.key, styleLocked });
-    const overrideCopy = [input.baseStyle, dt.prompt, dt.specText].filter(Boolean).join("\n");
+    const overrideCopy = [input.projectTitle, input.baseStyle, dt.prompt, dt.specText].filter(Boolean).join("\n");
     return [
       guardedOverride,
+      FIDELITY_EN,
       ...extraPackInstructions({
         detailKey: dt.key,
         category: input.category,
@@ -455,62 +467,62 @@ function assemblePackPrompt(
   const infoShot = isInfoShot(dt.key);
   const specText = dt.specText?.trim() ?? "";
   const supplied = dt.prompt && dt.prompt !== dt.key ? withoutSpecText(dt.prompt, specText) : "";
-  // Info shots are a clean product photo. Spec text is composited afterwards and must not be painted by the model.
-  const userPrompt = infoShot ? "" : supplied;
-  const copy = [input.baseStyle, supplied, specText].filter(Boolean).join("\n");
-  const tplBase = TYPE_TEMPLATES[dt.key];
-  const tpl = tplBase ? { ...tplBase, ...packShotTemplatePatch(dt.key, copy) } : undefined;
+  // Detect the style before stripping its essay out of the shot text.
   const selectedStyle = resolveSelectedStyle({
     sceneStyleKey: input.sceneStyle,
     texts: [supplied, input.baseStyle],
   });
-  // Style lock sends baseStyle. The picked left-side style must still set
-  // environment, lighting, and mood when that lock is off. Leaving the shot
-  // template and the category surface hint in place overrides the style:
-  // lifestyle daylight from large windows, plus beauty's dark charcoal and
-  // cyan rim, turned 户外自然 into an indoor vanity.
-  const sceneStyled = isSceneShot(dt.key) && Boolean(selectedStyle);
+  const scene = allowSceneStyleLighting(dt.key);
+  const sceneStyled = scene && Boolean(selectedStyle);
+  // Info shots are a clean product photo. Spec text is composited afterwards.
+  // Non-scene shots drop the left-style essay. Scene shots keep only the short hint.
+  const userPrompt = infoShot ? "" : stripStyleEssays(supplied);
+  const copy = [input.projectTitle, input.baseStyle, supplied, specText].filter(Boolean).join("\n");
+  const tplBase = TYPE_TEMPLATES[dt.key];
+  const tpl = tplBase ? { ...tplBase, ...packShotTemplatePatch(dt.key, copy) } : undefined;
   const selectedStyleHint = sceneStyled && selectedStyle ? sceneStyleHint(selectedStyle) : "";
   const catProfile = input.category ? CATEGORY_PROFILES[input.category] : null;
-  const categoryHint = !sceneStyled && !plan.omitCategoryHint && catProfile?.compositionHint
+  // Category surface hints are scene lighting. They stay off detail, angles, spec, flat lay, and brand.
+  const categoryHint = scene && !sceneStyled && !plan.omitCategoryHint && catProfile?.compositionHint
     ? ` ${catProfile.compositionHint}.`
     : "";
   const wantsTextOnImage = !infoShot && /(write|text|label|overlay|render.*word|render.*text|add.*text|写|字|标注|文字|打上|印上|加上字|显示文字)/i.test(userPrompt);
-  const lockedStyleHint = !infoShot && input.baseStyle && !wantsTextOnImage && !sceneStyled
-    ? ` Keep the same overall style, material, and color: ${input.baseStyle}.`
+  const usage = dt.key === "in_use"
+    ? usageInsert(classifyUsageMode({
+      category: input.category,
+      texts: [input.projectTitle, input.baseStyle, supplied, specText],
+    }), input.category, "en")
     : "";
-  const styleHint = selectedStyleHint || lockedStyleHint;
   const identityReference = plan.referenceImageUrl || input.referenceImageUrl;
   const identityLock = identityReference && !wantsTextOnImage && plan.mode !== "product_macro" && dt.key !== "multi_angle"
     ? " Keep any person visually identical to the reference image — same face, same body, same clothing."
     : "";
-  // Product-showing shots keep printed brand lettering. The blanket ban erases it.
-  // Spec text is not part of this prompt; info shots overlay it after generation.
   const preserveLettering = infoShot || shotPreservesProductLettering(dt.key);
   const noTextGuard = preserveLettering
     ? ` ${PRESERVE_PRODUCT_LETTERING}`
     : wantsTextOnImage
       ? ""
       : ` CRITICAL: ${BLANKET_TEXT_BAN}, numbers, or writing on the image.`;
-  const beautySurfaceGuard = input.category === "beauty" && !sceneStyled ? BEAUTY_DARK_SURFACE_GUARD : "";
-  const composition = sceneStyled ? sceneShotRole(dt.key) : tpl?.composition;
+  const beautySurfaceGuard = input.category === "beauty" && scene && !sceneStyled ? BEAUTY_DARK_SURFACE_GUARD : "";
+  const composition = [sceneStyled ? sceneShotRole(dt.key) : "", tpl?.composition].filter(Boolean).join(" ");
   const lighting = sceneStyled ? "" : tpl?.lighting;
   const mood = sceneStyled ? "" : tpl?.mood;
-  const body = tpl
-    ? [
-        identityLock,
-        sceneStyled ? "" : styleHint,
-        userPrompt || "Professional product photography",
-        categoryHint,
-        composition,
-        sceneStyled ? styleHint : lighting,
-        tpl.camera,
-        mood,
-        tpl.technical,
-        noTextGuard,
-        beautySurfaceGuard,
-      ].filter(Boolean).join(". ").trim()
-    : `${identityLock}${sceneStyled ? "" : styleHint} ${userPrompt || "Professional product photography"}.${sceneStyled ? ` ${styleHint}` : ""}${categoryHint} ${noTextGuard}${beautySurfaceGuard ? ` ${beautySurfaceGuard}` : ""}`.trim();
+  const note = userPrompt || (infoShot ? "" : "Professional product photography");
+  const body = [
+    composition,
+    sceneStyled ? selectedStyleHint : "",
+    categoryHint,
+    lighting,
+    tpl?.camera,
+    mood,
+    tpl?.technical,
+    noTextGuard,
+    beautySurfaceGuard,
+    identityLock,
+    note,
+    usage,
+    FIDELITY_EN,
+  ].filter(Boolean).join(". ").trim();
   const withMacro = plan.mode === "product_macro" ? `${body} ${PRODUCT_MACRO_LOCK}`.trim() : body;
   const guarded = applyPackPromptGuards(withMacro, { detailKey: dt.key, styleLocked });
   const withFidelity = [
@@ -779,7 +791,7 @@ export async function generateDetailPack(input: {
   let anchorKey: string | undefined;
 
   function shotContext(shot: { prompt: string }) {
-    return [input.baseStyle, shot.prompt].filter(Boolean).join("\n");
+    return [input.projectTitle, input.baseStyle, shot.prompt].filter(Boolean).join("\n");
   }
 
   function shotPeople(shot: { key: string; prompt: string }) {
@@ -1619,12 +1631,13 @@ export async function POST(req: Request) {
   let prompt = "Professional product photography, studio lighting, high quality";
   if (detailType && TYPE_TEMPLATES[detailType]) {
     const tpl = TYPE_TEMPLATES[detailType];
+    const shotKey = String(detailType);
     prompt = [prompt, tpl.composition, tpl.lighting, tpl.camera, tpl.mood, tpl.technical].filter(Boolean).join(". ");
-    if (baseStyle) {
-      // Match the main image's lighting, color palette, and overall aesthetic — lock across the entire set.
-      // Seed is passed to the provider as a real param (see createPrediction); the prompt carries the
-      // style guide text so non-seed-aware engines still get consistency hints.
+    if (typeof baseStyle === "string" && baseStyle.trim() && allowSceneStyleLighting(shotKey)) {
+      // Scene shots may follow the selected style. Seed still goes to the provider.
       prompt = `${prompt}. Use this lighting and color style as a loose guide: ${baseStyle}. Vary the camera angle, product distance, and composition between frames. Same product, same mood, different perspective each time.`;
+    } else if (!allowSceneStyleLighting(shotKey)) {
+      prompt = `${prompt}. ${NO_SCENE_STYLE_ON_NON_SCENE}`;
     }
     // Text overlay is handled client-side via Canvas — not requested in prompt
   } else if (customPrompt) {

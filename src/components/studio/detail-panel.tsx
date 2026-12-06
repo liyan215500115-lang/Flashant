@@ -23,6 +23,15 @@ import { packEngineType } from "@/lib/generate/pack-engine";
 import { isInfoShot } from "@/lib/generate/info-shots";
 import { noteFilledOnSelect, packShotRequest, persistedShotNotes } from "@/lib/generate/pack-shot-request";
 import { isSceneShot } from "@/lib/generate/scene-style";
+import {
+  packCopyLocale,
+  packCustomCopy,
+  packGroupDescription,
+  packGroupName,
+  packLockCopy,
+  packPickerCategory,
+  packShotHint,
+} from "@/lib/generate/pack-picker-copy";
 import { downloadUrl } from "@/lib/download-image";
 import { canvasImageFromViewedShot, viewedShotFileUrl } from "@/lib/viewed-shot";
 import { PosterFields, type PosterTagDraft, type PosterTemplateChoice } from "@/components/studio/poster-fields";
@@ -33,37 +42,31 @@ const TYPE_GROUPS = [
     name: "场景组",
     key: "scene",
     types: ["lifestyle", "scene_atmosphere", "in_use"],
-    desc: "模特在真实场景中使用产品，统一人物形象",
   },
   {
     name: "特写组",
     key: "closeup",
     types: ["detail"],
-    desc: "商品材质与结构微距，这件商品清晰可辨。美妆且参考图里有人才使用面部特写",
   },
   {
     name: "多角度",
     key: "angles",
     types: ["multi_angle"],
-    desc: "产品正面/侧面/背面多角度展示",
   },
   {
     name: "平铺组",
     key: "flatlay",
     types: ["flatlay", "color_variants"],
-    desc: "纯产品平铺展示 + 颜色款式",
   },
   {
     name: "规格组",
     key: "spec",
     types: ["selling_points", "material", "size", "craft", "compare"],
-    desc: "白底 + 文字叠加（卖点/材质/尺寸/工艺/对比）",
   },
   {
     name: "品牌组",
     key: "brand",
     types: ["brand_story", "gift_accessory"],
-    desc: "开箱场景 + 配件赠品展示",
   },
 ];
 
@@ -88,6 +91,8 @@ interface StudioDetailPanelProps {
   projectId: string | null;
   productImageId: string;
   basePrompt: string;
+  /** Product title. Classifies in-use usage. It is not pasted in as a scene. */
+  productName?: string;
   /** Left-side style key. Sent even when style lock is off. */
   sceneStyle?: string | null;
   referenceImageUrl?: string;
@@ -113,7 +118,7 @@ function hashString(str: string): number {
   return Math.abs(hash);
 }
 
-export function StudioDetailPanel({ projectId, productImageId, basePrompt, sceneStyle, referenceImageUrl, referenceHasPerson, targetPlatform, outputSize = "1024", engineType = "vega", onDetailGenerated, initialResults, initialFailures, initialSummary, onEngineResolved, onPackSettled, onViewShot }: StudioDetailPanelProps) {
+export function StudioDetailPanel({ projectId, productImageId, basePrompt, productName, sceneStyle, referenceImageUrl, referenceHasPerson, targetPlatform, outputSize = "1024", engineType = "vega", onDetailGenerated, initialResults, initialFailures, initialSummary, onEngineResolved, onPackSettled, onViewShot }: StudioDetailPanelProps) {
   const { t, locale } = useT();
   const [open, setOpen] = useState(!!initialResults?.length);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(GENERAL_PACK));
@@ -407,6 +412,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
           })),
           baseStyle: lockStyle ? basePrompt : undefined,
           sceneStyle: sceneStyle?.trim() || undefined,
+          title: productName?.trim() || undefined,
           referenceImageUrl: styleRef,
           referenceHasPerson: lockStyle ? referenceHasPerson === true : false,
           seed: styleSeed,
@@ -607,6 +613,11 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
     ? CATEGORY_RECOMMEND[category].length
     : GENERAL_PACK.length;
   const allTypesSelected = packTypeKeys.length > 0 && packTypeKeys.every((key) => selected.has(key));
+  const copyLocale = packCopyLocale(locale);
+  const pickerCategory = packPickerCategory(category);
+  const lockCopy = packLockCopy(copyLocale);
+  const customCopy = packCustomCopy(copyLocale);
+  const groupLabel = (key: string) => packGroupName(key, copyLocale);
   if (!projectId) return null;
 
   // Count selected per group for badge
@@ -659,7 +670,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
                   >
                     <div className="flex items-center gap-2">
                       {expanded ? <ChevronDown size={12} className="text-zinc-400" /> : <ChevronRight size={12} className="text-zinc-400" />}
-                      <span className="text-xs font-medium text-zinc-700">{group.name}</span>
+                      <span className="text-xs font-medium text-zinc-700">{groupLabel(group.key)}</span>
                       {count > 0 && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-brand-100 text-brand-700 font-medium">
                           {count}/{group.types.length}
@@ -680,12 +691,22 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
                   {/* Group body */}
                   {expanded && (
                     <div className="px-2.5 pb-2">
-                      <p className="text-[10px] text-zinc-400 mb-1.5">{group.desc}</p>
+                      <p className="text-[10px] text-zinc-400 mb-1.5" data-testid={`pack-group-desc-${group.key}`}>{packGroupDescription(group.key, pickerCategory, copyLocale)}</p>
+                      {group.key === "scene" && (
+                        <ul className="mb-1.5 space-y-0.5">
+                          {group.types.map((typeKey) => (
+                            <li key={typeKey} data-testid={`pack-shot-hint-${typeKey}`} className="text-[10px] leading-snug text-zinc-400">
+                              {(TYPE_LABELS[typeKey] || typeKey)}：{packShotHint(typeKey, pickerCategory, copyLocale)}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                       <div className="flex flex-wrap gap-1">
                         {group.types.map(typeKey => (
                           <button
                             key={typeKey}
                             type="button"
+                            title={packShotHint(typeKey, pickerCategory, copyLocale)}
                             onClick={() => toggleType(typeKey)}
                             className={`text-[10px] px-2 py-1 rounded-md border transition-colors cursor-pointer ${
                               selected.has(typeKey)
@@ -709,13 +730,13 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
           <button type="button" onClick={() => setShowCustomDesc(s => !s)}
             className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-zinc-600 mb-2 cursor-pointer">
             {showCustomDesc ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
-            自定义每张图的描述（可选）
+            {customCopy.toggle}
           </button>
           {showCustomDesc && selected.size > 0 && (
             <div className="space-y-1.5 mb-2">
-              <p className="text-[10px] leading-relaxed text-zinc-400">规格文字留空则不往图上写字</p>
+              <p className="text-[10px] leading-relaxed text-zinc-400" data-testid="pack-custom-help">{customCopy.help}</p>
               {[...selected].map(typeKey => {
-                const fieldTitle = isInfoShot(typeKey) ? "规格文字（写在图上）" : "AI 视觉描述（不写字）";
+                const fieldTitle = isInfoShot(typeKey) ? customCopy.placeholderSpec : customCopy.placeholderVisual;
                 return (
                   <div key={`desc-${typeKey}`} className="flex items-start gap-1.5">
                     <span className="text-[10px] text-zinc-400 flex-shrink-0 mt-1.5 w-14 text-right">
@@ -738,10 +759,13 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
             </div>
           )}
 
-          <label className="flex items-center gap-2 mb-2 cursor-pointer">
-            <input type="checkbox" checked={lockStyle} onChange={(e) => setLockStyle(e.target.checked)} className="w-3.5 h-3.5 rounded accent-brand-600" />
-            <span className="text-[11px] text-zinc-500">锁定风格一致性（套图模式）</span>
-          </label>
+          <div className="mb-2">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={lockStyle} onChange={(e) => setLockStyle(e.target.checked)} className="w-3.5 h-3.5 rounded accent-brand-600" />
+              <span className="text-[11px] text-zinc-500">{lockCopy.label}</span>
+            </label>
+            <p className="mt-0.5 pl-5 text-[10px] leading-relaxed text-zinc-400" data-testid="pack-lock-help">{lockCopy.help}</p>
+          </div>
 
           {category && CATEGORY_RECOMMEND[category] && (
             <div className="mb-2 rounded-lg bg-brand-50 px-2.5 py-2 text-[11px] text-brand-800">
@@ -789,7 +813,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
               {packCost("studio.packChargePreview")}
               {TYPE_GROUPS.filter(g => groupSelection(g.types) > 0).length > 0 && (
                 <span className="block text-zinc-400 mt-0.5">
-                  {TYPE_GROUPS.filter(g => groupSelection(g.types) > 0).map(g => `${g.name}×${groupSelection(g.types)}`).join(" · ")}
+                  {TYPE_GROUPS.filter(g => groupSelection(g.types) > 0).map(g => `${groupLabel(g.key)}×${groupSelection(g.types)}`).join(" · ")}
                 </span>
               )}
             </div>
@@ -825,7 +849,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, scene
                 if (groupResults.length === 0) return null;
                 return (
                   <div key={group.key}>
-                    <p className="text-[10px] font-medium text-zinc-500 mb-1">{group.name}</p>
+                    <p className="text-[10px] font-medium text-zinc-500 mb-1">{groupLabel(group.key)}</p>
                     <div className="grid grid-cols-4 gap-1.5">
                       {groupResults.map((r, i) => (
                         <div key={i} className="group relative min-w-0 self-start rounded-lg overflow-hidden border border-zinc-200 hover:ring-2 hover:ring-brand-400 transition-all">

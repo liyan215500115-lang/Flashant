@@ -480,6 +480,7 @@ export default function StudioPage() {
               projectId={projectId}
               productImageId={selectedImage.id}
               basePrompt={studioPackBasePrompt(prompt)}
+              productName={productName}
               sceneStyle={activeStyle || undefined}
               referenceImageUrl={latestImage?.url || selectedImage.originalUrl}
               referenceHasPerson={

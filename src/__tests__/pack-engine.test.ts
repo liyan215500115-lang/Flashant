@@ -196,7 +196,7 @@ describe("pack shot request", () => {
       info: false,
       scene: false,
       basePrompt: "Product in clean style",
-    })).toBe("Product in clean style");
+    })).toBeNull();
     expect(noteFilledOnSelect({
       info: false,
       existingNote: "浴室晨光",
