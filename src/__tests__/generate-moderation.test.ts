@@ -61,7 +61,7 @@ import {
   COMPARE_ONLY_REAL_ATTRIBUTES,
   JEWELRY_SILHOUETTE_LOCK,
   LIFESTYLE_DISTINCT_COMPOSITION,
-  MULTI_ANGLE_DISTINCT_VIEWS,
+  MULTI_ANGLE_SINGLE_FRAME,
   NO_ELECTRONICS_ON_NONELECTRONIC,
   NO_INVENTED_ACCESSORIES,
   NO_SOURCE_WATERMARK,
@@ -70,9 +70,12 @@ import {
   SELLING_POINTS_UNCHANGED_PRODUCT,
   SINGLE_COLOR_MERCHANDISING,
   SOURCE_STRUCTURE_LOCK,
-  STYLE_LOCK_SAME_PRODUCT,
+  NO_SCENE_STYLE_ON_NON_SCENE,
+  PRODUCT_PERSON_FIDELITY,
 } from "@/lib/generate/detail-shot";
 import { packShotRequest } from "@/lib/generate/pack-shot-request";
+import { USAGE_ELECTRONICS_OTHER_EN, USAGE_WEAR_ON_EARS_EN } from "@/lib/generate/usage-mode";
+import { sceneStyleHint } from "@/lib/generate/scene-style";
 import { PRESERVE_PRODUCT_LETTERING } from "@/lib/generate/product-lettering";
 
 const fetchMock = vi.fn();
@@ -743,18 +746,18 @@ describe("POST /api/generate pack shots", () => {
     const prompts = createPrediction.mock.calls.map((call) => (call[0] as { prompt: string }).prompt);
     expect(prompts).toHaveLength(fashionPack.detailTypes.length);
     for (const prompt of prompts) {
-      expect(prompt).toContain(STYLE_LOCK_SAME_PRODUCT);
-      expect(prompt).toContain("same material");
-      expect(prompt).toContain("same color");
-      expect(prompt).toContain("same overall style");
+      expect(prompt).toContain(PRODUCT_PERSON_FIDELITY);
+      expect(prompt).toContain("color, material, and overall shape language");
+      expect(prompt).toContain("not copying one still life");
       expect(prompt).toContain(NO_SOURCE_WATERMARK);
       expect(prompt).toContain("AI生成");
       expect(prompt).toContain("即梦AI");
     }
     const multi = prompts.find((prompt) => prompt.includes("gold earrings angles"));
-    expect(multi).toContain(MULTI_ANGLE_DISTINCT_VIEWS);
-    expect(multi).toContain("true side near 90 degrees");
-    expect(multi?.toLowerCase()).toContain("nearly symmetrical");
+    expect(multi).toContain(MULTI_ANGLE_SINGLE_FRAME);
+    expect(multi).toContain("Single frame only");
+    expect(multi).not.toContain("Every panel");
+    expect(multi?.toLowerCase()).not.toContain("nearly symmetrical");
 
     vi.clearAllMocks();
     authMock.mockResolvedValue({ user: { id: "user_1" } });
@@ -788,10 +791,11 @@ describe("POST /api/generate pack shots", () => {
     const openPrompts = createPrediction.mock.calls.map((call) => (call[0] as { prompt: string }).prompt);
     expect(openPrompts).toHaveLength(2);
     for (const prompt of openPrompts) {
-      expect(prompt).not.toContain("Style lock:");
+      expect(prompt).not.toContain("Style lock is");
       expect(prompt).toContain(NO_SOURCE_WATERMARK);
     }
-    expect(openPrompts[0]).toContain(MULTI_ANGLE_DISTINCT_VIEWS);
+    expect(openPrompts[0]).toContain(MULTI_ANGLE_SINGLE_FRAME);
+    expect(openPrompts[0]).not.toContain("Every panel");
   });
 
   it("uses the product image for apparel detail and the smear prompt only for beauty with a person", async () => {
@@ -912,7 +916,8 @@ describe("POST /api/generate pack shots", () => {
     expect(inUse?.productImageUrl).toBe("https://cdn.example/product.jpg");
     expect(inUse?.referenceImageUrl).toBeUndefined();
     expect(angles?.referenceImageUrl).toBeUndefined();
-    expect(angles?.prompt).toContain(MULTI_ANGLE_DISTINCT_VIEWS);
+    expect(angles?.prompt).toContain(MULTI_ANGLE_SINGLE_FRAME);
+    expect(angles?.prompt).not.toContain("Every panel");
     expect(angles?.prompt).toContain(JEWELRY_SILHOUETTE_LOCK);
     expect(angles?.prompt).toContain(NO_UNSEEN_STRUCTURE);
     expect(colors?.productImageUrl).toBe("https://cdn.example/product.jpg");
@@ -920,7 +925,7 @@ describe("POST /api/generate pack shots", () => {
     expect(colors?.prompt).toContain(PORTRAIT_REFERENCE_LOCK);
     expect(colors?.prompt).toContain(SINGLE_COLOR_MERCHANDISING);
     expect(colors?.prompt.toLowerCase()).not.toContain("horizontal grid");
-    expect(colors?.prompt).toContain(STYLE_LOCK_SAME_PRODUCT);
+    expect(colors?.prompt).toContain(PRODUCT_PERSON_FIDELITY);
   });
 
   it("keeps selling points and compare from inventing a brand, a second color, or unseen hardware", async () => {
@@ -963,7 +968,9 @@ describe("POST /api/generate pack shots", () => {
     expect(compare).toContain("do not produce two nearly identical frames");
     expect(compare).toContain("logo");
     expect(angles).toContain(NO_UNSEEN_STRUCTURE);
-    expect(angles).toContain("ear post");
+    expect(angles).toContain(MULTI_ANGLE_SINGLE_FRAME);
+    expect(angles).not.toContain("ear post");
+    expect(angles).not.toContain("Every panel");
     expect(angles?.toLowerCase()).toContain("ports");
   });
 
@@ -1085,8 +1092,7 @@ describe("POST /api/generate pack shots", () => {
     const inUse = prompts.find((prompt) => prompt.includes("使用中"));
     for (const prompt of [lifestyle, atmosphere, inUse]) {
       expect(prompt).toBeTruthy();
-      expect(prompt).toContain("黄金时段");
-      expect(prompt).toContain("石、木、土、植");
+      expect(prompt).not.toContain("不要锁死单一道具");
       expect(prompt).not.toContain("苔藓");
       expect(prompt).toContain("户外自然");
       expect(prompt?.toLowerCase()).toContain("golden-hour");
@@ -1104,13 +1110,15 @@ describe("POST /api/generate pack shots", () => {
       expect(prompt).not.toContain(BEAUTY_DARK_SURFACE_GUARD);
       expect(prompt).not.toContain("practical place where it would actually be used");
     }
-    expect(lifestyle).toContain("usage context");
-    expect(lifestyle).not.toContain(LIFESTYLE_DISTINCT_COMPOSITION);
+    expect(lifestyle).toContain("wider framing");
+    expect(lifestyle).toContain(LIFESTYLE_DISTINCT_COMPOSITION);
     expect(lifestyle?.toLowerCase()).not.toContain("kinfolk");
-    expect(atmosphere).toContain("emotional space");
+    expect(atmosphere).toContain("spatial mood");
     expect(atmosphere).not.toContain("chiaroscuro");
     expect(atmosphere).not.toContain("Byredo");
-    expect(inUse?.toLowerCase()).toContain("used or worn");
+    expect(inUse).toContain("actively applying or using this beauty product");
+    expect(inUse).toContain("Person required.");
+    expect(inUse?.toLowerCase()).toContain("medium-close");
     expect(inUse).not.toContain("5500K");
   });
 
@@ -1160,7 +1168,9 @@ describe("POST /api/generate pack shots", () => {
     expect(lifestyle).not.toContain(BEAUTY_DARK_SURFACE_GUARD);
     expect(lifestyle).not.toContain("Style lock:");
     expect(selling).toContain("pure white");
-    expect(selling?.toLowerCase()).not.toContain("golden-hour");
+    expect(selling).toContain(NO_SCENE_STYLE_ON_NON_SCENE);
+    expect(selling).not.toContain("Selected style controls the environment");
+    expect(selling?.toLowerCase()).not.toContain("foliage");
     expect(selling?.toLowerCase()).not.toContain("mossy stone");
   });
 
@@ -1182,10 +1192,93 @@ describe("POST /api/generate pack shots", () => {
     expect(res.status).toBe(200);
     const prompt = (createPrediction.mock.calls[0][0] as { prompt: string }).prompt;
     expect(prompt).toContain("LOTION-MARKER");
-    expect(prompt).toContain("large windows");
+    expect(prompt).toContain("Soft daylight");
+    expect(prompt).not.toContain("large windows");
     expect(prompt).toContain(LIFESTYLE_DISTINCT_COMPOSITION);
     expect(prompt).toContain("dark matte charcoal");
     expect(prompt).toContain("cyan-blue rim light");
     expect(prompt).toContain(BEAUTY_DARK_SURFACE_GUARD);
+  });
+
+  it("keeps cyberpunk lighting on scene shots and off detail, angles, spec, flat lay, and brand", async () => {
+    const cyber = STYLE_PROMPTS.find((style) => style.key === "cyberpunk")!;
+    fetchMock.mockImplementation(async () => moderationResponse("allow", 200, `mod_cyber_${Math.random()}`));
+    chargePerImage();
+    createPrediction.mockResolvedValue({
+      predictionId: "pred_cyber",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/cyber.png" }],
+    });
+
+    const res = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      category: "electronics",
+      title: "蓝牙耳机",
+      sceneStyle: "cyberpunk",
+      baseStyle: cyber.prompt,
+      detailTypes: [
+        { key: "in_use", prompt: "white charging case only" },
+        { key: "lifestyle", prompt: "desk" },
+        { key: "detail", prompt: "mesh macro" },
+        { key: "multi_angle", prompt: "case angles" },
+        { key: "selling_points", prompt: "" },
+        { key: "flatlay", prompt: "overhead" },
+        { key: "brand_story", prompt: "unbox" },
+      ],
+    }));
+    expect(res.status).toBe(200);
+    const prompts = createPrediction.mock.calls.map((call) => (call[0] as { prompt: string }).prompt);
+    const hint = sceneStyleHint(cyber);
+    const inUse = prompts.find((prompt) => prompt.includes("charging case only"));
+    const lifestyle = prompts.find((prompt) => prompt.includes("desk"));
+    const detail = prompts.find((prompt) => prompt.includes("mesh macro"));
+    const angles = prompts.find((prompt) => prompt.includes("case angles"));
+    const selling = prompts.find((prompt) => prompt.includes("caption band"));
+    const flatlay = prompts.find((prompt) => prompt.includes("overhead"));
+    const story = prompts.find((prompt) => prompt.includes("unbox"));
+
+    expect(inUse).toContain(USAGE_WEAR_ON_EARS_EN);
+    expect(inUse).toContain(hint);
+    expect(inUse).not.toContain("neon-tinged ambient rim light");
+    expect(inUse?.toLowerCase()).not.toMatch(/airpods|ipad/);
+    for (const prompt of [lifestyle]) {
+      expect(prompt).toContain(hint);
+      expect(prompt).not.toContain("neon-tinged ambient rim light");
+    }
+    for (const prompt of [detail, angles, selling, flatlay, story]) {
+      expect(prompt).toBeTruthy();
+      expect(prompt).toContain(NO_SCENE_STYLE_ON_NON_SCENE);
+      expect(prompt).not.toContain(hint);
+      expect(prompt).not.toContain(cyber.prompt);
+      expect(prompt).not.toContain("neon-tinged ambient rim light");
+      expect(prompt).not.toContain("Selected style controls the environment");
+    }
+    expect(angles).toContain(MULTI_ANGLE_SINGLE_FRAME);
+    expect(angles).not.toContain("Every panel");
+    expect(detail).toContain("material and structure");
+    expect(detail?.toLowerCase()).not.toContain("wet dark reflective surface");
+  });
+
+  it("uses the conservative electronics insert when the device is not wearable audio", async () => {
+    fetchMock.mockImplementation(async () => moderationResponse("allow", 200, "mod_router"));
+    chargePerImage();
+    createPrediction.mockResolvedValue({
+      predictionId: "pred_router",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/router.png" }],
+    });
+    const res = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      category: "electronics",
+      title: "桌面路由器",
+      detailTypes: [{ key: "in_use", prompt: "powered on" }],
+    }));
+    expect(res.status).toBe(200);
+    const prompt = (createPrediction.mock.calls[0][0] as { prompt: string }).prompt;
+    expect(prompt).toContain(USAGE_ELECTRONICS_OTHER_EN);
+    expect(prompt).not.toContain(USAGE_WEAR_ON_EARS_EN);
+    expect(prompt).not.toContain("worn on a real person's ears");
   });
 });

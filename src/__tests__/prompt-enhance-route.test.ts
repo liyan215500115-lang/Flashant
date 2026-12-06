@@ -124,10 +124,13 @@ describe("prompt enhance route", () => {
     expect(image.startsWith("data:image/png;base64,")).toBe(true);
     expect(image).not.toContain("private.example");
     expect(Buffer.from(image.slice(image.indexOf(",") + 1), "base64").equals(png)).toBe(true);
-    expect(system).toContain(STYLE_GUIDANCE.angles.en);
+    expect(system).toContain("Single-frame alternate angle");
+    expect(system).toContain("no collage/grid");
     expect(system).not.toContain(STYLE_GUIDANCE.scene.en);
-    expect(user).toContain("Single frame only");
-    expect(user).toContain("Do not collage");
+    expect(system).not.toContain(STYLE_GUIDANCE.cyberpunk.en);
+    expect(user).toContain("Single-frame alternate angle");
+    expect(user).toContain("no collage/grid");
+    expect(user).not.toContain("then place it in the selected style");
     expect(user).not.toContain(STYLE_GUIDANCE.scene.en);
     expect(readObjectBuffer).toHaveBeenCalledWith("products/sku.png");
     expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({
@@ -167,7 +170,7 @@ describe("prompt enhance route", () => {
     };
     const user = (request.messages[1].content as Array<{ text?: string }>).map((part) => part.text ?? "").join("\n");
     expect(request.messages[0].content).toContain(STYLE_GUIDANCE.infographic.en);
-    expect(user).toContain("Do not draw marketing text");
+    expect(user).toContain("Do not draw marketing words");
     expect(user).not.toContain("Amazon A+");
   });
 

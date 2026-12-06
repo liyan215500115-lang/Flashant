@@ -170,7 +170,9 @@ describe("product-showing pack shots", () => {
       expect(prompt.toLowerCase()).not.toContain("selling point");
     }
     expect(prompts.some((prompt) => prompt.includes("Macro photograph"))).toBe(true);
-    expect(prompts.some((prompt) => prompt.includes("true side near 90 degrees"))).toBe(true);
+    expect(prompts.some((prompt) => prompt.includes("near-90°"))).toBe(true);
+    expect(prompts.some((prompt) => prompt.includes("Single frame only"))).toBe(true);
+    expect(prompts.some((prompt) => prompt.includes("Every panel"))).toBe(false);
   });
 });
 

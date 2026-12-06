@@ -1,3 +1,6 @@
+import { allowSceneStyleLighting } from "@/lib/generate/scene-style";
+import { classifyUsageMode, usageRequiresPerson } from "@/lib/generate/usage-mode";
+
 /**
  * How a pack shot is sent to the model.
  * Every shot type keeps the original product photo as `productImageUrl`.
@@ -12,20 +15,28 @@ export const BEAUTY_PERSON_CLOSEUP_PROMPT =
 export const PRODUCT_MACRO_LOCK =
   "Macro photograph of this exact product's material and structure. The product must stay clearly recognizable: same shape, color, hardware, and construction. Do not replace it with a face, skincare smear, cream on skin, or a different object.";
 
-/** Appended to every shot while style-lock is on. Angle may change; the product and the model may not. */
-export const STYLE_LOCK_SAME_PRODUCT =
-  "Style lock: every shot must keep this exact product, the same material, the same color, and the same overall style. Do not drift into a different item or a different look. Camera angle and framing may change; the product itself may not. When a person appears, lock the model too: the same person, the same face, the same features, and the same skin tone. Do not cast a different model.";
+/** Per-shot fidelity. Color, material, and shape stay; usage state may change. */
+export const FIDELITY_EN =
+  "Fidelity: keep this product's real color, material, and overall shape language. You may show a different usage state required by the shot (worn, held, applied, or in use — not only packaging or a case). Close cases and lids fully; do not warp or melt the form; do not add logos, badges, tags, or marks absent from the source. No brand names invented. No marketing text drawn in frame. No pixel sizes, 8K, 4K, or hex color codes in the instruction sense as on-image content.";
 
-/**
- * One multi-angle frame must show real viewpoint changes of one SKU.
- * Angle changes alone are not enough: every panel keeps the same outline,
- * frame, and hardware, and a back view must not invent unseen parts.
- */
-export const MULTI_ANGLE_DISTINCT_VIEWS =
-  "Every panel in this one image is the same SKU: the same outline, the same bezel or frame, and the same hardware structure. Do not morph, melt, or liquify the metal, and do not swap in a different frame. Show distinguishable views of this same product: a true front, a true side near 90 degrees, and a back or opposite side. A back view is the back of this same object. Do not add ports, connectors, cables, or other parts that are not visible in the source and present them as confirmed specifications. For earrings, the back view must show the finding: the ear post and the clutch (背扣), without changing the front bezel. For earrings, a left-ear view and a right-ear view are allowed only when the camera angle still changes and the SKU stays identical. Do not produce a nearly symmetrical still life, a mirrored duplicate, or the same front-facing angle twice.";
+export const FIDELITY_ZH =
+  "保真：锁定本产品的真实颜色、材质与外形语言。允许按镜头职责展示用法中的形态（例如按用法戴上、拿着或在用，而不是只拍包装或收纳盒）。盒盖盖严；不变形、不熔化；不加原图没有的标志、小标或徽章。不杜撰品牌名。画面内不自绘营销字。不要写死尺寸/8K/4K/色号作为画面内容。";
+
+/** Replaces style-lock-as-still-life. Locks product and person, not one frozen scene. */
+export const PRODUCT_PERSON_FIDELITY =
+  "Fidelity lock: keep this exact product's color, material, and overall shape language across shots. Camera angle and usage state may change when the shot role requires it (worn, held, applied, poured). Close lids and cases fully; do not warp, melt, or liquify the form; do not add logos, badges, stickers, or marks that are not in the source. When a person appears, keep the same person, face, features, and skin tone — do not cast a different model. Style lock is product + person identity, not copying one still life into every slot.";
+
+export const PRODUCT_PERSON_FIDELITY_ZH =
+  "保真锁：跨张锁定本产品的颜色、材质与外形语言。机位与用法态可按镜头职责变化（戴上、拿着、涂抹、倒出）。盒盖盖严；不变形、不熔化；不加原图没有的标志或小标。出现人物时锁定同一人、同一张脸与肤色。风格锁锁的是产品与人，不是把同一张静物复制到每个槽位。";
+
+export const MULTI_ANGLE_SINGLE_FRAME =
+  "Single frame only: one alternate clear camera angle of this same SKU on a seamless white or very light neutral ground. Do not collage multiple views, panels, or grids into one image. Do not add angle labels. Do not invent ports, badges, or marks absent from the source.";
 
 export const MULTI_ANGLE_CAMERA =
-  "Move the camera between a front view, a side profile near 90 degrees, and a back or opposite-side view of this same object. A small turn is not an angle change. Keep the product the same size in each view. Do not invent a port, connector, or other hardware on the back. For earrings, the back view shows the ear post and clutch.";
+  "Move the camera to a clearly different viewpoint (three-quarter or near-90° side). A tiny turn is not enough. Keep one product, one size, one frame.";
+
+export const NO_SCENE_STYLE_ON_NON_SCENE =
+  "Do not apply the left-side style's environment, wet reflective ground, neon rim light, golden-hour outdoors, or cosy interior plate to this shot. Use only the lighting defined for this shot role.";
 
 /** Left-right compare frame. Fidelity constraints are appended after this sentence. */
 export const COMPARE_SPLIT_LAYOUT =
@@ -60,10 +71,10 @@ export const NO_UNSEEN_STRUCTURE =
   "Do not depict structural parts that are not visible in the source photo, such as ports, connectors, cables, or a newly invented back mechanism, as if they were confirmed specifications.";
 
 export const LIFESTYLE_DISTINCT_COMPOSITION =
-  "A real usage setting, clearly different from a dramatic atmosphere hero shot. Show the product in a practical place where it would actually be used, with a different camera height, background, and placement. Do not repeat the atmosphere shot's angle, surface, or composition.";
+  "A real usage setting, wider than in-use. Product in a practical place it belongs. Different camera height, background, and placement from in_use and from atmosphere hero.";
 
 export const ATMOSPHERE_DISTINCT_COMPOSITION =
-  "Spatial mood, not a usage documentary. The product is a lone hero in a dramatic space with generous negative space and a camera position that is obviously different from the everyday usage shot. Do not repeat the usage shot's angle, rug, surface, or product placement.";
+  "Spatial mood, not a usage documentary. Lone product hero, generous negative space, camera distinct from in_use and lifestyle.";
 
 export const PORTRAIT_REFERENCE_LOCK =
   "Use the portrait reference for any person in this image: the same person, the same face, the same features, and the same skin tone. Do not substitute a different model.";
@@ -148,9 +159,12 @@ export function applyPackPromptGuards(
   input: { detailKey: string; styleLocked: boolean },
 ): string {
   const parts = [prompt.trim()];
-  if (input.styleLocked) parts.push(STYLE_LOCK_SAME_PRODUCT);
-  if (input.detailKey === "multi_angle" && !prompt.includes(MULTI_ANGLE_DISTINCT_VIEWS)) {
-    parts.push(MULTI_ANGLE_DISTINCT_VIEWS);
+  if (input.styleLocked && !prompt.includes(PRODUCT_PERSON_FIDELITY)) parts.push(PRODUCT_PERSON_FIDELITY);
+  if (input.detailKey === "multi_angle" && !prompt.includes(MULTI_ANGLE_SINGLE_FRAME)) {
+    parts.push(MULTI_ANGLE_SINGLE_FRAME);
+  }
+  if (!allowSceneStyleLighting(input.detailKey) && !prompt.includes(NO_SCENE_STYLE_ON_NON_SCENE)) {
+    parts.push(NO_SCENE_STYLE_ON_NON_SCENE);
   }
   if (!prompt.includes(NO_SOURCE_WATERMARK)) parts.push(NO_SOURCE_WATERMARK);
   return parts.filter(Boolean).join(" ");
@@ -223,7 +237,13 @@ export function shotIncludesPerson(input: {
   if (input.detailKey === "detail" || input.detailKey === "multi_angle" || input.detailKey === "flatlay") {
     return false;
   }
-  if (input.detailKey === "in_use") return true;
+  if (input.detailKey === "in_use") {
+    const mode = classifyUsageMode({
+      category: input.category,
+      texts: [input.contextText],
+    });
+    return usageRequiresPerson(mode, input.contextText ?? "");
+  }
   if (input.category === "fashion" && (input.detailKey === "lifestyle" || input.detailKey === "color_variants")) {
     return true;
   }

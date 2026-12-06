@@ -2,19 +2,18 @@ import { STYLE_PROMPTS, type StylePrompt } from "@/lib/ai/style-prompts";
 
 /**
  * Scene shots (使用场景 / 场景氛围 / 使用中) take their setting from the
- * left-side style. Style lock is a different switch: it keeps the same
- * product and person across the pack, and it is the only time `baseStyle`
- * is sent. The selected style still has to win when that lock is off.
+ * left-side style. Detail, multi-angle, spec, flat lay, and brand shots do not.
+ * Style lock keeps the same product and the same person. It does not copy one still life.
  */
-const SCENE_SHOTS = new Set(["lifestyle", "scene_atmosphere", "in_use"]);
+export const SCENE_SHOT_KEYS = ["lifestyle", "scene_atmosphere", "in_use"] as const;
 
 const SCENE_ROLES: Record<string, string> = {
   lifestyle:
-    "Shot role is usage context only: place or use the product in the selected style's setting, with a camera height and placement distinct from an atmosphere hero",
+    "Shot role is usage context only: place the product in the selected style's setting with wider framing and a camera height distinct from in-use and from atmosphere",
   scene_atmosphere:
-    "Shot role is emotional space only: the product is a lone hero in the selected style's setting, with generous negative space and a camera position distinct from the usage shot",
+    "Shot role is atmosphere only: spatial mood first — the product as a lone clear hero in the selected style's setting, with a camera position obviously different from in-use and lifestyle",
   in_use:
-    "Shot role is in use only: the product is being used or worn in the selected style's setting",
+    "Shot role is in use only: true category usage in the selected style's setting; medium-close; person required when usage needs a person",
 };
 
 /**
@@ -48,8 +47,31 @@ function styleVariants(style: StylePrompt): string[] {
   return [style.prompt, style.promptZh, style.promptFlux, style.promptFluxZh, briaEn, briaZh];
 }
 
+export function allowSceneStyleLighting(detailKey: string): boolean {
+  return (SCENE_SHOT_KEYS as readonly string[]).includes(detailKey);
+}
+
 export function isSceneShot(detailKey: string): boolean {
-  return SCENE_SHOTS.has(detailKey);
+  return allowSceneStyleLighting(detailKey);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Remove a full left-style paragraph so it is not pasted into a non-scene shot or stacked twice. */
+export function stripStyleEssays(text: string): string {
+  let next = text;
+  const variants: string[] = [];
+  for (const style of STYLE_PROMPTS) variants.push(...styleVariants(style));
+  variants.sort((a, b) => b.length - a.length);
+  for (const variant of variants) {
+    const trimmed = variant.trim();
+    if (trimmed.length < 48) continue;
+    const pattern = trimmed.split(/\s+/).map(escapeRegExp).join("\\s+");
+    next = next.replace(new RegExp(pattern, "g"), " ");
+  }
+  return next.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").trim();
 }
 
 export function styleByKey(key: string | null | undefined): StylePrompt | null {

@@ -53,9 +53,9 @@ describe("selected scene style", () => {
     expect(isSceneShot("in_use")).toBe(true);
     expect(isSceneShot("selling_points")).toBe(false);
 
-    expect(sceneShotRole("lifestyle").toLowerCase()).toContain("usage");
-    expect(sceneShotRole("scene_atmosphere").toLowerCase()).toContain("emotional");
-    expect(sceneShotRole("in_use").toLowerCase()).toContain("used or worn");
+    expect(sceneShotRole("lifestyle").toLowerCase()).toContain("wider framing");
+    expect(sceneShotRole("scene_atmosphere").toLowerCase()).toContain("spatial mood");
+    expect(sceneShotRole("in_use").toLowerCase()).toContain("medium-close");
     for (const key of ["lifestyle", "scene_atmosphere", "in_use"]) {
       const role = sceneShotRole(key).toLowerCase();
       expect(role).not.toContain("large windows");

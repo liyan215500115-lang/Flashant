@@ -1,5 +1,5 @@
 import { captionSpecText, isInfoShot, isStyleBoilerplateCaption } from "@/lib/generate/info-shots";
-import { isSceneShot } from "@/lib/generate/scene-style";
+import { isSceneShot, matchSelectedStyle } from "@/lib/generate/scene-style";
 
 export interface PackShotRequest {
   key: string;
@@ -26,9 +26,19 @@ export function packShotRequest(input: {
       ? { key: input.key, prompt: "", specText: spec }
       : { key: input.key, prompt: "" };
   }
+  const visualNote = isStyleBoilerplateCaption(note) ? "" : note;
+  // Scene shots may carry the left prompt so the server can match a style.
+  // Non-scene shots must not inherit that scene essay. The server injects a short
+  // setting only for in_use, lifestyle, and scene_atmosphere.
+  if (!isSceneShot(input.key)) {
+    return {
+      key: input.key,
+      prompt: [input.label, visualNote].filter(Boolean).join(" — "),
+    };
+  }
   return {
     key: input.key,
-    prompt: [input.label, input.basePrompt, note].filter(Boolean).join(" — "),
+    prompt: [input.label, input.basePrompt, visualNote].filter(Boolean).join(" — "),
   };
 }
 
@@ -46,7 +56,10 @@ export function noteFilledOnSelect(input: {
 }): string | null {
   if (input.existingNote?.trim()) return null;
   if (input.info) return null;
-  if (input.scene && isStyleBoilerplateCaption(input.basePrompt)) return null;
+  // Detail, angles, spec, flat lay, and brand notes stay empty until the user types one.
+  if (!input.scene) return null;
+  if (isStyleBoilerplateCaption(input.basePrompt)) return null;
+  if (matchSelectedStyle(input.basePrompt)) return null;
   return input.basePrompt;
 }
 

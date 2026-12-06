@@ -173,11 +173,11 @@ describe("info-shot spec copy", () => {
     expect(noteInput("使用场景").value).toBe("");
     expect(noteInput("场景氛围").value).toBe("");
     expect(noteInput("使用中").value).toBe("");
-    expect(noteInput("使用场景").placeholder).toBe("AI 视觉描述（不写字）");
-    expect(noteInput("核心卖点").placeholder).toBe("规格文字（写在图上）");
-    expect(container?.textContent).toContain("规格文字留空则不往图上写字");
-    expect(container?.textContent).toContain("AI 视觉描述（不写字）");
-    expect(container?.textContent).toContain("规格文字（写在图上）");
+    expect(noteInput("使用场景").placeholder).toBe("选填：补充画面细调（可不填）");
+    expect(noteInput("核心卖点").placeholder).toBe("选填：叠在图上的规格字（可不填）");
+    expect(container?.textContent).toContain("规格类文字留空则不往图上写字");
+    expect(container?.textContent).toContain("选填：补充画面细调（可不填）");
+    expect(container?.textContent).toContain("选填：叠在图上的规格字（可不填）");
 
     const lock = container?.querySelector('input[type="checkbox"]');
     if (!(lock instanceof HTMLInputElement)) throw new Error("style lock missing");
@@ -281,11 +281,11 @@ describe("info-shot spec copy", () => {
     });
     expect(noteInput("使用场景").value).toBe("浴室晨光");
     expect(noteInput("核心卖点").value).toBe("温和保湿");
-    expect(container?.textContent).toContain("AI 视觉描述（不写字）");
-    expect(container?.textContent).toContain("规格文字（写在图上）");
-    expect(container?.textContent).toContain("规格文字留空则不往图上写字");
-    expect(noteInput("细节特写").placeholder).toBe("AI 视觉描述（不写字）");
-    expect(noteInput("材质成分").placeholder).toBe("规格文字（写在图上）");
+    expect(container?.textContent).toContain("选填：补充画面细调（可不填）");
+    expect(container?.textContent).toContain("选填：叠在图上的规格字（可不填）");
+    expect(container?.textContent).toContain("规格类文字留空则不往图上写字");
+    expect(noteInput("细节特写").placeholder).toBe("选填：补充画面细调（可不填）");
+    expect(noteInput("材质成分").placeholder).toBe("选填：叠在图上的规格字（可不填）");
 
     const body = await generate();
     expect(body.detailTypes.find((shot) => shot.key === "selling_points")).toMatchObject({

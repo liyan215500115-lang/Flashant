@@ -5,6 +5,9 @@ import { auth } from "@/lib/auth";
 import { createSocksFetch } from "@/lib/ai/socks-fetch";
 import { imageDataUrl, loadEnhanceImageBytes } from "@/lib/ai/enhance-image";
 import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
+import { NO_SCENE_STYLE_ON_NON_SCENE } from "@/lib/generate/detail-shot";
+import { DETAIL_TYPE_DIRECTION_EN, DETAIL_TYPE_DIRECTION_ZH } from "@/lib/generate/detail-direction";
+import { allowSceneStyleLighting } from "@/lib/generate/scene-style";
 
 /** Vision model. deepseek-v4-pro has no vision; deepseek-chat is retired. */
 export const ENHANCE_MODEL = "deepseek-flash";
@@ -63,23 +66,11 @@ export const STYLE_GUIDANCE = {
 
 export type StyleGuidanceKey = keyof typeof STYLE_GUIDANCE;
 
-const DETAIL_TYPE_DIRECTION: Record<string, string> = {
-  lifestyle: "The product shown naturally in a beautiful real-world interior or outdoor environment. Describe the setting, the mood, and how the product integrates into the scene. The product is the visual focus.",
-  scene_atmosphere: "Dramatic atmospheric product photography. The product as a lone hero in a cinematic setting. Strong directional lighting, rich shadows. Describe the mood, lighting drama, and emotional impact.",
-  in_use: "The product being actively used or worn by a person. Candid natural moment. Focus on the interaction — how the product is held, worn, or applied. The person is softly in frame, product is the hero.",
-  detail: "Extreme close-up macro shot focusing on product texture, materials, and fine details. 100mm macro lens perspective. Reveal quality and craftsmanship. Do NOT render text or labels.",
-  multi_angle: "One alternate clear angle of the same product, such as a three-quarter view or a side that shows structure, on a seamless white background with the same even studio light as a hero packshot. Single frame only. Do not collage front, side, and top views into one grid. No angle labels or text.",
-  flatlay: "Overhead flat lay from directly above. Product surrounded by complementary accessories on a clean surface. Even soft lighting, editorial catalog style.",
-  color_variants: "Product color variants in a clean grid on white background. Consistent angle and lighting. Professional catalog presentation.",
-  selling_points: "Product centered on pure white background. Clean minimal e-commerce packshot with generous empty space. Text will be overlaid separately — generate a clean visual canvas. Do NOT render text.",
-  material: "Extreme macro close-up of product materials and textures. Focus on surface quality, weave, grain, or finish. Clean visual canvas for text overlay. Do NOT render text.",
-  size: "Product on white background with a common reference object for scale. Professional size reference photography. Clean canvas for text overlay. Do NOT render text.",
-  craft: "Product on clean surface showing fine workmanship details. Soft directional light raking to reveal texture. Clean canvas for text overlay. Do NOT render text.",
-  compare: "Split-screen comparison on white background. Two views side by side, identical lighting and scale. Clean canvas for text overlay. Do NOT render text.",
-  brand_story: "Premium unboxing scene. Packaging, tissue paper, product, and accessories arranged beautifully. Warm window light, overhead angle, editorial quality.",
-  gift_accessory: "Main product with all included accessories neatly arranged on a clean surface. Soft even studio lighting, all items equally sharp. Professional visual inventory.",
-  infographic: "Clean e-commerce plate on a pure white or very light ground. Leave a clear empty region on one side or below for later text overlay. Do not draw marketing text, icon labels, feature lists, or captions in the image.",
-};
+function detailDirection(detailType: string, lang: string): string | undefined {
+  if (!detailType) return undefined;
+  const table = isZh(lang) ? DETAIL_TYPE_DIRECTION_ZH : DETAIL_TYPE_DIRECTION_EN;
+  return table[detailType];
+}
 
 function isZh(lang: string): boolean {
   return lang === "zh" || lang.startsWith("zh-");
@@ -143,8 +134,10 @@ export async function POST(req: Request) {
     : "en";
   const zh = isZh(lang);
 
-  const guidance = guidanceText(styleKey || null, lang);
-  const typeDirection = detailType ? DETAIL_TYPE_DIRECTION[detailType] : undefined;
+  const typeDirection = detailDirection(detailType, lang);
+  // Non-scene pack shots must not be told to adopt the left style's room, neon, or weather.
+  const suppressStyleScene = Boolean(typeDirection) && !allowSceneStyleLighting(detailType);
+  const guidance = suppressStyleScene ? null : guidanceText(styleKey || null, lang);
   const deepseekKey = process.env.DEEPSEEK_API_KEY;
 
   if (deepseekKey && (imageUrl || productImageId)) {
@@ -171,12 +164,18 @@ export async function POST(req: Request) {
           `Product name: ${name}`,
           points ? `User notes already in the box: ${points}` : "",
           styleKey ? `Selected style: ${styleKey}` : "No preset style was selected.",
-          guidance ? `Style direction: ${guidance}` : "Do not assume a lifestyle interior.",
+          suppressStyleScene
+            ? NO_SCENE_STYLE_ON_NON_SCENE
+            : (guidance ? `Style direction: ${guidance}` : "Do not assume a lifestyle interior."),
           typeDirection ? `Image type: ${detailType}. ${typeDirection}` : "",
           "",
-          "Describe THIS product from the reference image, then place it in the selected style.",
+          suppressStyleScene
+            ? "Describe THIS product from the reference image."
+            : "Describe THIS product from the reference image, then place it in the selected style.",
           "Keep the product identical: same shape, color, material, and markings.",
-          "You may change only the setting, light, camera angle, and composition.",
+          suppressStyleScene
+            ? "You may change only the camera angle and the lighting defined for this shot. Do not copy a left-style scene."
+            : "You may change only the setting, light, camera angle, and composition.",
           "Do not name brands, magazines, or films.",
           "Do not specify pixel sizes, 8K, 4K, or aspect ratios.",
           "Do not draw marketing words, icons, captions, or feature lists in the picture.",
@@ -191,7 +190,7 @@ export async function POST(req: Request) {
           messages: [
             {
               role: "system",
-              content: `You are an e-commerce product photography director. You can see the reference image. ${langInstruction} Follow the style direction exactly. ${guidance ?? ""} ${typeDirection ?? ""}`.trim(),
+              content: `You are an e-commerce product photography director. You can see the reference image. ${langInstruction} ${suppressStyleScene ? `${NO_SCENE_STYLE_ON_NON_SCENE} ${typeDirection ?? ""}` : `Follow the style direction exactly. ${guidance ?? ""} ${typeDirection ?? ""}`}`.trim(),
             },
             {
               role: "user",
