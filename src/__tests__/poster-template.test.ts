@@ -46,10 +46,13 @@ describe("poster copy", () => {
     expect(posterCopyLines({ title: "Hello", series: "" })).toEqual(["Hello"]);
   });
 
-  it("keeps lifestyle shots out of v1", () => {
-    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "lifestyle")).toBeNull();
-    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "in_use")).toBeNull();
+  it("lets lifestyle and scene shots carry type, and keeps brand shots unlettered", () => {
+    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "lifestyle")?.shotKey).toBe("lifestyle");
+    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "scene_atmosphere")?.shotKey).toBe("scene_atmosphere");
+    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "in_use")?.shotKey).toBe("in_use");
     expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "detail")?.shotKey).toBe("detail");
+    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "brand_story")).toBeNull();
+    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "gift_accessory")).toBeNull();
   });
 });
 
@@ -84,24 +87,18 @@ describe("poster languages", () => {
 });
 
 describe("poster layout", () => {
-  const quiet = () => frame(360, 480, {
-    left: 110,
-    top: 190,
-    width: 140,
-    height: 140,
-    color: { r: 180, g: 40, b: 40 },
-  }, { r: 22, g: 18, b: 16 });
-
   it("folds an empty dek instead of reserving its gap", async () => {
-    const image = await quiet();
-    const withDek = await composePoster(image, job(COPY, "B"));
-    const withoutDek = await composePoster(image, job({ ...COPY, dek: "" }, "B"));
+    const image = await frame(480, 480, null, { r: 246, g: 244, b: 240 });
+    const copy = { series: "", title: "瓶", dek: "开盖可用", tags: [{ en: "GLASS", cn: "玻璃" }] };
+    const withDek = await composePoster(image, job(copy, "B"));
+    const withoutDek = await composePoster(image, job({ ...copy, dek: "" }, "B"));
     expect(withDek?.stack.dekTop).not.toBeNull();
     expect(withoutDek?.stack.dekTop).toBeNull();
+    expect(withoutDek?.stack.titleTop).toBe(withDek?.stack.titleTop);
     expect(withoutDek?.stack.tagTop ?? 0).toBeLessThan(withDek?.stack.tagTop ?? 0);
   });
 
-  it("falls back from A to B when type would hit the product", async () => {
+  it("puts type in the quiet part of the photo when the product blocks the top", async () => {
     const image = await frame(360, 480, {
       left: 30,
       top: 8,
@@ -115,8 +112,10 @@ describe("poster layout", () => {
       dek: "",
       tags: [],
     }, "A"));
-    expect(result?.template).toBe("B");
-    expect(result?.fallback).toBe("collision");
+    expect(result?.placement).toBe("inscene");
+    expect(result?.template).toBe("A");
+    expect(result?.fallback).toBeNull();
+    expect(result?.bandHeight).toBe(0);
     expect(result?.canvas).toEqual({ width: 360, height: 480 });
     expect(result?.photo).toEqual({ left: 0, top: 0, width: 360, height: 480 });
     expect(result?.masthead).toBe(0);
@@ -137,14 +136,18 @@ describe("poster layout", () => {
       color: { r: 180, g: 40, b: 40 },
     }, { r: 125, g: 125, b: 125 });
     const result = await composePoster(image, job({ ...COPY, tags: [], dek: "" }, "A"));
+    expect(result?.placement).toBe("compact");
     expect(result?.template).toBe("B");
     expect(result?.fallback).toBe("contrast");
+    expect(result?.bandHeight ?? 1).toBeGreaterThan(0);
+    expect((result?.bandHeight ?? 1) / 480).toBeLessThanOrEqual(0.2);
+    expect(result?.bandHeight).not.toBe(Math.round(480 * 0.36));
     expect(result?.canvas).toEqual({ width: 360, height: 480 });
     expect(result?.photo).toEqual({ left: 0, top: 0, width: 360, height: 480 });
     expect(result?.masthead).toBe(0);
   });
 
-  it("shrinks the C plinth when only the title remains", async () => {
+  it("letters a flat field in the photo and leaves empty layers out", async () => {
     const image = await frame(480, 480, null, { r: 90, g: 70, b: 50 });
     const full = await composePoster(image, job(COPY, "C", "zh", "material"));
     const titleOnly = await composePoster(image, job({
@@ -155,8 +158,10 @@ describe("poster layout", () => {
     }, "C", "zh", "material"));
     expect(full?.canvas).toEqual({ width: 480, height: 480 });
     expect(titleOnly?.canvas).toEqual({ width: 480, height: 480 });
-    expect(full?.plinthHeight).toBeGreaterThan(titleOnly?.plinthHeight ?? 0);
-    expect((titleOnly?.plinthHeight ?? 1) / (titleOnly?.canvas.height ?? 1)).toBeLessThan(0.45);
+    expect(full?.placement).toBe("inscene");
+    expect(full?.bandHeight).toBe(0);
+    expect(full?.plinthHeight).toBe(0);
+    expect(titleOnly?.plinthHeight).toBe(0);
     expect(titleOnly?.stack.dekTop).toBeNull();
     expect(titleOnly?.stack.tagTop).toBeNull();
   });

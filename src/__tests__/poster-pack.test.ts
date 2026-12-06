@@ -192,12 +192,20 @@ describe("poster versions stay beside the unlettered pack", () => {
     expect(created.some((row) => row.status === "SUCCEEDED" && row.generationMeta?.posterRole === "poster")).toBe(false);
   });
 
-  it("does not overlay lifestyle shots or empty poster fields", async () => {
+  it("letters lifestyle shots and still skips brand shots and empty fields", async () => {
     const lifestyle = await generateDetailPack(posterInput("lifestyle"));
     const lifestyleJson = await lifestyle.json();
-    expect(lifestyleJson.posters).toEqual([]);
+    expect(lifestyleJson.posters).toHaveLength(1);
     expect(lifestyleJson.posterFailed).toEqual([]);
+    expect(lifestyleJson.generated[0].unlettered).toBe(true);
     expect(String(fluxCreate.mock.calls.at(-1)?.[0].prompt)).not.toContain(TITLE);
+
+    uploadBuffer.mockReset();
+    uploadBuffer.mockResolvedValue({ s3Key: "generated/original.png", publicUrl: ORIGINAL_URL });
+    const brand = await generateDetailPack(posterInput("brand_story"));
+    const brandJson = await brand.json();
+    expect(brandJson.posters).toEqual([]);
+    expect(brandJson.posterFailed).toEqual([]);
 
     uploadBuffer.mockReset();
     uploadBuffer.mockResolvedValue({ s3Key: "generated/original.png", publicUrl: ORIGINAL_URL });
