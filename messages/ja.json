@@ -658,7 +658,7 @@
     "upscaleLoading": "Upscaling...",
     "upscaleSuccess": "Upscaled",
     "upscaleError": "Upscale failed",
-    "generatingOverlay": "Flashant is composing your scene, estimated 5–8 seconds...",
+    "generatingOverlay": "Flashantが画面を再構成しています。通常は30秒から2分ほどかかります。",
     "emptyPreview": "Upload an image and click generate",
     "downloadImage": "Download",
     "downloadFailed": "ダウンロードに失敗しました。このページに留まります。",

@@ -7,6 +7,7 @@ import { releaseGeneratingProject } from "@/lib/project-status";
 
 // Hobby Fluid Compute default and maximum are both 300 seconds.
 // Pro can be configured up to 800. This project is on Hobby, so do not exceed 300.
+// Vega hero polling stops at the pack budget (270s) so close-out still fits.
 export const maxDuration = 300;
 import { generationPlatformSpec } from "@/lib/platform-specs";
 import { getSignedGetUrl } from "@/lib/s3";
@@ -66,6 +67,13 @@ import {
   sceneStyleHint,
   sceneStyleStaticFragments,
 } from "@/lib/generate/scene-style";
+import {
+  heroMissReason,
+  heroStoredOutput,
+  heroWaitDeadline,
+  pollHeroPrediction,
+  usesLongHeroWait,
+} from "@/lib/generate/hero-wait";
 import {
   MIN_START_MS,
   NOT_STARTED_REASON,
@@ -1431,6 +1439,8 @@ export async function generateDetailPack(input: {
 }
 
 export async function POST(req: Request) {
+  // Anchor the Vega hero deadline here so setup and polling share one 270s budget.
+  const requestStartedAt = Date.now();
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -1959,8 +1969,12 @@ export async function POST(req: Request) {
   }
 
   // ── Flux (Replicate) path: loop for multi-output (single-prediction limit is 1) ──
+  // Vega 1.5 Pro and Vega Lite use this path too. Their poll uses the pack budget.
   try {
     const generatedIds: string[] = [];
+    const failureReasons: string[] = [];
+    const longHeroWait = usesLongHeroWait(typeof actualEngine === "string" ? actualEngine : "");
+    const heroDeadlineMs = heroWaitDeadline(requestStartedAt);
 
     for (let i = 0; i < numOutputs; i++) {
       const prediction = await provider.createPrediction({
@@ -1989,20 +2003,26 @@ export async function POST(req: Request) {
         },
       });
 
-      // Synchronous providers (flux-kontext-pro, gpt-image) return outputs immediately in
-      // createPrediction. Async providers (Replicate flux-2-pro) return processing and need
-      // to be polled via getPrediction. Detect which case we're in to avoid a dead poll loop.
+      // Synchronous providers return outputs immediately in createPrediction.
+      // Async providers return processing and are polled. Vega waits out the
+      // pack budget. A still-processing result is a timeout, not a missing image.
       let imageResult;
       if (prediction.outputs && prediction.outputs.length > 0) {
         imageResult = { status: prediction.status as "succeeded" | "failed", outputs: prediction.outputs, error: prediction.error };
       } else if (prediction.status === "failed") {
         imageResult = { status: "failed" as const, outputs: [], error: prediction.error };
+      } else if (longHeroWait) {
+        imageResult = await pollHeroPrediction(
+          () => provider.getPrediction(prediction.predictionId),
+          heroDeadlineMs,
+          { settled: (result) => Boolean(heroStoredOutput(result, true)) },
+        );
       } else {
         imageResult = await pollPrediction(provider, prediction.predictionId);
       }
 
-      if (imageResult.status === "succeeded" && imageResult.outputs.length > 0) {
-        const output = imageResult.outputs[0];
+      const output = heroStoredOutput(imageResult, longHeroWait);
+      if (output) {
         await db.generatedImage.update({
           where: { id: placeholder.id },
           data: {
@@ -2021,9 +2041,11 @@ export async function POST(req: Request) {
         generatedIds.push(placeholder.id);
         producedCount += 1;
       } else {
+        const reason = longHeroWait ? heroMissReason(imageResult) : "No output from provider";
+        failureReasons.push(reason);
         await db.generatedImage.update({
           where: { id: placeholder.id },
-          data: { status: "FAILED", errorMessage: "No output from provider" },
+          data: { status: "FAILED", errorMessage: reason },
         });
         generatedIds.push("");
       }
@@ -2056,13 +2078,14 @@ export async function POST(req: Request) {
     }
 
     // All generations failed — do not leave the project in GENERATING.
+    const message = failureReasons.find((reason) => reason.trim()) || "No output from provider";
     await db.task.update({
       where: { id: task.id },
-      data: { status: "FAILED", errorMessage: "No output from provider" },
+      data: { status: "FAILED", errorMessage: message },
     });
-    await releaseGeneratingProject(imageProjectId, "No output from provider");
+    await releaseGeneratingProject(imageProjectId, message);
     return fail(NextResponse.json(
-      { error: "generation_failed", message: "No output from provider" },
+      { error: "generation_failed", message },
       { status: 500 }
     ));
   } catch (error) {

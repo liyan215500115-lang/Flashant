@@ -669,7 +669,7 @@
     "upscaleLoading": "Upscaling...",
     "upscaleSuccess": "Upscaled",
     "upscaleError": "Upscale failed",
-    "generatingOverlay": "Flashant is composing your scene, estimated 5–8 seconds...",
+    "generatingOverlay": "Flashant is composing your scene. This usually takes 30 seconds to 2 minutes.",
     "emptyPreview": "Upload an image and click generate",
     "downloadImage": "Download",
     "downloadFailed": "Couldn't download. This page stays open.",

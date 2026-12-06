@@ -69,6 +69,26 @@ describe("studio failure copy follows creditsRefunded", () => {
     expect(kept.banner.includes("已退款") && kept.banner.includes("未退款")).toBe(false);
   });
 
+  it("calls an exhausted wait a timeout and still says the credits were refunded", () => {
+    const zh = presentStudioSettlement({
+      settled: { outcome: "failed", reason: "prediction_timeout" },
+      response: { error: "generation_failed", message: "prediction_timeout", creditsRefunded: true },
+      t: tFor("zh"),
+      locale: "zh",
+    });
+    expect(zh.banner).toBe("生成超时，请重试 已退还积分。");
+    expect(zh.banner).not.toContain("模型没有返回图片");
+
+    const en = presentStudioSettlement({
+      settled: { outcome: "failed", reason: "prediction_timeout" },
+      response: { error: "generation_failed", message: "prediction_timeout", creditsRefunded: true },
+      t: tFor("en"),
+      locale: "en",
+    });
+    expect(en.banner).toBe("Generation timed out. Please try again. Credits were refunded.");
+    expect(en.banner).not.toContain("did not return an image");
+  });
+
   it("chooses the refund sentence from the flag in every locale", () => {
     const glued = "No output from provider Generation credits were refunded.";
     for (const { code } of LOCALE_OPTIONS) {
