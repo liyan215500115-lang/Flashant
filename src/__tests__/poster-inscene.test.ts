@@ -127,6 +127,53 @@ describe("in-scene decision", () => {
     expect((open?.bandHeight ?? 1) / 320).toBeLessThanOrEqual(MAX_BAND_FRAC.portrait_34);
   });
 
+  it("does not band an in_use frame when there is no quiet zone, fill is low, and a person is present", async () => {
+    const image = await flat(512, 512, { r: 246, g: 244, b: 240 });
+    const lowerPerson = () => Promise.resolve({
+      present: true,
+      boxes: [{ left: 80, top: 360, right: 430, bottom: 500, part: "body" as const }],
+      detector: "ssdlite" as const,
+    });
+    const skipped = await composePoster(image, job(SHORT, "in_use"), {
+      detectPeople: lowerPerson,
+      quietZone: { edgeMeanMax: -1 },
+    });
+    expect(skipped).toBeNull();
+    const still = await composePoster(image, job(SHORT, "in_use"), {
+      detectPeople: nobody,
+      quietZone: { edgeMeanMax: -1 },
+    });
+    expect(still?.placement).toBe("compact");
+    expect(still?.fallback).toBe("quiet_zone");
+  });
+
+  it("does not band an in_use frame when contrast or product collision fails and a person is only in the lower frame", async () => {
+    const gray = await flat(360, 480, { r: 125, g: 125, b: 125 });
+    const lowerPerson = () => Promise.resolve({
+      present: true,
+      boxes: [{ left: 40, top: 400, right: 320, bottom: 470, part: "body" as const }],
+      detector: "ssdlite" as const,
+    });
+    const contrastOpen = await composePoster(gray, job(SHORT, "in_use"), { detectPeople: nobody });
+    expect(contrastOpen?.placement).toBe("compact");
+    expect(contrastOpen?.fallback).toBe("contrast");
+    const contrastBlocked = await composePoster(gray, job(SHORT, "in_use"), { detectPeople: lowerPerson });
+    expect(contrastBlocked).toBeNull();
+
+    const paper = await flat(360, 480, { r: 246, g: 244, b: 240 });
+    const collisionOpen = await composePoster(paper, job(SHORT, "in_use"), {
+      detectPeople: nobody,
+      quietZone: { collisionFracMax: -1 },
+    });
+    expect(collisionOpen?.placement).toBe("compact");
+    expect(collisionOpen?.fallback).toBe("collision");
+    const collisionBlocked = await composePoster(paper, job(SHORT, "in_use"), {
+      detectPeople: lowerPerson,
+      quietZone: { collisionFracMax: -1 },
+    });
+    expect(collisionBlocked).toBeNull();
+  });
+
   it("letters a beige still life mislabeled in_use when the detector finds nobody", async () => {
     const image = await flat(280, 360, { r: 214, g: 186, b: 156 });
     const result = await composePoster(image, job(SHORT, "in_use"), { detectPeople: nobody });

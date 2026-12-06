@@ -557,15 +557,9 @@ export async function composePoster(
   }
   const attempt = tryInScene(job.copy, source, job.market, config, field, people, band);
   let plan = attempt.plan;
-  if (!plan && job.shotKey === "in_use") {
-    const skip = inUseSkipReason({
-      hit: people,
-      productFill: field.search.productFill,
-      quietCount: field.search.rects.length,
-      everyQuietCandidateHitPerson: attempt.placeable > 0 && attempt.personBlocked === attempt.placeable,
-    });
-    if (skip) return null;
-  }
+  // in_use with a person, or with a detector that did not load, never falls
+  // through to the compact band. No person keeps the normal tree.
+  if (!plan && job.shotKey === "in_use" && inUseSkipReason(people)) return null;
   if (!plan) {
     plan = compactPlan(job.copy, source, job.market, fallbackReason(attempt, field.search.rects.length));
   }

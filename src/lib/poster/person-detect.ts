@@ -158,19 +158,13 @@ function downscale(source: PixelSource, maxSide: number): { rgb: Uint8Array; wid
 }
 
 /**
- * in_use skip reasons from §6.3. A missing detector skips. It must not fall
- * through to a skin-color heuristic. No person means the normal quiet-zone tree.
+ * Called only after in-scene placement has already failed.
+ * A detected person, or a detector that did not load, leaves the frame unlettered.
+ * No person means the caller may use the compact band.
  */
-export function inUseSkipReason(input: {
-  hit: PersonHit;
-  productFill: number;
-  quietCount: number;
-  everyQuietCandidateHitPerson: boolean;
-}): "detector_unavailable" | "person_collision" | "person_fill" | null {
-  if (input.hit.detector === "unavailable") return "detector_unavailable";
-  if (!input.hit.present) return null;
-  if (input.quietCount > 0 && input.everyQuietCandidateHitPerson) return "person_collision";
-  if (input.quietCount === 0 && input.productFill >= 0.45) return "person_fill";
+export function inUseSkipReason(hit: PersonHit): "detector_unavailable" | "person_present" | null {
+  if (hit.detector === "unavailable") return "detector_unavailable";
+  if (hit.present) return "person_present";
   return null;
 }
 
