@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { createT, getMessages } from "@/lib/messages";
-import { composePoster } from "@/lib/poster/compose";
+import { bandRatio, composePoster, layoutCompactBand, MAX_BAND_FRAC } from "@/lib/poster/compose";
 import { normalizePosterCopy, parsePosterJob, posterCopyLines } from "@/lib/poster/copy";
 import { faceIdsForLanguage, shapePosterText } from "@/lib/poster/fonts";
 import type { PosterCopy } from "@/lib/poster/copy";
@@ -47,9 +47,11 @@ describe("poster copy", () => {
   });
 
   it("keeps lifestyle shots out of v1", () => {
-    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "lifestyle")).toBeNull();
-    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "in_use")).toBeNull();
+    for (const shot of ["lifestyle", "in_use", "scene_atmosphere", "brand_story", "gift_accessory"]) {
+      expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, shot), shot).toBeNull();
+    }
     expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "detail")?.shotKey).toBe("detail");
+    expect(parsePosterJob({ enabled: true, copy: { title: "Hello" } }, "selling_points")?.shotKey).toBe("selling_points");
   });
 });
 
@@ -84,21 +86,30 @@ describe("poster languages", () => {
 });
 
 describe("poster layout", () => {
-  const quiet = () => frame(360, 480, {
-    left: 110,
-    top: 190,
-    width: 140,
-    height: 140,
-    color: { r: 180, g: 40, b: 40 },
-  }, { r: 22, g: 18, b: 16 });
-
   it("folds an empty dek instead of reserving its gap", async () => {
-    const image = await quiet();
-    const withDek = await composePoster(image, job(COPY, "B"));
-    const withoutDek = await composePoster(image, job({ ...COPY, dek: "" }, "B"));
+    const copy: PosterCopy = {
+      series: "",
+      title: "柔软舒适",
+      dek: "居家必备",
+      tags: [{ en: "HOME", cn: "必备" }],
+    };
+    const image = await frame(768, 1024, null, { r: 248, g: 248, b: 248 });
+    const withDek = await composePoster(image, job(copy, "B"));
+    const withoutDek = await composePoster(image, job({ ...copy, dek: "" }, "B"));
+    const withLayout = layoutCompactBand(copy, 768, 1024);
+    const withoutLayout = layoutCompactBand({ ...copy, dek: "" }, 768, 1024);
+    expect(withDek?.stack.dekTop).toBe(withLayout.dekTop);
     expect(withDek?.stack.dekTop).not.toBeNull();
     expect(withoutDek?.stack.dekTop).toBeNull();
-    expect(withoutDek?.stack.tagTop ?? 0).toBeLessThan(withDek?.stack.tagTop ?? 0);
+    expect(withDek?.stack.tagTop).not.toBeNull();
+    expect(withoutDek?.stack.tagTop).not.toBeNull();
+    expect(withoutLayout.band).toBeLessThan(withLayout.band);
+    expect(withLayout.band).toBe(Math.ceil(withLayout.stackHeight + withLayout.padY * 2));
+    expect(withoutLayout.band).toBe(Math.ceil(withoutLayout.stackHeight + withoutLayout.padY * 2));
+    // Removing the dek removes that line and the gap under it, not a reserved floor.
+    expect(withLayout.stackHeight - withoutLayout.stackHeight).toBe(withLayout.dekPx + Math.max(1, Math.round((12 * 768) / 1200)));
+    expect(withLayout.titleTop).toBe(withLayout.originY + withLayout.padY);
+    expect(withoutLayout.titleTop).toBe(withoutLayout.originY + withoutLayout.padY);
   });
 
   it("falls back from A to B when type would hit the product", async () => {
@@ -156,9 +167,23 @@ describe("poster layout", () => {
     expect(full?.canvas).toEqual({ width: 480, height: 480 });
     expect(titleOnly?.canvas).toEqual({ width: 480, height: 480 });
     expect(full?.plinthHeight).toBeGreaterThan(titleOnly?.plinthHeight ?? 0);
-    expect((titleOnly?.plinthHeight ?? 1) / (titleOnly?.canvas.height ?? 1)).toBeLessThan(0.45);
+    const cap = Math.round(480 * MAX_BAND_FRAC.square);
+    expect(titleOnly?.plinthHeight ?? 0).toBeLessThanOrEqual(cap);
+    expect(full?.plinthHeight ?? 0).toBeLessThanOrEqual(cap);
+    expect(titleOnly?.plinthHeight ?? 0).toBeLessThan(Math.round(480 * 0.25));
+    expect(full?.plinthHeight ?? 0).toBeLessThan(Math.round(480 * 0.45));
+    const laid = layoutCompactBand({
+      series: "",
+      title: "乳白开片釉",
+      dek: "",
+      tags: [],
+    }, 480, 480, "zh", "C");
+    expect(titleOnly?.plinthHeight).toBe(laid.band);
+    expect(laid.band).toBe(Math.ceil(laid.stackHeight + laid.padY * 2));
+    expect(laid.band).not.toBe(Math.round(480 * 0.36));
     expect(titleOnly?.stack.dekTop).toBeNull();
     expect(titleOnly?.stack.tagTop).toBeNull();
+    expect(titleOnly?.stack.titleTop).toBe(laid.originY + laid.padY);
   });
 
   it("does not paint a missing glyph", async () => {
@@ -233,5 +258,163 @@ describe("poster workbench copy", () => {
     expect(en("studio.poster.languageHint").toLowerCase()).toContain("does not");
     expect(zh("studio.poster.langJa")).toBe("日本語");
     expect(zh("studio.poster.langKo")).toBe("한국어");
+    expect(zh("studio.poster.squareHint")).toBe("方图字台较矮，建议精简字段");
+    expect(en("studio.poster.squareHint").toLowerCase()).toContain("square");
+    expect(zh("studio.poster.squareHint")).not.toBe(en("studio.poster.squareHint"));
+  });
+});
+
+describe("compact type band", () => {
+  const short = (title: string, dek: string): PosterCopy => ({ series: "", title, dek, tags: [] });
+  const earbuds = short("顶级音质", "超绝享受");
+  const slippers = short("柔软舒适", "居家必备");
+  const earbudsLong: PosterCopy = {
+    series: "AURA POD  无线充盒",
+    title: "半开充盒，珠光白壳可开。",
+    dek: "顶盖折线清晰可辨。",
+    tags: [
+      { en: "CASE", cn: "白壳" },
+      { en: "LED", cn: "指示灯" },
+    ],
+  };
+  const slippersLong: PosterCopy = {
+    series: "SOFT STEP  居家拖鞋",
+    title: "麻编鞋面，条纹宽袢回弹。",
+    dek: "脚床蜂巢织纹可穿。",
+    tags: [
+      { en: "WEAVE", cn: "麻编" },
+      { en: "STRAP", cn: "宽袢" },
+    ],
+  };
+
+  function expectContentBand(copy: PosterCopy, width: number, height: number, band: number, ratio: keyof typeof MAX_BAND_FRAC) {
+    const laid = layoutCompactBand(copy, width, height);
+    expect(laid.canvas).toEqual({ width, height });
+    expect(laid.ratio).toBe(ratio);
+    expect(laid.maxBandFrac).toBe(MAX_BAND_FRAC[ratio]);
+    expect(laid.maxBand).toBe(Math.round(height * MAX_BAND_FRAC[ratio]));
+    expect(laid.band).toBe(band);
+    expect(laid.band).toBe(Math.min(laid.maxBand, Math.ceil(laid.stackHeight + laid.padY * 2)));
+    expect(laid.originY).toBe(height - band);
+    expect(laid.band).not.toBe(Math.round(height * 0.36));
+    expect(laid.band).toBeLessThan(Math.round(height * 0.45));
+    expect(laid.band / height).toBeLessThanOrEqual(MAX_BAND_FRAC[ratio] + 1e-9);
+    if (!copy.series) expect(laid.titleTop).toBe(laid.originY + laid.padY);
+    return laid;
+  }
+
+  it("classifies the four frames", () => {
+    expect(bandRatio(1024, 1024)).toBe("square");
+    expect(bandRatio(768, 1024)).toBe("portrait_34");
+    expect(bandRatio(1024, 768)).toBe("landscape_43");
+    expect(bandRatio(576, 1024)).toBe("portrait_916");
+    expect(MAX_BAND_FRAC).toEqual({ square: 0.18, portrait_34: 0.2, landscape_43: 0.27, portrait_916: 0.15 });
+  });
+
+  it("sizes short copy to the stack instead of a 36% floor", () => {
+    const square = expectContentBand(earbuds, 1024, 1024, 145, "square");
+    expect(square.plate).toBe("#E8E0D4");
+    expect(square.padX).toBe(56);
+    expect(square.padY).toBe(31);
+    expect(square.titleAt1200).toBe(56);
+    expect(square.titlePx).toBe(48);
+    expect(square.dekPx).toBe(22);
+    expect(square.originY).toBe(879);
+    expect(Math.round((square.band / 1024) * 10000) / 100).toBe(14.16);
+
+    const portrait = expectContentBand(slippers, 768, 1024, 118, "portrait_34");
+    expect(portrait.padX).toBe(42);
+    expect(portrait.padY).toBe(23);
+    expect(portrait.titleAt1200).toBe(72);
+    expect(portrait.titlePx).toBe(46);
+    expect(portrait.dekPx).toBe(17);
+    expect(portrait.originY).toBe(906);
+    expect(Math.round((portrait.band / 1024) * 10000) / 100).toBe(11.52);
+
+    const landscape = expectContentBand(earbuds, 1024, 768, 113, "landscape_43");
+    expect(landscape.originY).toBe(655);
+    expect(Math.round((landscape.band / 768) * 10000) / 100).toBe(14.71);
+    expect(landscape.band).toBeLessThan(Math.round(768 * 0.27));
+
+    const story = expectContentBand(slippers, 576, 1024, 84, "portrait_916");
+    expect(story.originY).toBe(940);
+    expect(Math.round((story.band / 1024) * 1000) / 10).toBe(8.2);
+    expect(story.band).toBeLessThan(Math.round(1024 * 0.15));
+  });
+
+  it("does not center a title-only line inside a tall band", () => {
+    const laid = expectContentBand(short("顶级音质", ""), 1024, 1024, 120, "square");
+    expect(laid.dekTop).toBeNull();
+    expect(laid.tagTop).toBeNull();
+    expect(laid.titleTop).toBe(935);
+    const floor = Math.round(1024 * 0.36);
+    const centeredInFloor = (1024 - floor) + Math.round((floor - laid.stackHeight) / 2);
+    expect(laid.titleTop).not.toBe(centeredInFloor);
+    expect(laid.band).toBeLessThan(floor / 2);
+  });
+
+  it("steps the title down and drops layers instead of raising the band to 45%", () => {
+    const square = layoutCompactBand(earbudsLong, 1024, 1024);
+    expect(square.band).toBe(163);
+    expect(square.originY).toBe(861);
+    expect(Math.round((square.band / 1024) * 10000) / 100).toBe(15.92);
+    expect(square.titleAt1200).toBe(44);
+    expect(square.kept.tags).toEqual([]);
+    expect(square.kept.series).toBe(earbudsLong.series);
+    expect(square.kept.title).toBe(earbudsLong.title);
+    expect(square.kept.dek).toBe(earbudsLong.dek);
+    expect(square.band).toBeLessThanOrEqual(Math.round(1024 * 0.18));
+    expect(square.band).toBeLessThan(Math.round(1024 * 0.36));
+
+    const portrait = layoutCompactBand(slippersLong, 768, 1024);
+    expect(portrait.band).toBe(205);
+    expect(portrait.originY).toBe(819);
+    expect(Math.round((portrait.band / 1024) * 10000) / 100).toBe(20.02);
+    expect(portrait.titleAt1200).toBe(56);
+    expect(portrait.kept.tags).toEqual(slippersLong.tags);
+    expect(portrait.kept.dek).toBe(slippersLong.dek);
+    expect(portrait.band).toBe(Math.round(1024 * 0.2));
+    expect(portrait.band).toBeLessThan(Math.round(1024 * 0.45));
+  });
+
+  it("paints the band on the source frame", async () => {
+    const cases = [
+      [earbuds, 1024, 1024, 145],
+      [slippers, 768, 1024, 118],
+      [earbuds, 1024, 768, 113],
+      [slippers, 576, 1024, 84],
+    ] as const;
+    for (const [copy, width, height, band] of cases) {
+      const image = await frame(width, height, null, { r: 255, g: 255, b: 255 });
+      const result = await composePoster(image, job(copy, "B"));
+      expect(result?.canvas).toEqual({ width, height });
+      expect(result?.photo).toEqual({ left: 0, top: 0, width, height });
+      expect(result?.masthead).toBe(0);
+      const meta = await sharp(result!.buffer).metadata();
+      expect(meta.width).toBe(width);
+      expect(meta.height).toBe(height);
+      const { data, info } = await sharp(result!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      let painted = 0;
+      for (let y = info.height - 1; y >= 0; y -= 1) {
+        const i = (y * info.width + (info.width - 3)) * info.channels;
+        const plate = Math.abs(data[i] - 232) <= 2 && Math.abs(data[i + 1] - 224) <= 2 && Math.abs(data[i + 2] - 212) <= 2;
+        if (!plate) break;
+        painted += 1;
+      }
+      expect(painted).toBe(band);
+      expect(result?.stack.titleTop).toBe(layoutCompactBand(copy, width, height).titleTop);
+    }
+  });
+
+  it("keeps a dark plate on a dark photo and still caps the band", async () => {
+    const image = await frame(320, 320, null, { r: 20, g: 18, b: 16 });
+    const result = await composePoster(image, job(earbuds, "B"));
+    const laid = layoutCompactBand(earbuds, 320, 320);
+    expect(result?.canvas).toEqual({ width: 320, height: 320 });
+    expect(laid.band).toBeLessThanOrEqual(Math.round(320 * 0.18));
+    expect(laid.band).not.toBe(Math.round(320 * 0.36));
+    const { data, info } = await sharp(result!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const i = ((info.height - 2) * info.width + (info.width - 3)) * info.channels;
+    expect([data[i], data[i + 1], data[i + 2]]).toEqual([0x20, 0x1b, 0x16]);
   });
 });

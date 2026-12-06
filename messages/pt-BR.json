@@ -418,7 +418,8 @@
       "reapplying": "Redrawing poster…",
       "badge": "Poster",
       "failed": "The poster was not added. The original image is unchanged.",
-      "missingGlyph": "A glyph is missing, so the poster was not created. The original image is unchanged."
+      "missingGlyph": "A glyph is missing, so the poster was not created. The original image is unchanged.",
+      "squareHint": "Square frames use a shorter type band. Keep the fields short."
     },
     "packSelected": "{count} imagens selecionadas, {credits} créditos",
     "packChargePreview": "Esta execução cria {count} imagens e cobra {credits} créditos. As imagens com falha são reembolsadas."

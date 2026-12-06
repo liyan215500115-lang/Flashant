@@ -35,6 +35,8 @@ export function PosterFields(props: {
   canReapply: boolean;
   reapplying: boolean;
   onReapply: () => void;
+  /** Square frames use the 18% cap, so the form asks for shorter fields. */
+  squareFrame?: boolean;
 }) {
   const { t } = useT();
   const languageLabel: Record<PosterLanguage, string> = {
@@ -68,6 +70,11 @@ export function PosterFields(props: {
       {props.enabled && (
         <div className="mt-2 space-y-2">
           <p className="text-[10px] leading-relaxed text-zinc-400">{t("studio.poster.scope")}</p>
+          {props.squareFrame && (
+            <p className="text-[10px] leading-relaxed text-zinc-400" data-testid="poster-square-hint">
+              {t("studio.poster.squareHint")}
+            </p>
+          )}
           <label className="block">
             <span className="mb-1 block text-[10px] font-medium text-zinc-500">{t("studio.poster.language")}</span>
             <select
