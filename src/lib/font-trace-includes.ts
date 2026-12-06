@@ -3,15 +3,14 @@
  * Next's output tracing does not follow these readFileSync paths, so each
  * route that loads them must list the same files here.
  *
- * Poster faces match src/lib/poster/fonts.ts, including optional Noto Sans CJK SC
- * files that are skipped when absent. Spec captions match src/lib/spec-caption.ts
- * and are already inside the poster set.
+ * Poster faces match src/lib/poster/fonts.ts. Chinese poster type uses the
+ * Source Han Serif CN subset. Spec captions match src/lib/spec-caption.ts.
  */
 const POSTER_AND_CAPTION_FONT_FILES = [
+  "source-han-serif/SourceHanSerifCN-Bold.otf",
+  "source-han-serif/SourceHanSerifCN-Regular.otf",
   "NotoSans-Bold.ttf",
   "NotoSans-Regular.ttf",
-  "NotoSansCJKsc-Bold.otf",
-  "NotoSansCJKsc-Regular.otf",
   "NotoSansJP-Bold.ttf",
   "NotoSansJP-Regular.ttf",
   "NotoSansKR-Bold.ttf",

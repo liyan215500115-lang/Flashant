@@ -21,7 +21,7 @@ import {
   type PixelSource,
   type QuietZoneConfig,
 } from "@/lib/poster/quiet-zone";
-import { fitStack, px, type LaidRun, type PosterRole } from "@/lib/poster/typography";
+import { fitStack, px, SERIF_TITLE_STEPS, type LaidRun, type PosterRole } from "@/lib/poster/typography";
 
 export type PosterTemplate = "A" | "B" | "C";
 export type FrameRatio = "portrait" | "square" | "landscape";
@@ -34,12 +34,7 @@ const INK_FIELD = "#201B16";
 /** Spec §5: alpha at most 0.28. 71/255 stays under that cap. */
 const SCRIM_ALPHA = 71 / 255;
 
-const INSCENE_TITLE_STEPS: Record<BandRatio, readonly number[]> = {
-  square: [64, 56, 48, 44],
-  portrait_34: [72, 64, 56, 48, 44],
-  landscape_43: [56, 48, 44],
-  portrait_916: [56, 48, 44],
-};
+const INSCENE_TITLE_STEPS = SERIF_TITLE_STEPS;
 
 export interface PosterComposeResult {
   buffer: Buffer;

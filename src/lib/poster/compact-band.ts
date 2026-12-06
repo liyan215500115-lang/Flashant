@@ -1,6 +1,6 @@
 import type { PosterCopy } from "@/lib/poster/copy";
 import type { PosterLanguage } from "@/lib/poster/options";
-import { fitStack, px, type LaidRun } from "@/lib/poster/typography";
+import { fitStack, px, SERIF_TITLE_STEPS, type LaidRun } from "@/lib/poster/typography";
 
 /**
  * Compact short band from the accepted compact spec.
@@ -18,12 +18,7 @@ export const MAX_BAND_FRAC: Record<BandRatio, number> = {
   landscape_43: 0.27,
 };
 
-const COMPACT_TITLE_STEPS: Record<BandRatio, readonly number[]> = {
-  square: [56, 48, 44],
-  portrait_34: [72, 64, 56, 48, 44],
-  landscape_43: [64, 56, 48, 44],
-  portrait_916: [64, 56, 48, 44],
-};
+const COMPACT_TITLE_STEPS = SERIF_TITLE_STEPS;
 
 export function bandRatio(width: number, height: number): BandRatio {
   if (!(height > 0)) return "square";

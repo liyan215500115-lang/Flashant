@@ -58,15 +58,20 @@ describe("poster copy", () => {
 
 describe("poster languages", () => {
   it("chooses a face list from the selected language, not from the letters alone", () => {
-    expect(faceIdsForLanguage("zh")).toContain("droid-sans-fallback");
+    expect(faceIdsForLanguage("zh")).toEqual([
+      "source-han-serif-cn-bold",
+      "source-han-serif-cn-regular",
+    ]);
+    expect(faceIdsForLanguage("zh")).not.toContain("droid-sans-fallback");
     expect(faceIdsForLanguage("zh")).not.toContain("noto-sans-jp-regular");
     expect(faceIdsForLanguage("en")).not.toContain("noto-sans-kr-regular");
+    expect(faceIdsForLanguage("en")).not.toContain("source-han-serif-cn-regular");
     expect(faceIdsForLanguage("ja")).toContain("noto-sans-jp-regular");
     expect(faceIdsForLanguage("ko")).toContain("noto-sans-kr-regular");
 
     const zhKana = shapePosterText("あ", 32, "regular", 0, "zh");
     const jaKana = shapePosterText("あ", 32, "regular", 0, "ja");
-    expect(zhKana[0].face?.spec.id).toBe("droid-sans-fallback");
+    expect(zhKana[0].face?.spec.id).toBe("source-han-serif-cn-regular");
     expect(jaKana[0].face?.spec.id).toBe("noto-sans-jp-regular");
 
     const koHangul = shapePosterText("한", 32, "regular", 0, "ko");
@@ -78,9 +83,9 @@ describe("poster languages", () => {
   it("draws mixed Chinese and Latin with real glyphs", () => {
     const shaped = shapePosterText("AB磨", 48, "bold", 0, "zh");
     expect(shaped.map((glyph) => glyph.face?.spec.id)).toEqual([
-      "noto-sans-bold",
-      "noto-sans-bold",
-      "droid-sans-fallback",
+      "source-han-serif-cn-bold",
+      "source-han-serif-cn-bold",
+      "source-han-serif-cn-bold",
     ]);
     expect(shaped.every((glyph) => glyph.face && glyph.width > 0)).toBe(true);
   });

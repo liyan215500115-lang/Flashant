@@ -163,6 +163,14 @@ export function shortenToComplete(
   return null;
 }
 
+/** Serif title ladder from the type spec. In-scene and the compact band share it. */
+export const SERIF_TITLE_STEPS = {
+  square: [68, 60, 52, 44],
+  portrait_34: [76, 68, 60, 52, 44],
+  landscape_43: [60, 52, 44],
+  portrait_916: [60, 52, 44],
+} as const;
+
 export type PosterRole = "series" | "title" | "dek" | "tagEn" | "tagCn";
 
 export interface LaidRun {
@@ -212,20 +220,20 @@ export function layStack(
   language: PosterLanguage,
   titleMaxLines = 2,
 ): LaidStack {
-  const seriesSize = px(22, shortSide);
-  const dekSize = px(26, shortSide);
-  const tagEnSize = px(18, shortSide);
-  const tagCnSize = px(16, shortSide);
-  const gapSeriesTitle = px(10, shortSide);
-  const gapTitleDek = px(10, shortSide);
-  const gapDekTags = px(12, shortSide);
-  const gapTagGroup = px(28, shortSide);
-  const cnGap = px(6, shortSide);
-  const titleLead = Math.max(1, Math.round(titleSize * 0.08));
-  const dekLead = Math.max(1, Math.round(dekSize * 0.35));
+  const seriesSize = px(20, shortSide);
+  const dekSize = px(24, shortSide);
+  const tagEnSize = px(16, shortSide);
+  const tagCnSize = px(15, shortSide);
+  const gapSeriesTitle = px(12, shortSide);
+  const gapTitleDek = px(12, shortSide);
+  const gapDekTags = px(14, shortSide);
+  const gapTagGroup = px(24, shortSide);
+  const cnGap = px(5, shortSide);
+  const titleLead = Math.max(1, Math.round(titleSize * 0.12));
+  const dekLead = Math.max(1, Math.round(dekSize * 0.4));
 
   const series = copy.series
-    ? wrapWhole(copy.series, maxWidth, seriesSize, "bold", 0.1, 1, language)?.[0] ?? ""
+    ? wrapWhole(copy.series, maxWidth, seriesSize, "regular", 0.04, 1, language)?.[0] ?? ""
     : "";
   const titleLines = copy.title
     ? wrapWhole(copy.title, maxWidth, titleSize, "bold", 0, titleMaxLines, language) ?? []
@@ -235,7 +243,7 @@ export function layStack(
     : [];
   const tags: PosterTag[] = [];
   for (const tag of copy.tags.slice(0, 3)) {
-    const en = wrapWhole(tag.en.toUpperCase(), maxWidth, tagEnSize, "bold", 0.14, 1, language)?.[0] ?? "";
+    const en = wrapWhole(tag.en, maxWidth, tagEnSize, "regular", 0.04, 1, language)?.[0] ?? "";
     if (!en) continue;
     const cn = tag.cn
       ? wrapWhole(tag.cn, maxWidth, tagCnSize, "regular", 0, 1, language)?.[0] ?? ""
@@ -247,7 +255,7 @@ export function layStack(
   let cursor = 0;
   let lastSize = 0;
   if (series) {
-    cursor = pushRun(runs, cursor, "series", series, seriesSize, "bold", 0.1, 3.5);
+    cursor = pushRun(runs, cursor, "series", series, seriesSize, "regular", 0.04, 3.5);
     lastSize = seriesSize;
     if (titleLines.length > 0 || dekLines.length > 0 || tags.length > 0) cursor += gapSeriesTitle;
   }
@@ -268,7 +276,7 @@ export function layStack(
     if (tags.length > 0) cursor += gapDekTags;
   }
   tags.forEach((tag, index) => {
-    cursor = pushRun(runs, cursor, "tagEn", tag.en, tagEnSize, "bold", 0.14, 3.5);
+    cursor = pushRun(runs, cursor, "tagEn", tag.en, tagEnSize, "regular", 0.04, 3.5);
     lastSize = tagEnSize;
     if (tag.cn) {
       cursor += cnGap;
@@ -302,19 +310,19 @@ function dropTagCn(copy: PosterCopy): PosterCopy | null {
 }
 
 function widthFitFixedLayers(copy: PosterCopy, maxWidth: number, shortSide: number, language: PosterLanguage): PosterCopy {
-  const seriesSize = px(22, shortSide);
-  const dekSize = px(26, shortSide);
-  const tagEnSize = px(18, shortSide);
-  const tagCnSize = px(16, shortSide);
+  const seriesSize = px(20, shortSide);
+  const dekSize = px(24, shortSide);
+  const tagEnSize = px(16, shortSide);
+  const tagCnSize = px(15, shortSide);
   const series = copy.series
-    ? shortenToComplete(copy.series, maxWidth, seriesSize, "bold", 0.1, 1, language) ?? ""
+    ? shortenToComplete(copy.series, maxWidth, seriesSize, "regular", 0.04, 1, language) ?? ""
     : "";
   const dek = copy.dek
     ? shortenToComplete(copy.dek, maxWidth, dekSize, "regular", 0, 2, language) ?? ""
     : "";
   const tags: PosterTag[] = [];
   for (const tag of copy.tags) {
-    const en = shortenToComplete(tag.en.toUpperCase(), maxWidth, tagEnSize, "bold", 0.14, 1, language);
+    const en = shortenToComplete(tag.en, maxWidth, tagEnSize, "regular", 0.04, 1, language);
     if (!en) continue;
     const cn = tag.cn ? shortenToComplete(tag.cn, maxWidth, tagCnSize, "regular", 0, 1, language) ?? "" : "";
     tags.push({ en, cn });

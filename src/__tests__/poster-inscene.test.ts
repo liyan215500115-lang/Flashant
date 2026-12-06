@@ -84,8 +84,10 @@ describe("in-scene decision", () => {
     }
     const square = layoutCompactBand(SHORT, 1024, 1024, "zh");
     const portrait = layoutCompactBand(SHORT, 768, 1024, "zh");
-    expect(square?.band).toBe(145);
-    expect(portrait?.band).toBe(118);
+    expect(square?.band).toBe(154);
+    expect(square?.titlePx).toBe(58);
+    expect(portrait?.band).toBe(121);
+    expect(portrait?.titlePx).toBe(49);
     expect((square?.band ?? 1) / 1024).toBeLessThanOrEqual(0.18);
     expect((portrait?.band ?? 1) / 1024).toBeLessThanOrEqual(0.2);
     expect(square?.originY).toBe(1024 - (square?.band ?? 0));
