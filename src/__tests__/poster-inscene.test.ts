@@ -1,0 +1,245 @@
+import { describe, expect, it } from "vitest";
+import sharp from "sharp";
+import { MAX_BAND_FRAC, layoutCompactBand } from "@/lib/poster/compact-band";
+import { composePoster } from "@/lib/poster/compose";
+import { parsePosterJob, type PosterCopy } from "@/lib/poster/copy";
+import { measurePosterText } from "@/lib/poster/fonts";
+import type { PersonHit } from "@/lib/poster/person-detect";
+import { findQuietRects, resolveQuietZoneConfig } from "@/lib/poster/quiet-zone";
+import { shortenToComplete } from "@/lib/poster/typography";
+
+const SHORT: PosterCopy = { series: "", title: "顶级音质", dek: "超绝享受", tags: [] };
+
+function job(copy: PosterCopy, shotKey?: string) {
+  return { template: "auto" as const, market: "zh" as const, copy, shotKey };
+}
+
+async function flat(width: number, height: number, color: { r: number; g: number; b: number }) {
+  return sharp({ create: { width, height, channels: 3, background: color } }).png().toBuffer();
+}
+
+async function checker(width: number, height: number) {
+  const data = Buffer.alloc(width * height * 3);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const on = ((x >> 3) ^ (y >> 3)) & 1;
+      const i = (y * width + x) * 3;
+      const value = on ? 24 : 230;
+      data[i] = value;
+      data[i + 1] = value;
+      data[i + 2] = value;
+    }
+  }
+  return sharp(data, { raw: { width, height, channels: 3 } }).png().toBuffer();
+}
+
+function nobody(): Promise<PersonHit> {
+  return Promise.resolve({ present: false, boxes: [], detector: "ssdlite" });
+}
+
+function someone(width: number, height: number): Promise<PersonHit> {
+  return Promise.resolve({
+    present: true,
+    boxes: [{ left: 0, top: 0, right: width, bottom: height, part: "body" }],
+    detector: "ssdlite",
+  });
+}
+
+describe("in-scene decision", () => {
+  it("places short type in a quiet frame and keeps the canvas", async () => {
+    const image = await flat(320, 320, { r: 246, g: 244, b: 240 });
+    const result = await composePoster(image, job(SHORT, "lifestyle"));
+    expect(result?.placement).toBe("inscene");
+    expect(result?.template).toBe("A");
+    expect(result?.bandHeight).toBe(0);
+    expect(result?.plinthHeight).toBe(0);
+    expect(result?.masthead).toBe(0);
+    expect(result?.canvas).toEqual({ width: 320, height: 320 });
+    expect(result?.photo).toEqual({ left: 0, top: 0, width: 320, height: 320 });
+    const meta = await sharp(result!.buffer).metadata();
+    expect(meta.width).toBe(320);
+    expect(meta.height).toBe(320);
+    expect(result?.painted.map((line) => line.text).join("")).toContain("顶级音质");
+  });
+
+  it("uses the compact band only when no quiet zone qualifies", async () => {
+    const image = await checker(320, 320);
+    const result = await composePoster(image, job(SHORT, "scene_atmosphere"));
+    expect(result?.placement).toBe("compact");
+    expect(result?.template).toBe("B");
+    expect(result?.fallback).toBe("quiet_zone");
+    expect(result?.bandHeight ?? 0).toBeGreaterThan(0);
+    expect((result?.bandHeight ?? 1) / 320).toBeLessThanOrEqual(MAX_BAND_FRAC.square);
+    expect(result?.bandHeight).not.toBe(Math.round(320 * 0.36));
+    expect((result?.bandHeight ?? 1) / 320).toBeLessThan(0.3);
+    expect(result?.canvas).toEqual({ width: 320, height: 320 });
+    expect(result?.photo.left).toBe(0);
+    expect(result?.photo.top).toBe(0);
+  });
+
+  it("does not use a 36% or 45% band on the compact fallback", () => {
+    for (const frac of Object.values(MAX_BAND_FRAC)) {
+      expect(frac).toBeLessThan(0.36);
+      expect(frac).not.toBe(0.45);
+    }
+    const square = layoutCompactBand(SHORT, 1024, 1024, "zh");
+    const portrait = layoutCompactBand(SHORT, 768, 1024, "zh");
+    expect(square?.band).toBe(154);
+    expect(square?.titlePx).toBe(58);
+    expect(portrait?.band).toBe(121);
+    expect(portrait?.titlePx).toBe(49);
+    expect((square?.band ?? 1) / 1024).toBeLessThanOrEqual(0.18);
+    expect((portrait?.band ?? 1) / 1024).toBeLessThanOrEqual(0.2);
+    expect(square?.originY).toBe(1024 - (square?.band ?? 0));
+  });
+
+  it("letters above a person when the quiet zone does not meet them", async () => {
+    const image = await flat(320, 480, { r: 246, g: 244, b: 240 });
+    const result = await composePoster(image, job(SHORT, "in_use"), {
+      detectPeople: () => Promise.resolve({
+        present: true,
+        boxes: [{ left: 40, top: 340, right: 280, bottom: 470, part: "body" }],
+        detector: "ssdlite",
+      }),
+    });
+    expect(result?.placement).toBe("inscene");
+    expect(result?.bandHeight).toBe(0);
+  });
+
+  it("skips in_use when a person fills the frame and letters a still life", async () => {
+    const image = await flat(320, 320, { r: 246, g: 244, b: 240 });
+    const still = await composePoster(image, job(SHORT, "in_use"), { detectPeople: nobody });
+    expect(still?.placement).toBe("inscene");
+    expect(still?.bandHeight).toBe(0);
+
+    const blocked = await composePoster(image, job(SHORT, "in_use"), {
+      detectPeople: () => someone(320, 320),
+    });
+    expect(blocked).toBeNull();
+  });
+
+  it("does not fall back to a band when a detected person leaves no quiet zone", async () => {
+    const image = await checker(240, 320);
+    const skipped = await composePoster(image, job(SHORT, "in_use"), {
+      detectPeople: () => someone(240, 320),
+    });
+    expect(skipped).toBeNull();
+    const open = await composePoster(image, job(SHORT, "in_use"), { detectPeople: nobody });
+    expect(open?.placement).toBe("compact");
+    expect((open?.bandHeight ?? 1) / 320).toBeLessThanOrEqual(MAX_BAND_FRAC.portrait_34);
+  });
+
+  it("does not band an in_use frame when there is no quiet zone, fill is low, and a person is present", async () => {
+    const image = await flat(512, 512, { r: 246, g: 244, b: 240 });
+    const lowerPerson = () => Promise.resolve({
+      present: true,
+      boxes: [{ left: 80, top: 360, right: 430, bottom: 500, part: "body" as const }],
+      detector: "ssdlite" as const,
+    });
+    const skipped = await composePoster(image, job(SHORT, "in_use"), {
+      detectPeople: lowerPerson,
+      quietZone: { edgeMeanMax: -1 },
+    });
+    expect(skipped).toBeNull();
+    const still = await composePoster(image, job(SHORT, "in_use"), {
+      detectPeople: nobody,
+      quietZone: { edgeMeanMax: -1 },
+    });
+    expect(still?.placement).toBe("compact");
+    expect(still?.fallback).toBe("quiet_zone");
+  });
+
+  it("does not band an in_use frame when contrast or product collision fails and a person is only in the lower frame", async () => {
+    const gray = await flat(360, 480, { r: 125, g: 125, b: 125 });
+    const lowerPerson = () => Promise.resolve({
+      present: true,
+      boxes: [{ left: 40, top: 400, right: 320, bottom: 470, part: "body" as const }],
+      detector: "ssdlite" as const,
+    });
+    const contrastOpen = await composePoster(gray, job(SHORT, "in_use"), { detectPeople: nobody });
+    expect(contrastOpen?.placement).toBe("compact");
+    expect(contrastOpen?.fallback).toBe("contrast");
+    const contrastBlocked = await composePoster(gray, job(SHORT, "in_use"), { detectPeople: lowerPerson });
+    expect(contrastBlocked).toBeNull();
+
+    const paper = await flat(360, 480, { r: 246, g: 244, b: 240 });
+    const collisionOpen = await composePoster(paper, job(SHORT, "in_use"), {
+      detectPeople: nobody,
+      quietZone: { collisionFracMax: -1 },
+    });
+    expect(collisionOpen?.placement).toBe("compact");
+    expect(collisionOpen?.fallback).toBe("collision");
+    const collisionBlocked = await composePoster(paper, job(SHORT, "in_use"), {
+      detectPeople: lowerPerson,
+      quietZone: { collisionFracMax: -1 },
+    });
+    expect(collisionBlocked).toBeNull();
+  });
+
+  it("letters a beige still life mislabeled in_use when the detector finds nobody", async () => {
+    const image = await flat(280, 360, { r: 214, g: 186, b: 156 });
+    const result = await composePoster(image, job(SHORT, "in_use"), { detectPeople: nobody });
+    expect(result).not.toBeNull();
+    expect(result?.placement === "inscene" || result?.placement === "compact").toBe(true);
+    expect(result?.painted.some((line) => line.text.includes("顶级音质"))).toBe(true);
+  });
+
+  it("reads edge density from configuration", async () => {
+    const image = await checker(240, 240);
+    const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const source = { data, width: info.width, height: info.height, channels: info.channels };
+    const strict = findQuietRects(source, resolveQuietZoneConfig({ edgeMeanMax: 1 }));
+    const open = findQuietRects(source, resolveQuietZoneConfig({
+      edgeMeanMax: 10_000,
+      lumStdMax: 10_000,
+      productFracMax: 1,
+    }));
+    expect(strict.rects).toHaveLength(0);
+    expect(open.rects.length).toBeGreaterThan(0);
+  });
+
+  it("searches quiet zones on a downsampled field", async () => {
+    const image = await flat(900, 900, { r: 250, g: 250, b: 250 });
+    const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const search = findQuietRects({ data, width: info.width, height: info.height, channels: info.channels });
+    expect(search.analysis.width).toBeLessThanOrEqual(256);
+    expect(search.analysis.height).toBeLessThanOrEqual(256);
+    expect(search.rects.length).toBeGreaterThan(0);
+    expect(search.rects[0].y + search.rects[0].h / 2).toBeLessThan(900 * 0.5);
+  });
+});
+
+describe("poster wording", () => {
+  it("drops a whole clause instead of cutting a word", () => {
+    const title = "半开充盒，珠光白壳可见";
+    const size = 48;
+    const first = measurePosterText("半开充盒", size, "bold", 0, "zh");
+    const fitted = shortenToComplete(title, first + 1, size, "bold", 0, 2, "zh");
+    expect(fitted).toBe("半开充盒");
+    expect(fitted).not.toContain("珠光白壳可");
+    expect(shortenToComplete("Pearl white", 8, 48, "bold", 0, 1, "en")).toBeNull();
+  });
+
+  it("does not paint the truncated counterexample", async () => {
+    const image = await flat(360, 360, { r: 248, g: 246, b: 242 });
+    const result = await composePoster(image, job({
+      series: "AURA POD 无线充盒",
+      title: "半开充盒，珠光白壳可见",
+      dek: "顶盖折线清晰可辨。",
+      tags: [{ en: "CASE", cn: "白壳" }],
+    }));
+    const title = result?.painted.filter((line) => line.role === "title").map((line) => line.text).join("") ?? "";
+    expect(title.endsWith("壳可")).toBe(false);
+    expect(title === "半开充盒" || title.includes("可见")).toBe(true);
+  });
+});
+
+describe("shot eligibility", () => {
+  it("accepts lifestyle and scene_atmosphere and refuses brand shots", () => {
+    const copy = { title: "Hello" };
+    expect(parsePosterJob({ enabled: true, copy }, "lifestyle")?.shotKey).toBe("lifestyle");
+    expect(parsePosterJob({ enabled: true, copy }, "scene_atmosphere")?.shotKey).toBe("scene_atmosphere");
+    expect(parsePosterJob({ enabled: true, copy }, "brand_story")).toBeNull();
+    expect(parsePosterJob({ enabled: true, copy }, "gift_accessory")).toBeNull();
+  });
+});

@@ -25,11 +25,12 @@ export interface PosterJob {
   shotKey?: string;
 }
 
-/** Model, lifestyle, and on-body shots are out of v1. */
+/**
+ * Brand story and gift shots stay unlettered.
+ * lifestyle, scene_atmosphere, and in_use enter the in-scene decision tree.
+ * in_use may still leave the frame unlettered when a person is detected.
+ */
 const NOT_POSTER_SHOTS = new Set([
-  "lifestyle",
-  "scene_atmosphere",
-  "in_use",
   "brand_story",
   "gift_accessory",
 ]);
@@ -79,7 +80,7 @@ export function posterCopyLines(input: unknown): string[] {
 
 /**
  * A poster job exists only when the merchant turned the template on,
- * wrote a title or series, and the shot is in v1's still-life scope.
+ * wrote a title or series, and the shot is allowed to carry type.
  */
 export function parsePosterJob(input: unknown, shotKey?: string): PosterJob | null {
   if (!input || typeof input !== "object") return null;

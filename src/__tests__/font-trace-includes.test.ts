@@ -23,11 +23,12 @@ describe("font file tracing", () => {
     expect(generate).toEqual(expect.arrayContaining(expected));
     expect(reoverlay).toEqual(expect.arrayContaining(expected));
     expect(reoverlay).toEqual(expect.arrayContaining([
-      "./assets/fonts/NotoSansCJKsc-Bold.otf",
-      "./assets/fonts/NotoSansCJKsc-Regular.otf",
+      "./assets/fonts/source-han-serif/SourceHanSerifCN-Bold.otf",
+      "./assets/fonts/source-han-serif/SourceHanSerifCN-Regular.otf",
       "./assets/fonts/NotoSans-Regular.ttf",
       "./assets/fonts/DroidSansFallbackFull.ttf",
     ]));
+    expect(reoverlay.join("\n")).not.toContain("NotoSansCJKsc");
 
     const match = (pattern: string, route: string) => picomatch(pattern, { dot: true, contains: true })(route);
     expect(match("/api/generate", "/api/generate")).toBe(true);

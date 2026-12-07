@@ -16,9 +16,13 @@ const nextConfig: NextConfig = {
   ...(!isVercel && { output: "standalone" }),
   outputFileTracingIncludes: FONT_TRACE_INCLUDES,
   // native pg packages only needed for direct TCP connections (local dev / Docker)
-  serverExternalPackages: isVercel
-    ? []
-    : ["@prisma/adapter-pg", "pg", "pg-connection-string", "pgpass"],
+  serverExternalPackages: [
+    "@tensorflow/tfjs",
+    "@tensorflow/tfjs-backend-cpu",
+    "@tensorflow/tfjs-converter",
+    "@tensorflow/tfjs-core",
+    ...(!isVercel ? ["@prisma/adapter-pg", "pg", "pg-connection-string", "pgpass"] as const : []),
+  ],
   turbopack: {
     root: __dirname,
   },
