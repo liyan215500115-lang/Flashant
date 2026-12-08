@@ -202,6 +202,22 @@ describe("prompt field copy", () => {
 });
 
 describe("studio style pick", () => {
+  it("shows the angles chip as one viewing angle, not a multi-view grid", () => {
+    const zhView = mountStudio();
+    const zhButton = styleButton(zhView.container, "angles");
+    const zhIcon = zhButton.querySelector("svg");
+    expect(zhIcon?.getAttribute("class")).toMatch(/lucide-rotate-3d/);
+    expect(zhIcon?.getAttribute("class")).not.toMatch(/grid/i);
+    expect(zhButton.textContent).toBe("多角度");
+    expect(`${zhButton.textContent} ${zhButton.getAttribute("title") ?? ""} ${zhButton.getAttribute("aria-label") ?? ""}`).not.toMatch(/五视图|宫格|多视图/);
+
+    const enView = mountStudio({ locale: "en", messages: en });
+    const enButton = styleButton(enView.container, "angles");
+    expect(enButton.querySelector("svg")?.getAttribute("class")).toMatch(/lucide-rotate-3d/);
+    expect(enButton.textContent).toBe("Angles");
+    expect(`${enButton.textContent} ${enButton.getAttribute("title") ?? ""} ${enButton.getAttribute("aria-label") ?? ""}`).not.toMatch(/five view|grid|multi-view/i);
+  });
+
   it("keeps the current prompt when a style is cleared", () => {
     expect(styleSelectionPatch("already written", "", "")).toEqual({
       activeStyle: null,
