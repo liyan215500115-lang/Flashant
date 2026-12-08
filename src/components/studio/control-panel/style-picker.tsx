@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Square, Image, User, Gem, Sun, Home, Coffee, Grid3X3, Palette, Smile } from "lucide-react";
+import { Square, Image, User, Gem, Sun, Home, Coffee, Rotate3d, Palette, Smile } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
 import { pickerStyleTemplate } from "@/lib/studio/style-template";
@@ -17,7 +17,7 @@ const STYLE_ICONS: Record<string, React.ComponentType<{ size?: number; className
   white: Square,
   scene: Image,
   in_use: User,
-  angles: Grid3X3,
+  angles: Rotate3d,
   marble: Gem,
   natural: Sun,
   cosy: Home,
