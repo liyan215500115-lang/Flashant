@@ -74,7 +74,14 @@ import {
   PRODUCT_PERSON_FIDELITY,
 } from "@/lib/generate/detail-shot";
 import { packShotRequest } from "@/lib/generate/pack-shot-request";
-import { USAGE_ELECTRONICS_OTHER_EN, USAGE_WEAR_ON_EARS_EN } from "@/lib/generate/usage-mode";
+import {
+  USAGE_APPLY_ON_SKIN_EN,
+  USAGE_ELECTRONICS_OTHER_EN,
+  USAGE_HOLD_IN_HAND_EN,
+  USAGE_WEAR_ON_EARS_EN,
+  USAGE_WEAR_ON_FEET_EN,
+  WEAR_ON_EARS_CASE_ONLY_BAN,
+} from "@/lib/generate/usage-mode";
 import { sceneStyleHint } from "@/lib/generate/scene-style";
 import { PRESERVE_PRODUCT_LETTERING } from "@/lib/generate/product-lettering";
 
@@ -1230,7 +1237,7 @@ describe("POST /api/generate pack shots", () => {
     expect(res.status).toBe(200);
     const prompts = createPrediction.mock.calls.map((call) => (call[0] as { prompt: string }).prompt);
     const hint = sceneStyleHint(cyber);
-    const inUse = prompts.find((prompt) => prompt.includes("charging case only"));
+    const inUse = prompts.find((prompt) => prompt.includes(USAGE_WEAR_ON_EARS_EN));
     const lifestyle = prompts.find((prompt) => prompt.includes("desk"));
     const detail = prompts.find((prompt) => prompt.includes("mesh macro"));
     const angles = prompts.find((prompt) => prompt.includes("case angles"));
@@ -1239,7 +1246,14 @@ describe("POST /api/generate pack shots", () => {
     const story = prompts.find((prompt) => prompt.includes("unbox"));
 
     expect(inUse).toContain(USAGE_WEAR_ON_EARS_EN);
+    expect(inUse).toContain("Person required.");
+    expect(inUse).toContain(WEAR_ON_EARS_CASE_ONLY_BAN);
+    expect(inUse).not.toContain("white charging case only");
     expect(inUse).toContain(hint);
+    const closeCase = inUse?.lastIndexOf("Close lids and cases fully") ?? -1;
+    const caseBan = inUse?.lastIndexOf(WEAR_ON_EARS_CASE_ONLY_BAN) ?? -1;
+    expect(closeCase).toBeGreaterThan(-1);
+    expect(caseBan).toBeGreaterThan(closeCase);
     expect(inUse).not.toContain("neon-tinged ambient rim light");
     expect(inUse?.toLowerCase()).not.toMatch(/airpods|ipad/);
     for (const prompt of [lifestyle]) {
@@ -1279,6 +1293,89 @@ describe("POST /api/generate pack shots", () => {
     const prompt = (createPrediction.mock.calls[0][0] as { prompt: string }).prompt;
     expect(prompt).toContain(USAGE_ELECTRONICS_OTHER_EN);
     expect(prompt).not.toContain(USAGE_WEAR_ON_EARS_EN);
+    expect(prompt).not.toContain(WEAR_ON_EARS_CASE_ONLY_BAN);
     expect(prompt).not.toContain("worn on a real person's ears");
+  });
+
+  it("keeps a manual earbuds in_use shot on ears when the reference text is only a charging case", async () => {
+    const vision =
+      "使用中 — 白色椭圆充电盒盖合，居中放在湿暗反光地面上。保持产品与参考图完全一致，仅换成此霓虹赛博环境。";
+    fetchMock.mockImplementation(async () => moderationResponse("allow", 200, `mod_buds_${Math.random()}`));
+    chargePerImage();
+    createPrediction.mockResolvedValue({
+      predictionId: "pred_buds",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/buds.png" }],
+    });
+
+    const res = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      category: "electronics",
+      title: "蓝牙耳机 TWS earbuds",
+      sceneStyle: "cyberpunk",
+      baseStyle: vision,
+      referenceImageUrl: "https://cdn.example/charging-case.jpg",
+      referenceHasPerson: false,
+      detailTypes: [
+        { key: "in_use", prompt: vision },
+        { key: "scene_atmosphere", prompt: vision },
+      ],
+    }));
+    expect(res.status).toBe(200);
+    const calls = createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      productImageUrl: string;
+      referenceImageUrl?: string;
+    });
+    const inUse = calls.find((call) => call.prompt.includes(WEAR_ON_EARS_CASE_ONLY_BAN));
+    const atmosphere = calls.find((call) => call.prompt.includes("完全一致"));
+    expect(inUse?.prompt).toContain(USAGE_WEAR_ON_EARS_EN);
+    expect(inUse?.prompt).toContain("must be worn on a real person's ears");
+    expect(inUse?.prompt).toContain("Person required.");
+    expect(inUse?.prompt).toContain("earbuds seated in the ears");
+    expect(inUse?.prompt).toContain("Do not deliver a lone still-life of packaging.");
+    expect(inUse?.prompt).not.toContain("完全一致");
+    expect(inUse?.prompt).not.toContain("仅换成");
+    expect(inUse?.prompt.toLowerCase()).not.toContain("keep the product identical");
+    expect(inUse?.prompt).not.toContain("same face, same body, same clothing");
+    expect(inUse?.prompt.lastIndexOf(WEAR_ON_EARS_CASE_ONLY_BAN)).toBeGreaterThan(
+      inUse?.prompt.lastIndexOf("Close lids and cases fully") ?? -1,
+    );
+    expect(inUse?.productImageUrl).toBe("https://cdn.example/product.jpg");
+    expect(inUse?.referenceImageUrl).toBeUndefined();
+    expect(atmosphere?.prompt).toContain("完全一致");
+    expect(atmosphere?.prompt).not.toContain(WEAR_ON_EARS_CASE_ONLY_BAN);
+    expect(atmosphere?.prompt).not.toContain("must be worn on a real person's ears");
+  });
+
+  it("does not put wear-on-ears rules on other electronics, beauty, or fashion in-use shots", async () => {
+    const cases = [
+      { category: "electronics", title: "智能手机", expect: USAGE_HOLD_IN_HAND_EN },
+      { category: "beauty", title: "精华液", expect: USAGE_APPLY_ON_SKIN_EN },
+      { category: "fashion", title: "棉拖鞋", expect: USAGE_WEAR_ON_FEET_EN },
+    ];
+    for (const item of cases) {
+      fetchMock.mockImplementation(async () => moderationResponse("allow", 200, `mod_other_${item.category}`));
+      chargePerImage();
+      createPrediction.mockResolvedValue({
+        predictionId: `pred_${item.category}`,
+        status: "succeeded",
+        outputs: [{ url: "https://cdn.example/other.png" }],
+      });
+      const res = await generatePost(post("http://localhost/api/generate", {
+        imageProjectId: "proj_1",
+        productImageId: "img_1",
+        category: item.category,
+        title: item.title,
+        detailTypes: [{ key: "in_use", prompt: "using it" }],
+      }));
+      expect(res.status, item.category).toBe(200);
+      const prompt = (createPrediction.mock.calls.at(-1)?.[0] as { prompt: string }).prompt;
+      expect(prompt, item.category).toContain(item.expect);
+      expect(prompt, item.category).not.toContain(USAGE_WEAR_ON_EARS_EN);
+      expect(prompt, item.category).not.toContain(WEAR_ON_EARS_CASE_ONLY_BAN);
+      expect(prompt, item.category).not.toContain("worn on a real person's ears");
+    }
   });
 });

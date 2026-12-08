@@ -70,7 +70,14 @@ import {
   sceneStyleStaticFragments,
   stripStyleEssays,
 } from "@/lib/generate/scene-style";
-import { classifyUsageMode, usageInsert, usageInsertFragments } from "@/lib/generate/usage-mode";
+import {
+  classifyUsageMode,
+  stripInUseWearOnEarsBlockers,
+  usageInsert,
+  usageInsertFragments,
+  wearOnEarsClosingConstraint,
+} from "@/lib/generate/usage-mode";
+import { CATEGORY_RECOMMENDED_SHOTS } from "@/lib/generate/pack-recommendations";
 import {
   heroMissReason,
   heroStoredOutput,
@@ -226,13 +233,13 @@ const CATEGORY_PROFILES: Record<string, {
   beauty: {
     name: "美妆护肤",
     defaultStyle: "dark_moody",
-    recommendedTypes: ["selling_points", "detail", "material", "craft", "lifestyle", "scene_atmosphere"],
+    recommendedTypes: [...CATEGORY_RECOMMENDED_SHOTS.beauty],
     compositionHint: "High-end beauty product, glossy reflections, premium packaging, dark matte charcoal or near-black wood surface, cool cyan-blue rim light, luxury cosmetic aesthetic",
   },
   fashion: {
     name: "服饰配饰",
     defaultStyle: "in_use",
-    recommendedTypes: ["in_use", "multi_angle", "detail", "flatlay", "color_variants", "lifestyle"],
+    recommendedTypes: [...CATEGORY_RECOMMENDED_SHOTS.fashion],
     compositionHint: "Keep the real silhouette, material, and color of the garment or accessory. Soft natural light, editorial finish.",
   },
   electronics: {
@@ -240,25 +247,25 @@ const CATEGORY_PROFILES: Record<string, {
     defaultStyle: "dark_moody",
     // H.1: keep in_use off the default list so recommended counts and credits stay put.
     // A manually checked in_use shot still follows the electronics usage rules.
-    recommendedTypes: ["selling_points", "multi_angle", "detail", "compare", "lifestyle", "scene_atmosphere"],
+    recommendedTypes: [...CATEGORY_RECOMMENDED_SHOTS.electronics],
     compositionHint: "Sleek tech product. Do not add neon rim lights, under-glow, ports, or colored lighting that is not in the source photo.",
   },
   food: {
     name: "食品饮料",
     defaultStyle: "natural",
-    recommendedTypes: ["selling_points", "detail", "material", "flatlay", "lifestyle", "brand_story"],
+    recommendedTypes: [...CATEGORY_RECOMMENDED_SHOTS.food],
     compositionHint: "Fresh natural ingredients, golden hour warm light, organic textures, rustic wood or ceramic surfaces, wellness-lifestyle mood",
   },
   home: {
     name: "家居生活",
     defaultStyle: "cosy",
-    recommendedTypes: ["lifestyle", "scene_atmosphere", "in_use", "multi_angle", "flatlay", "brand_story"],
+    recommendedTypes: [...CATEGORY_RECOMMENDED_SHOTS.home],
     compositionHint: "Warm hygge interior, soft window light through linen, Scandinavian-Japandi aesthetic, natural textures, serene and grounded atmosphere",
   },
   general: {
     name: "通用",
     defaultStyle: "white",
-    recommendedTypes: ["selling_points", "detail", "multi_angle", "lifestyle"],
+    recommendedTypes: [...CATEGORY_RECOMMENDED_SHOTS.general],
     compositionHint: "Clean professional e-commerce presentation, pure white background, three-point studio lighting, crisp product focus",
   },
 };
@@ -476,7 +483,20 @@ function assemblePackPrompt(
   const sceneStyled = scene && Boolean(selectedStyle);
   // Info shots are a clean product photo. Spec text is composited afterwards.
   // Non-scene shots drop the left-style essay. Scene shots keep only the short hint.
-  const userPrompt = infoShot ? "" : stripStyleEssays(supplied);
+  const usageMode = dt.key === "in_use"
+    ? classifyUsageMode({
+      category: input.category,
+      texts: [input.projectTitle, input.baseStyle, supplied, specText],
+    })
+    : null;
+  const wearOnEars = usageMode === "wear_on_ears";
+  // The left prompt often says the case must stay identical and only the setting may change.
+  // That sentence is what makes a manual in-use shot match scene_atmosphere.
+  const userPrompt = infoShot
+    ? ""
+    : wearOnEars
+      ? stripInUseWearOnEarsBlockers(supplied)
+      : stripStyleEssays(supplied);
   const copy = [input.projectTitle, input.baseStyle, supplied, specText].filter(Boolean).join("\n");
   const tplBase = TYPE_TEMPLATES[dt.key];
   const tpl = tplBase ? { ...tplBase, ...packShotTemplatePatch(dt.key, copy) } : undefined;
@@ -487,14 +507,11 @@ function assemblePackPrompt(
     ? ` ${catProfile.compositionHint}.`
     : "";
   const wantsTextOnImage = !infoShot && /(write|text|label|overlay|render.*word|render.*text|add.*text|写|字|标注|文字|打上|印上|加上字|显示文字)/i.test(userPrompt);
-  const usage = dt.key === "in_use"
-    ? usageInsert(classifyUsageMode({
-      category: input.category,
-      texts: [input.projectTitle, input.baseStyle, supplied, specText],
-    }), input.category, "en")
-    : "";
+  const usage = usageMode ? usageInsert(usageMode, input.category, "en") : "";
   const identityReference = plan.referenceImageUrl || input.referenceImageUrl;
-  const identityLock = identityReference && !wantsTextOnImage && plan.mode !== "product_macro" && dt.key !== "multi_angle"
+  // "Same face as the reference" with a case photo tells the model not to add a person.
+  const blockCaseIdentity = wearOnEars && !input.lockPortrait;
+  const identityLock = !blockCaseIdentity && identityReference && !wantsTextOnImage && plan.mode !== "product_macro" && dt.key !== "multi_angle"
     ? " Keep any person visually identical to the reference image — same face, same body, same clothing."
     : "";
   const preserveLettering = infoShot || shotPreservesProductLettering(dt.key);
@@ -507,9 +524,12 @@ function assemblePackPrompt(
   const composition = [sceneStyled ? sceneShotRole(dt.key) : "", tpl?.composition].filter(Boolean).join(" ");
   const lighting = sceneStyled ? "" : tpl?.lighting;
   const mood = sceneStyled ? "" : tpl?.mood;
-  const note = userPrompt || (infoShot ? "" : "Professional product photography");
+  const note = wearOnEars
+    ? userPrompt
+    : (userPrompt || (infoShot ? "" : "Professional product photography"));
   const body = [
     composition,
+    wearOnEars ? usage : "",
     sceneStyled ? selectedStyleHint : "",
     categoryHint,
     lighting,
@@ -519,9 +539,10 @@ function assemblePackPrompt(
     noTextGuard,
     beautySurfaceGuard,
     identityLock,
-    note,
-    usage,
+    wearOnEars ? "" : note,
+    wearOnEars ? "" : usage,
     FIDELITY_EN,
+    wearOnEars ? note : "",
   ].filter(Boolean).join(". ").trim();
   const withMacro = plan.mode === "product_macro" ? `${body} ${PRODUCT_MACRO_LOCK}`.trim() : body;
   const guarded = applyPackPromptGuards(withMacro, { detailKey: dt.key, styleLocked });
@@ -533,7 +554,8 @@ function assemblePackPrompt(
       copy,
       lockPortrait: input.lockPortrait,
     }),
-  ].join(" ");
+    wearOnEars ? wearOnEarsClosingConstraint() : "",
+  ].filter(Boolean).join(" ");
   return specText ? withoutSpecText(withFidelity, specText) : withFidelity;
 }
 

@@ -23,6 +23,7 @@ import { packEngineType } from "@/lib/generate/pack-engine";
 import { isInfoShot } from "@/lib/generate/info-shots";
 import { noteFilledOnSelect, packShotRequest, persistedShotNotes } from "@/lib/generate/pack-shot-request";
 import { isSceneShot } from "@/lib/generate/scene-style";
+import { CATEGORY_RECOMMENDED_SHOTS } from "@/lib/generate/pack-recommendations";
 import {
   packCopyLocale,
   packCustomCopy,
@@ -174,15 +175,8 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
     { key: "general", name: "通用" },
   ];
 
-  // Recommended types per category — mirrors route.ts CATEGORY_PROFILES
-  const CATEGORY_RECOMMEND: Record<string, string[]> = {
-    beauty: ["selling_points", "detail", "material", "craft", "lifestyle", "scene_atmosphere"],
-    fashion: ["in_use", "multi_angle", "detail", "flatlay", "color_variants", "lifestyle"],
-    electronics: ["selling_points", "multi_angle", "detail", "compare", "lifestyle", "scene_atmosphere"],
-    food: ["selling_points", "detail", "material", "flatlay", "lifestyle", "brand_story"],
-    home: ["lifestyle", "scene_atmosphere", "in_use", "multi_angle", "flatlay", "brand_story"],
-    general: ["selling_points", "detail", "multi_angle", "lifestyle"],
-  };
+  // Recommended types per category — same list the generate route records.
+  const CATEGORY_RECOMMEND = CATEGORY_RECOMMENDED_SHOTS;
 
   const handleCategoryChange = (catKey: string) => {
     const next = applyCategoryChange({

@@ -275,6 +275,55 @@ describe("pack fidelity instructions", () => {
     expect(shotIncludesPerson({ detailKey: "in_use", category: "home", contextText: "ceramic mug" })).toBe(true);
     expect(shotIncludesPerson({ detailKey: "in_use", category: "electronics", contextText: "bluetooth speaker" })).toBe(false);
     expect(shotIncludesPerson({ detailKey: "in_use", category: "electronics", contextText: "蓝牙耳机 white charging case" })).toBe(true);
+    const caseStill = "https://cdn.example/charging-case.jpg";
+    const buds = planPackShot({
+      detailKey: "in_use",
+      category: "electronics",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      contextText: "蓝牙耳机 white charging case",
+    });
+    expect(buds.productImageUrl).toBe(product);
+    expect(buds.referenceImageUrl).toBeUndefined();
+    const budsFace = planPackShot({
+      detailKey: "in_use",
+      category: "electronics",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      portraitImageUrl: reference,
+      contextText: "TWS earbuds",
+    });
+    expect(budsFace.referenceImageUrl).toBe(reference);
+    const phone = planPackShot({
+      detailKey: "in_use",
+      category: "electronics",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      contextText: "智能手机",
+    });
+    expect(phone.referenceImageUrl).toBe(caseStill);
+    const atmosphere = planPackShot({
+      detailKey: "scene_atmosphere",
+      category: "electronics",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      contextText: "蓝牙耳机",
+    });
+    expect(atmosphere.referenceImageUrl).toBe(caseStill);
+    expect(planPackShot({
+      detailKey: "in_use",
+      category: "beauty",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      contextText: "精华液",
+    }).referenceImageUrl).toBe(caseStill);
+    expect(planPackShot({
+      detailKey: "in_use",
+      category: "fashion",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      contextText: "棉拖鞋",
+    }).referenceImageUrl).toBe(caseStill);
     expect(shotIncludesPerson({ detailKey: "lifestyle", category: "home", contextText: "litter box on a rug" })).toBe(false);
     expect(shotIncludesPerson({ detailKey: "scene_atmosphere", category: "home", contextText: "litter box" })).toBe(false);
     expect(shotIncludesPerson({ detailKey: "multi_angle", category: "electronics", contextText: "front of the case" })).toBe(false);

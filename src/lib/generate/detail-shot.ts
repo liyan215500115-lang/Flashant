@@ -299,7 +299,16 @@ export function planPackShot(input: {
     category: input.category,
     contextText: input.contextText,
   });
-  const reference = people && portrait ? portrait : incoming;
+  const wearOnEars = input.detailKey === "in_use" && classifyUsageMode({
+    category: input.category,
+    texts: [input.contextText],
+  }) === "wear_on_ears";
+  // A case still is not a face lock. Sending it again makes in-use copy scene_atmosphere.
+  const reference = people && portrait
+    ? portrait
+    : wearOnEars
+      ? undefined
+      : incoming;
   const person = Boolean(reference) && referenceContainsPerson(
     [input.contextText],
     input.referenceHasPerson,
