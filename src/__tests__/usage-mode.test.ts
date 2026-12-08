@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
 import {
   classifyUsageMode,
+  stripInUseWearOnEarsBlockers,
   usageInsert,
   usageRequiresPerson,
   USAGE_APPLY_ON_SKIN_EN,
@@ -9,9 +10,14 @@ import {
   USAGE_GENERIC_INTERACT_EN,
   USAGE_HOLD_IN_HAND_EN,
   USAGE_HOLD_OR_PLACE_EN,
+  USAGE_STATE_LOCK_ALLOWS_CHANGE,
+  USAGE_STATE_MAY_CHANGE,
   USAGE_WEAR_ON_EARS_EN,
   USAGE_WEAR_ON_FEET_EN,
+  wearOnEarsClosingConstraint,
+  WEAR_ON_EARS_CASE_ONLY_BAN,
 } from "@/lib/generate/usage-mode";
+import { CATEGORY_RECOMMENDED_SHOTS } from "@/lib/generate/pack-recommendations";
 import { allowSceneStyleLighting, stripStyleEssays } from "@/lib/generate/scene-style";
 import {
   FIDELITY_EN,
@@ -89,7 +95,50 @@ describe("usage mode classification", () => {
     expect(classifyUsageMode({ category: "fashion", texts: ["linen shirt"] })).toBe("wear_on_body");
     expect(classifyUsageMode({ category: "fashion", texts: ["gold earrings"] })).toBe("wear_accessory");
     expect(classifyUsageMode({ category: "fashion", texts: ["earbuds"] })).toBe("wear_on_body");
+    expect(classifyUsageMode({ category: "fashion", texts: ["Galaxy Buds"] })).toBe("wear_on_body");
     expect(classifyUsageMode({ category: "fashion", texts: [] })).toBe("wear_on_body");
+  });
+
+  it("recognizes short wearable-audio names without treating a speaker as earbuds", () => {
+    expect(classifyUsageMode({ category: "electronics", texts: ["Galaxy Buds", "charging case"] })).toBe("wear_on_ears");
+    expect(classifyUsageMode({ category: "electronics", texts: ["真无线"] })).toBe("wear_on_ears");
+    expect(classifyUsageMode({ category: "electronics", texts: ["耳麦"] })).toBe("wear_on_ears");
+    expect(classifyUsageMode({ category: "general", texts: ["Galaxy Buds"] })).toBe("generic_interact");
+    expect(classifyUsageMode({ category: "electronics", texts: ["真无线音箱"] })).toBe("ambient_play");
+    expect(classifyUsageMode({ category: "electronics", texts: ["蓝牙音箱"] })).toBe("ambient_play");
+    expect(usageInsert("ambient_play", "electronics")).not.toContain("worn on a real person's ears");
+  });
+
+  it("strips case-only and keep-identical lines, and keeps a note that already wears the buds", () => {
+    const vision = `使用中 — 白色椭圆充电盒盖合，居中放在湿暗反光地面上。保持产品与参考图完全一致，仅换成此霓虹赛博环境。${cyber.promptFlux}`;
+    const stripped = stripInUseWearOnEarsBlockers(vision);
+    expect(stripped).not.toContain("充电盒");
+    expect(stripped).not.toContain("完全一致");
+    expect(stripped).not.toContain("仅换成");
+    expect(stripped.toLowerCase()).not.toContain("keep the product identical");
+    const kept = stripInUseWearOnEarsBlockers("通勤时把耳塞戴在耳朵上，充电盒可以不出镜");
+    expect(kept).toContain("戴在耳朵上");
+    expect(kept).toContain("充电盒");
+  });
+
+  it("puts the case-only ban after the lock sentences that allow a usage-state change", () => {
+    expect(FIDELITY_EN).toContain(USAGE_STATE_MAY_CHANGE);
+    expect(PRODUCT_PERSON_FIDELITY).toContain(USAGE_STATE_LOCK_ALLOWS_CHANGE);
+    const closing = wearOnEarsClosingConstraint();
+    expect(closing).toContain(USAGE_WEAR_ON_EARS_EN);
+    expect(closing).toContain("Person required.");
+    expect(closing).toContain(WEAR_ON_EARS_CASE_ONLY_BAN);
+    expect(closing.lastIndexOf(WEAR_ON_EARS_CASE_ONLY_BAN)).toBeGreaterThan(closing.indexOf(USAGE_WEAR_ON_EARS_EN));
+    expect(closing.lastIndexOf(USAGE_STATE_MAY_CHANGE)).toBeGreaterThan(closing.lastIndexOf(WEAR_ON_EARS_CASE_ONLY_BAN));
+  });
+
+  it("keeps electronics recommendations free of in_use", () => {
+    expect(CATEGORY_RECOMMENDED_SHOTS.electronics).not.toContain("in_use");
+    expect(CATEGORY_RECOMMENDED_SHOTS.electronics).toEqual([
+      "selling_points", "multi_angle", "detail", "compare", "lifestyle", "scene_atmosphere",
+    ]);
+    expect(CATEGORY_RECOMMENDED_SHOTS.fashion).toContain("in_use");
+    expect(CATEGORY_RECOMMENDED_SHOTS.beauty).not.toContain("in_use");
   });
 
   it("ignores a left-style essay when classifying the SKU", () => {

@@ -21,8 +21,11 @@ export type UsageCategory = "beauty" | "fashion" | "electronics" | "food" | "hom
 
 const EAR_TERMS = [
   "earbud", "earbuds", "earphone", "earphones", "headphone", "headphones", "headset",
-  "airpods", "耳机", "耳塞", "入耳", "头戴耳机", "蓝牙耳机", "TWS",
+  "airpods", "耳机", "耳塞", "入耳", "头戴耳机", "蓝牙耳机", "耳麦", "TWS",
 ];
+
+/** Short names that mean wearable audio only when the text is not a speaker. */
+const LOOSE_AUDIO_TERMS = ["buds", "真无线"];
 
 const HAND_TERMS = [
   "phone", "smartphone", "tablet", "ipad", "kindle", "remote", "game controller", "controller",
@@ -89,6 +92,35 @@ export const USAGE_WEAR_ON_EARS_EN =
 export const USAGE_WEAR_ON_EARS_ZH =
   "用法（必选）：可穿戴音频——耳塞或耳机必须戴在真人耳朵上。即使参考图只有充电盒，使用中仍要让耳塞戴在耳上（盒可次要或不出镜）。禁止用半开、变形的盒子静物冒充「使用中」。必须有人。";
 
+/** D.1 lock line. A closed charging case is still a packaging still life. */
+export const LONE_PACKAGING_STILL_LIFE_BAN =
+  "Do not deliver a lone still-life of packaging.";
+
+/**
+ * Hard negative. Not in the 2026-12-06 lock. The lock bans an open/warped case,
+ * which a closed case-only frame can satisfy.
+ */
+export const WEAR_ON_EARS_CASE_ONLY_BAN =
+  "Negative: charging case as the only subject; earbuds left inside the case; no person; no earbuds on ears; an open, closed, or half-open case still life presented as in use.";
+
+/** Verbatim from FIDELITY_EN. Repeated after the close-the-case sentence so that sentence cannot be the last word. */
+export const USAGE_STATE_MAY_CHANGE =
+  "You may show a different usage state required by the shot (worn, held, applied, or in use — not only packaging or a case).";
+
+/** Verbatim from PRODUCT_PERSON_FIDELITY. */
+export const USAGE_STATE_LOCK_ALLOWS_CHANGE =
+  "Camera angle and usage state may change when the shot role requires it (worn, held, applied, poured).";
+
+export function wearOnEarsClosingConstraint(): string {
+  return [
+    USAGE_WEAR_ON_EARS_EN,
+    LONE_PACKAGING_STILL_LIFE_BAN,
+    WEAR_ON_EARS_CASE_ONLY_BAN,
+    USAGE_STATE_MAY_CHANGE,
+    USAGE_STATE_LOCK_ALLOWS_CHANGE,
+  ].join(" ");
+}
+
 export const USAGE_HOLD_IN_HAND_EN =
   "Usage (required): a handheld device is held in a real person's hand and actively used (looking at screen, tapping, photographing, or operating). Not a desk still life. Person required. Do NOT place this item on ears.";
 
@@ -137,6 +169,10 @@ export function usageInsertFragments(): string[] {
     USAGE_WEAR_ACCESSORY_ZH,
     USAGE_WEAR_ON_EARS_EN,
     USAGE_WEAR_ON_EARS_ZH,
+    LONE_PACKAGING_STILL_LIFE_BAN,
+    WEAR_ON_EARS_CASE_ONLY_BAN,
+    USAGE_STATE_MAY_CHANGE,
+    USAGE_STATE_LOCK_ALLOWS_CHANGE,
     USAGE_HOLD_IN_HAND_EN,
     USAGE_HOLD_IN_HAND_ZH,
     USAGE_AMBIENT_PLAY_EN,
@@ -181,6 +217,42 @@ function hasAny(text: string, terms: readonly string[]): boolean {
   return terms.some((term) => hasUsageTerm(text, term));
 }
 
+/** Electronics-only. "Buds" and 真无线 name earbuds. A speaker that uses those words stays a speaker. */
+function hasLooseWearableAudio(text: string): boolean {
+  return hasAny(text, LOOSE_AUDIO_TERMS) && !hasAny(text, SPEAKER_TERMS);
+}
+
+const CASE_STILL_LIFE = /charging case|充电盒|收纳盒|耳机盒|充电仓/i;
+const WEAR_ACTION = /(?:^|[^a-z])(?:ears?|worn|wearing|person|people)(?:[^a-z]|$)|戴|真人|耳朵|耳上/i;
+
+/**
+ * Drop inherited "keep the product identical, only change the setting" lines
+ * and case-only still-life sentences. They cancel buds-on-ears.
+ * A note that already says the buds are worn stays.
+ */
+export function stripInUseWearOnEarsBlockers(note: string): string {
+  const parts = stripStyleEssays(note).split(/\n+|(?<=[.。！？!?])\s*/);
+  const kept: string[] = [];
+  for (const part of parts) {
+    let next = part;
+    next = next.replace(/keep the product identical[^.\n。]*/gi, " ");
+    next = next.replace(/you may change only the (?:setting|environment|background|surroundings|light|lighting|camera|composition)[^.\n。]*/gi, " ");
+    next = next.replace(/only change the (?:setting|environment|background|surroundings|surface)[^.\n。]*/gi, " ");
+    next = next.replace(/only place it (?:on|in)[^.\n。]*/gi, " ");
+    next = next.replace(/same shape,\s*color,\s*material[^.\n。]*/gi, " ");
+    next = next.replace(/markings unchanged[^.\n。]*/gi, " ");
+    next = next.replace(/保持产品[^。\n]*完全一致[^。\n]*/g, " ");
+    next = next.replace(/仅(?:换成|调整环境|更换环境|改变环境)[^。\n]*/g, " ");
+    next = next.replace(/产品本身完全实拍不变[^。\n]*/g, " ");
+    next = next.replace(/形状、颜色、材质[^。\n]*不变/g, " ");
+    next = next.replace(/\s+/g, " ").trim();
+    if (!next) continue;
+    if (CASE_STILL_LIFE.test(next) && !WEAR_ACTION.test(next)) continue;
+    kept.push(next);
+  }
+  return kept.join(" ").replace(/\s{2,}/g, " ").trim();
+}
+
 function skuCorpus(parts: Array<string | null | undefined>): string {
   return parts
     .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
@@ -216,6 +288,7 @@ export function classifyUsageMode(input: {
     if (hasAny(text, SPEAKER_TERMS) && !hasAny(text, HAND_TERMS)) return "ambient_play";
     if (hasAny(text, HAND_TERMS)) return "hold_in_hand";
     if (hasAny(text, SPEAKER_TERMS)) return "ambient_play";
+    if (hasLooseWearableAudio(text)) return "wear_on_ears";
     return "generic_interact";
   }
 
