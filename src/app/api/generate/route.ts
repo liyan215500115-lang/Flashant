@@ -65,11 +65,15 @@ import {
 import {
   allowSceneStyleLighting,
   resolveSelectedStyle,
-  sceneShotRole,
+  packShotFollowsSelectedStyle,
+  packShotRole,
   sceneStyleHint,
   sceneStyleStaticFragments,
+  SELLING_POINTS_LAYOUT,
+  STYLE_REFERENCE_SETTING,
   stripStyleEssays,
 } from "@/lib/generate/scene-style";
+import { styledPackComposition, styledPackTechnical } from "@/lib/generate/pack-style";
 import {
   classifyUsageMode,
   stripInUseWearOnEarsBlockers,
@@ -133,7 +137,7 @@ const TYPE_TEMPLATES: Record<string, {
     technical: "Photoreal. No on-image text. No 8K tokens.",
   },
   in_use: {
-    composition: "IN USE only: medium-close candid of true category usage with required person-product contact. Distinct from wider lifestyle and from atmosphere hero.",
+    composition: "IN USE only: medium-close candid of the product being used, with required person-product contact. Distinct framing from the wider lifestyle shot and from the atmosphere hero. Keep the same background, tabletop, lighting, and color tone as the rest of this pack.",
     lighting: "Soft daylight",
     camera: "50mm feel, shallow depth, product and contact sharp, face secondary if needed",
     mood: "Candid everyday realness, not fashion-drama",
@@ -170,7 +174,7 @@ const TYPE_TEMPLATES: Record<string, {
   },
   // ── Info/spec types (white bg + text overlay via Canvas) ──
   selling_points: {
-    composition: `Product centered in the upper portion of a pure white infinity background, occupying about 60% of the frame height, with white space on the sides and a clear empty white caption band across the bottom of at least 22% of the frame. Do not let the product touch the bottom edge. ${SELLING_POINTS_UNCHANGED_PRODUCT} The caption band and the margins must stay blank, with no pagination dots, UI chrome, or half-empty collage panels.`,
+    composition: `Product centered in the upper-middle of a pure white infinity background. ${SELLING_POINTS_LAYOUT} ${SELLING_POINTS_UNCHANGED_PRODUCT} The empty space must stay blank, with no pagination dots, UI chrome, or half-empty collage panels.`,
     lighting: "Three-point studio lighting: large softbox key from top-left, subtle fill from front, soft separation from the background, 5500K. No colored glow, under-glow, or decorative rim light that is not in the source photo",
     camera: "f/8 for full product sharpness, 70mm lens, straight-on product photography angle",
     mood: "Clean minimal e-commerce packshot, pure professional presentation",
@@ -454,14 +458,27 @@ function assemblePackPrompt(
     sceneStyle?: string;
     /** Product title. Used for usage classification, not pasted as a scene. */
     projectTitle?: string;
+    /** True when a style reference image will actually be sent with this pack. */
+    styleReferenceAttached?: boolean;
   },
 ): string {
   const styleLocked = packStyleLocked(input);
+  const selectedStyleEarly = resolveSelectedStyle({
+    sceneStyleKey: input.sceneStyle,
+    texts: [dt.prompt, input.baseStyle],
+  });
+  const followsStyleEarly = Boolean(selectedStyleEarly) && packShotFollowsSelectedStyle(dt.key);
   if (plan.promptOverride) {
-    const guardedOverride = applyPackPromptGuards(plan.promptOverride, { detailKey: dt.key, styleLocked });
+    const guardedOverride = applyPackPromptGuards(plan.promptOverride, {
+      detailKey: dt.key,
+      styleLocked,
+      followSelectedStyle: followsStyleEarly,
+    });
     const overrideCopy = [input.projectTitle, input.baseStyle, dt.prompt, dt.specText].filter(Boolean).join("\n");
     return [
       guardedOverride,
+      followsStyleEarly && selectedStyleEarly ? sceneStyleHint(selectedStyleEarly) : "",
+      followsStyleEarly && input.styleReferenceAttached ? STYLE_REFERENCE_SETTING : "",
       FIDELITY_EN,
       ...extraPackInstructions({
         detailKey: dt.key,
@@ -469,7 +486,7 @@ function assemblePackPrompt(
         copy: overrideCopy,
         lockPortrait: input.lockPortrait,
       }),
-    ].join(" ");
+    ].filter(Boolean).join(" ");
   }
   const infoShot = isInfoShot(dt.key);
   const specText = dt.specText?.trim() ?? "";
@@ -480,9 +497,9 @@ function assemblePackPrompt(
     texts: [supplied, input.baseStyle],
   });
   const scene = allowSceneStyleLighting(dt.key);
-  const sceneStyled = scene && Boolean(selectedStyle);
+  const followsStyle = Boolean(selectedStyle) && packShotFollowsSelectedStyle(dt.key);
   // Info shots are a clean product photo. Spec text is composited afterwards.
-  // Non-scene shots drop the left-style essay. Scene shots keep only the short hint.
+  // A selected style sets one shared ground for every pack shot. The style essay itself is not pasted in.
   const usageMode = dt.key === "in_use"
     ? classifyUsageMode({
       category: input.category,
@@ -500,10 +517,11 @@ function assemblePackPrompt(
   const copy = [input.projectTitle, input.baseStyle, supplied, specText].filter(Boolean).join("\n");
   const tplBase = TYPE_TEMPLATES[dt.key];
   const tpl = tplBase ? { ...tplBase, ...packShotTemplatePatch(dt.key, copy) } : undefined;
-  const selectedStyleHint = sceneStyled && selectedStyle ? sceneStyleHint(selectedStyle) : "";
+  const selectedStyleHint = followsStyle && selectedStyle ? sceneStyleHint(selectedStyle) : "";
+  const referenceHint = followsStyle && input.styleReferenceAttached ? STYLE_REFERENCE_SETTING : "";
   const catProfile = input.category ? CATEGORY_PROFILES[input.category] : null;
-  // Category surface hints are scene lighting. They stay off detail, angles, spec, flat lay, and brand.
-  const categoryHint = scene && !sceneStyled && !plan.omitCategoryHint && catProfile?.compositionHint
+  // Category surface hints are a fallback setting. A selected style replaces them for the whole pack.
+  const categoryHint = scene && !followsStyle && !plan.omitCategoryHint && catProfile?.compositionHint
     ? ` ${catProfile.compositionHint}.`
     : "";
   const wantsTextOnImage = !infoShot && /(write|text|label|overlay|render.*word|render.*text|add.*text|写|字|标注|文字|打上|印上|加上字|显示文字)/i.test(userPrompt);
@@ -520,22 +538,27 @@ function assemblePackPrompt(
     : wantsTextOnImage
       ? ""
       : ` CRITICAL: ${BLANKET_TEXT_BAN}, numbers, or writing on the image.`;
-  const beautySurfaceGuard = input.category === "beauty" && scene && !sceneStyled ? BEAUTY_DARK_SURFACE_GUARD : "";
-  const composition = [sceneStyled ? sceneShotRole(dt.key) : "", tpl?.composition].filter(Boolean).join(" ");
-  const lighting = sceneStyled ? "" : tpl?.lighting;
-  const mood = sceneStyled ? "" : tpl?.mood;
+  const beautySurfaceGuard = input.category === "beauty" && scene && !followsStyle ? BEAUTY_DARK_SURFACE_GUARD : "";
+  const compositionSource = followsStyle
+    ? styledPackComposition(dt.key, tpl?.composition ?? "", selectedStyle?.key ?? null)
+    : (tpl?.composition ?? "");
+  const composition = [followsStyle ? packShotRole(dt.key) : "", compositionSource].filter(Boolean).join(" ");
+  const lighting = followsStyle && dt.key !== "compare" ? "" : tpl?.lighting;
+  const mood = followsStyle ? "" : tpl?.mood;
+  const technical = followsStyle ? styledPackTechnical(tpl?.technical) : tpl?.technical;
   const note = wearOnEars
     ? userPrompt
     : (userPrompt || (infoShot ? "" : "Professional product photography"));
   const body = [
     composition,
     wearOnEars ? usage : "",
-    sceneStyled ? selectedStyleHint : "",
+    selectedStyleHint,
+    referenceHint,
     categoryHint,
     lighting,
     tpl?.camera,
     mood,
-    tpl?.technical,
+    technical,
     noTextGuard,
     beautySurfaceGuard,
     identityLock,
@@ -545,7 +568,11 @@ function assemblePackPrompt(
     wearOnEars ? note : "",
   ].filter(Boolean).join(". ").trim();
   const withMacro = plan.mode === "product_macro" ? `${body} ${PRODUCT_MACRO_LOCK}`.trim() : body;
-  const guarded = applyPackPromptGuards(withMacro, { detailKey: dt.key, styleLocked });
+  const guarded = applyPackPromptGuards(withMacro, {
+    detailKey: dt.key,
+    styleLocked,
+    followSelectedStyle: followsStyle,
+  });
   const withFidelity = [
     guarded,
     ...extraPackInstructions({
@@ -849,7 +876,11 @@ export async function generateDetailPack(input: {
     if (modelVersion) vegaModelVersion = modelVersion;
     return {
       plan,
-      prompt: assemblePackPrompt(shot, plan, { ...input, lockPortrait: usePortrait }),
+      prompt: assemblePackPrompt(shot, plan, {
+        ...input,
+        lockPortrait: usePortrait,
+        styleReferenceAttached: Boolean(referenceForPack),
+      }),
       engine: picked.engine,
       modelVersion,
       provider: picked.provider,
@@ -1047,7 +1078,11 @@ export async function generateDetailPack(input: {
     }
     if (spec && source) {
       try {
-        captioned = await compositeSpecCaption(source, spec);
+        captioned = await compositeSpecCaption(
+          source,
+          spec,
+          attempt.key === "selling_points" ? { preserveFrame: true, contrastInk: true } : undefined,
+        );
       } catch (error) {
         const message = error instanceof Error ? error.message : "caption_overlay_failed";
         console.error(`Spec caption overlay failed: ${message}`);
@@ -1654,11 +1689,34 @@ export async function POST(req: Request) {
   if (detailType && TYPE_TEMPLATES[detailType]) {
     const tpl = TYPE_TEMPLATES[detailType];
     const shotKey = String(detailType);
-    prompt = [prompt, tpl.composition, tpl.lighting, tpl.camera, tpl.mood, tpl.technical].filter(Boolean).join(". ");
-    if (typeof baseStyle === "string" && baseStyle.trim() && allowSceneStyleLighting(shotKey)) {
-      // Scene shots may follow the selected style. Seed still goes to the provider.
+    const selected = resolveSelectedStyle({
+      sceneStyleKey: typeof sceneStyle === "string" ? sceneStyle : null,
+      texts: [
+        typeof baseStyle === "string" ? baseStyle : "",
+        typeof customPrompt === "string" ? customPrompt : "",
+      ],
+    });
+    const followsStyle = Boolean(selected) && packShotFollowsSelectedStyle(shotKey);
+    const composition = followsStyle
+      ? styledPackComposition(shotKey, tpl.composition, selected?.key ?? null)
+      : tpl.composition;
+    const lighting = followsStyle && shotKey !== "compare" ? "" : tpl.lighting;
+    const mood = followsStyle ? "" : tpl.mood;
+    const technical = followsStyle ? styledPackTechnical(tpl.technical) : tpl.technical;
+    prompt = [
+      prompt,
+      followsStyle ? packShotRole(shotKey) : "",
+      composition,
+      followsStyle && selected ? sceneStyleHint(selected) : "",
+      lighting,
+      tpl.camera,
+      mood,
+      technical,
+    ].filter(Boolean).join(". ");
+    if (!followsStyle && typeof baseStyle === "string" && baseStyle.trim() && allowSceneStyleLighting(shotKey)) {
+      // Unstyled scene shots may still take a loose lighting note. Seed still goes to the provider.
       prompt = `${prompt}. Use this lighting and color style as a loose guide: ${baseStyle}. Vary the camera angle, product distance, and composition between frames. Same product, same mood, different perspective each time.`;
-    } else if (!allowSceneStyleLighting(shotKey)) {
+    } else if (!followsStyle && !allowSceneStyleLighting(shotKey)) {
       prompt = `${prompt}. ${NO_SCENE_STYLE_ON_NON_SCENE}`;
     }
     // Text overlay is handled client-side via Canvas — not requested in prompt

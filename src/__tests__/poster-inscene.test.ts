@@ -62,6 +62,39 @@ describe("in-scene decision", () => {
     expect(result?.painted.map((line) => line.text).join("")).toContain("顶级音质");
   });
 
+  it("puts 核心卖点 type in empty space with light ink on a dark ground and no bottom bar", async () => {
+    const image = await flat(640, 640, { r: 22, g: 18, b: 16 });
+    const result = await composePoster(image, job({
+      series: "HOME",
+      title: "柔软鞋面 室内好走",
+      dek: "轻便不累脚",
+      tags: [
+        { en: "SOFT", cn: "柔软" },
+        { en: "WARM", cn: "保暖" },
+        { en: "LIGHT", cn: "轻便" },
+      ],
+    }, "selling_points"));
+    expect(result?.placement).toBe("inscene");
+    expect(result?.bandHeight).toBe(0);
+    expect(result?.canvas).toEqual({ width: 640, height: 640 });
+    const roles = result?.painted.map((line) => line.role) ?? [];
+    expect(roles).toContain("series");
+    expect(roles).toContain("title");
+    expect(roles).toContain("dek");
+    expect(roles.filter((role) => role === "tagEn")).toHaveLength(3);
+    const { data, info } = await sharp(result!.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let light = 0;
+    for (let i = 0; i < data.length; i += info.channels) {
+      if (data[i] > 200 && data[i + 1] > 190 && data[i + 2] > 180) light += 1;
+    }
+    expect(light).toBeGreaterThan(40);
+  });
+
+  it("does not fall back to a bottom band for 核心卖点", async () => {
+    const image = await checker(320, 320);
+    await expect(composePoster(image, job(SHORT, "selling_points"))).rejects.toThrow("poster_overlay_failed");
+  });
+
   it("uses the compact band only when no quiet zone qualifies", async () => {
     const image = await checker(320, 320);
     const result = await composePoster(image, job(SHORT, "scene_atmosphere"));

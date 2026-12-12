@@ -188,7 +188,7 @@ describe("info-shot spec captions", () => {
     expect(prompt).not.toContain(BLANKET_TEXT_BAN);
     expect(prompt).toContain(PRESERVE_PRODUCT_LETTERING);
     expect(prompt).not.toContain("85%");
-    expect(prompt).toContain("caption band");
+    expect(prompt).toContain("Do not paint a bottom bar");
     expect(openaiCreate).not.toHaveBeenCalled();
 
     const storedPrompt = String(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.promptUsed);
@@ -225,7 +225,7 @@ describe("info-shot spec captions", () => {
     expect(prompt).toContain(cleanStyleBan);
     expect(prompt.split(cleanStyleBan).join("")).not.toContain("Product in clean style");
     expect(prompt).toContain("Style lock");
-    expect(prompt).toContain("caption band");
+    expect(prompt).toContain("Do not paint a bottom bar");
     expect(prompt.toLowerCase()).toContain("white");
     const storedPrompt = String(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.promptUsed);
     expect(storedPrompt).toContain(cleanStyleBan);

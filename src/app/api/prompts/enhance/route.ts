@@ -7,7 +7,7 @@ import { imageDataUrl, loadEnhanceImageBytes } from "@/lib/ai/enhance-image";
 import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
 import { NO_SCENE_STYLE_ON_NON_SCENE } from "@/lib/generate/detail-shot";
 import { DETAIL_TYPE_DIRECTION_EN, DETAIL_TYPE_DIRECTION_ZH } from "@/lib/generate/detail-direction";
-import { allowSceneStyleLighting } from "@/lib/generate/scene-style";
+import { packShotFollowsSelectedStyle } from "@/lib/generate/scene-style";
 
 /** Vision model. deepseek-v4-pro has no vision; deepseek-chat is retired. */
 export const ENHANCE_MODEL = "deepseek-flash";
@@ -135,8 +135,8 @@ export async function POST(req: Request) {
   const zh = isZh(lang);
 
   const typeDirection = detailDirection(detailType, lang);
-  // Non-scene pack shots must not be told to adopt the left style's room, neon, or weather.
-  const suppressStyleScene = Boolean(typeDirection) && !allowSceneStyleLighting(detailType);
+  // A shot with no pack role still must not be told to adopt a scene it was not given.
+  const suppressStyleScene = Boolean(typeDirection) && !packShotFollowsSelectedStyle(detailType);
   const guidance = suppressStyleScene ? null : guidanceText(styleKey || null, lang);
   const deepseekKey = process.env.DEEPSEEK_API_KEY;
 

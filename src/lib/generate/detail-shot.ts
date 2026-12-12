@@ -50,7 +50,7 @@ export const COMPARE_NAMED_DIFFERENCES =
   "Contrast only the colors or functions actually named in the copy. Do not invent an extra colorway, a logo, brand name, garbled lettering, or a lighting effect that is not in the source. Do not change the product's shape or hardware. Even when the copy names a color contrast, do not use the exact same angle on both sides.";
 
 export const SELLING_POINTS_UNCHANGED_PRODUCT =
-  "Photograph this exact product without changing its appearance. If the source image and the copy have no brand and no printed text, do not invent a logo, brand name, wordmark, or garbled lettering. If the product already has lettering, keep that lettering exactly as in the source — do not melt, redraw, misspell, or replace it. Do not add decorative lighting, colored rims, under-glow, or indicator lights that are not in the source. Do not paint callouts, leader lines, feature labels, slogans, captions, style names, or any marketing typography into the frame, around the product or on it. Leave the bottom caption band empty. Selling-point copy is overlaid later by the system. Never render prompt instructions such as \"Product in clean style\" as visible text.";
+  "Photograph this exact product without changing its appearance. If the source image and the copy have no brand and no printed text, do not invent a logo, brand name, wordmark, or garbled lettering. If the product already has lettering, keep that lettering exactly as in the source — do not melt, redraw, misspell, or replace it. Do not add decorative lighting, colored rims, under-glow, or indicator lights that are not in the source. Do not paint callouts, leader lines, feature labels, slogans, captions, style names, or any marketing typography into the frame, around the product or on it. Leave the overlay space empty. Do not paint a bottom bar. Selling-point copy is overlaid later by the system in real type. Never render prompt instructions such as \"Product in clean style\" as visible text.";
 
 export const SINGLE_COLOR_MERCHANDISING =
   "This SKU has only one color. Do not invent other colorways, metal tones, or a color board. Show this exact SKU only, in several merchandising displays: a clean white background, a material and texture close-up, and a flat lay. Lock the shape. Do not stretch, melt, or open the form into a C-shape or crescent.";
@@ -71,10 +71,10 @@ export const NO_UNSEEN_STRUCTURE =
   "Do not depict structural parts that are not visible in the source photo, such as ports, connectors, cables, or a newly invented back mechanism, as if they were confirmed specifications.";
 
 export const LIFESTYLE_DISTINCT_COMPOSITION =
-  "A real usage setting, wider than in-use. Product in a practical place it belongs. Different camera height, background, and placement from in_use and from atmosphere hero.";
+  "A real usage setting, wider than in-use. Product in a practical place it belongs. Different camera height and placement from in_use and from atmosphere hero. Keep the same background, tabletop, lighting, and color tone as the rest of this pack.";
 
 export const ATMOSPHERE_DISTINCT_COMPOSITION =
-  "Spatial mood, not a usage documentary. Lone product hero, generous negative space, camera distinct from in_use and lifestyle.";
+  "Spatial mood, not a usage documentary. Lone product hero, generous negative space, camera distinct from in_use and lifestyle. Keep the same background, tabletop, lighting, and color tone as the rest of this pack.";
 
 export const PORTRAIT_REFERENCE_LOCK =
   "Use the portrait reference for any person in this image: the same person, the same face, the same features, and the same skin tone. Do not substitute a different model.";
@@ -156,14 +156,18 @@ export function copyDescribesElectronics(category: string | null | undefined, co
 
 export function applyPackPromptGuards(
   prompt: string,
-  input: { detailKey: string; styleLocked: boolean },
+  input: { detailKey: string; styleLocked: boolean; followSelectedStyle?: boolean },
 ): string {
   const parts = [prompt.trim()];
   if (input.styleLocked && !prompt.includes(PRODUCT_PERSON_FIDELITY)) parts.push(PRODUCT_PERSON_FIDELITY);
-  if (input.detailKey === "multi_angle" && !prompt.includes(MULTI_ANGLE_SINGLE_FRAME)) {
+  if (input.detailKey === "multi_angle" && !prompt.includes("Single frame only")) {
     parts.push(MULTI_ANGLE_SINGLE_FRAME);
   }
-  if (!allowSceneStyleLighting(input.detailKey) && !prompt.includes(NO_SCENE_STYLE_ON_NON_SCENE)) {
+  if (
+    !input.followSelectedStyle
+    && !allowSceneStyleLighting(input.detailKey)
+    && !prompt.includes(NO_SCENE_STYLE_ON_NON_SCENE)
+  ) {
     parts.push(NO_SCENE_STYLE_ON_NON_SCENE);
   }
   if (!prompt.includes(NO_SOURCE_WATERMARK)) parts.push(NO_SOURCE_WATERMARK);

@@ -136,11 +136,46 @@ function regionIsLight(
   return true;
 }
 
+export interface SpecCaptionOptions {
+  /** Keep the selected frame. Do not add a band that changes the aspect ratio. */
+  preserveFrame?: boolean;
+  /** Light ink when the caption sits on a dark ground. */
+  contrastInk?: boolean;
+}
+
+function averageLuma(
+  data: Buffer,
+  width: number,
+  channels: number,
+  top: number,
+  bottom: number,
+): number {
+  let sum = 0;
+  let count = 0;
+  const y0 = Math.max(0, top);
+  const y1 = Math.max(y0, bottom);
+  for (let y = y0; y <= y1; y += 2) {
+    for (let x = 0; x < width; x += 4) {
+      const i = (y * width + x) * channels;
+      sum += (data[i] + data[i + 1] + data[i + 2]) / 3;
+      count += 1;
+    }
+  }
+  return count ? sum / count : 255;
+}
+
 /**
- * Draw spec text in the white margin under the product, or on a white band
- * added below the frame. The caption is never painted over the product silhouette.
+ * Draw spec text in empty space.
+ * The default path uses a light margin, or a white band below the frame when
+ * the product already fills it. Selling points pass preserveFrame so the
+ * selected aspect ratio stays, and contrastInk so dark grounds get light type.
+ * The caption is never the image model's own lettering.
  */
-export async function compositeSpecCaption(image: Buffer, text: string): Promise<Buffer> {
+export async function compositeSpecCaption(
+  image: Buffer,
+  text: string,
+  options?: SpecCaptionOptions,
+): Promise<Buffer> {
   const caption = text.trim();
   if (!caption) throw new Error("empty_caption");
 
@@ -161,7 +196,17 @@ export async function compositeSpecCaption(image: Buffer, text: string): Promise
 
   let canvasHeight = height;
   let captionTop = height - blockHeight;
-  if (bounds) {
+  if (options?.preserveFrame) {
+    if (bounds) {
+      const marginTop = bounds.bottom + 1;
+      const spaceBelow = height - marginTop;
+      captionTop = spaceBelow >= blockHeight + gap
+        ? marginTop + gap
+        : Math.max(0, height - blockHeight);
+    } else {
+      captionTop = Math.max(0, height - blockHeight);
+    }
+  } else if (bounds) {
     const marginTop = bounds.bottom + 1;
     const spaceBelow = height - marginTop;
     const fitsBelow = spaceBelow >= blockHeight + gap
@@ -176,6 +221,14 @@ export async function compositeSpecCaption(image: Buffer, text: string): Promise
     canvasHeight = height + blockHeight;
     captionTop = height;
   }
+  const captionLuma = averageLuma(
+    data,
+    width,
+    channels,
+    Math.min(captionTop, height - 1),
+    Math.min(height - 1, captionTop + blockHeight),
+  );
+  const fill = options?.contrastInk && captionLuma < 140 ? "#F3EEE6" : "#1a1a1a";
 
   const paths: string[] = [];
   for (let index = 0; index < lines.length; index += 1) {
@@ -192,7 +245,7 @@ export async function compositeSpecCaption(image: Buffer, text: string): Promise
       x += glyph.width;
     }
     if (commands.length === 0) throw new Error("caption_glyphs_missing");
-    paths.push(`<path d="${commands.join(" ")}" fill="#1a1a1a"/>`);
+    paths.push(`<path d="${commands.join(" ")}" fill="${fill}"/>`);
   }
 
   const svg = Buffer.from(

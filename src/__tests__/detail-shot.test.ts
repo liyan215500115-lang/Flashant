@@ -207,7 +207,8 @@ describe("single-color merchandising and compare fidelity", () => {
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("without changing its appearance");
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("keep that lettering exactly as in the source");
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("Do not paint callouts, leader lines, feature labels, slogans, captions, style names, or any marketing typography");
-    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("Leave the bottom caption band empty");
+    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("Do not paint a bottom bar");
+    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("overlaid later by the system in real type");
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain('Never render prompt instructions such as "Product in clean style" as visible text.');
   });
 });

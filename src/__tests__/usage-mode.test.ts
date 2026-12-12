@@ -18,7 +18,7 @@ import {
   WEAR_ON_EARS_CASE_ONLY_BAN,
 } from "@/lib/generate/usage-mode";
 import { CATEGORY_RECOMMENDED_SHOTS } from "@/lib/generate/pack-recommendations";
-import { allowSceneStyleLighting, stripStyleEssays } from "@/lib/generate/scene-style";
+import { allowSceneStyleLighting, packShotFollowsSelectedStyle, stripStyleEssays } from "@/lib/generate/scene-style";
 import {
   FIDELITY_EN,
   MULTI_ANGLE_SINGLE_FRAME,
@@ -152,12 +152,14 @@ describe("usage mode classification", () => {
 });
 
 describe("scene lighting gate", () => {
-  it("allows style lighting only for the three scene shots", () => {
+  it("keeps person-scene routing on three shots and sends the selected style to the whole pack", () => {
     for (const key of ["in_use", "lifestyle", "scene_atmosphere"]) {
       expect(allowSceneStyleLighting(key)).toBe(true);
+      expect(packShotFollowsSelectedStyle(key)).toBe(true);
     }
     for (const key of ["detail", "multi_angle", "selling_points", "material", "size", "craft", "compare", "flatlay", "color_variants", "brand_story", "gift_accessory"]) {
       expect(allowSceneStyleLighting(key)).toBe(false);
+      expect(packShotFollowsSelectedStyle(key)).toBe(true);
     }
   });
 
