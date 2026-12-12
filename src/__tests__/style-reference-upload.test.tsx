@@ -7,7 +7,7 @@ import zh from "../../messages/zh.json";
 import { I18nProvider } from "@/components/i18n-provider";
 import { StudioDetailPanel } from "@/components/studio/detail-panel";
 import { StylePicker } from "@/components/studio/control-panel/style-picker";
-import { readStyleReferenceFile } from "@/lib/studio/style-reference";
+import { fittedEdge, readStyleReferenceFile } from "@/lib/studio/style-reference";
 
 const DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -20,6 +20,34 @@ describe("style reference file", () => {
     expect(dataUrl?.startsWith("data:image/png;base64,")).toBe(true);
     expect(dataUrl).not.toContain("blob:");
     expect(await readStyleReferenceFile(new File(["x"], "note.txt", { type: "text/plain" }))).toBeNull();
+  });
+
+  it("shrinks a large photo to a 1024 long edge before the data URL is sent", async () => {
+    expect(fittedEdge(3000, 2000)).toEqual({ width: 1024, height: 683 });
+    const bitmap = { width: 3000, height: 2000, close: vi.fn() };
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => bitmap));
+    const drawImage = vi.fn();
+    const small = "data:image/jpeg;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({ drawImage }),
+      toDataURL: () => small,
+    };
+    const create = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
+      if (tag === "canvas") return canvas as unknown as HTMLCanvasElement;
+      return create(tag);
+    });
+    const file = new File([Uint8Array.from({ length: 32 }, (_, index) => index)], "phone.jpg", { type: "image/jpeg" });
+    const url = await readStyleReferenceFile(file);
+    expect(canvas.width).toBe(1024);
+    expect(canvas.height).toBe(683);
+    expect(drawImage).toHaveBeenCalled();
+    expect(url).toBe(small);
+    expect(url).not.toContain("blob:");
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 });
 

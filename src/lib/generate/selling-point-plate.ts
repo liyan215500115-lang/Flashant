@@ -25,6 +25,13 @@ const GAP_T1_T2 = 14;
 const GAP_T2_D = 22;
 const BOT_MAIN_TOP = 838;
 const BOT_SUB_GAP = 16;
+/** Empty space between the three bottom columns, at the 1024 reference. */
+const COLUMN_GAP = 32;
+/** Top lines stay in the left (or right, for Arabic) empty band so they do not cross the product. */
+const TITLE_BAND = 0.56;
+const MIN_TITLE = 15;
+const MIN_POINT = 16;
+const MIN_SUB = 13;
 
 interface Placed {
   paths: string[];
@@ -65,6 +72,110 @@ function placeLine(
 
 function scaleOf(width: number, height: number): number {
   return Math.min(width, height) / REF;
+}
+
+function lineWidth(
+  text: string,
+  size: number,
+  weight: "regular" | "bold",
+  language: SellingPointLanguage,
+  trackingEm: number,
+): number {
+  const drawn = drawSellingPointLine(text, size, weight, language, 0, size, trackingEm);
+  return Math.max(0, drawn.box.x2 - drawn.box.x1);
+}
+
+/** Largest size at or below maxSize whose ink is no wider than maxWidth. */
+function sizeThatFits(
+  text: string,
+  maxSize: number,
+  maxWidth: number,
+  weight: "regular" | "bold",
+  language: SellingPointLanguage,
+  trackingEm: number,
+): number {
+  if (lineWidth(text, maxSize, weight, language, trackingEm) <= maxWidth) return maxSize;
+  let low = 8;
+  let high = maxSize;
+  let best = 8;
+  for (let step = 0; step < 10; step += 1) {
+    const mid = (low + high) / 2;
+    if (lineWidth(text, mid, weight, language, trackingEm) <= maxWidth) {
+      best = mid;
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return best;
+}
+
+function wrapLines(
+  text: string,
+  size: number,
+  maxWidth: number,
+  weight: "regular" | "bold",
+  language: SellingPointLanguage,
+  trackingEm: number,
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return [text];
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (!current || lineWidth(next, size, weight, language, trackingEm) <= maxWidth) current = next;
+    else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [text];
+}
+
+/**
+ * Shrink a line until it fits. If it is still wider at the readable floor and has
+ * spaces, wrap it and keep each piece inside the column.
+ */
+function placeFitted(
+  text: string,
+  maxSize: number,
+  minSize: number,
+  maxWidth: number,
+  weight: "regular" | "bold",
+  language: SellingPointLanguage,
+  trackingEm: number,
+  inkTop: number,
+  align: { edge: "left" | "right"; at: number } | { edge: "center"; at: number },
+  lineGap: number,
+): Placed {
+  const single = sizeThatFits(text, maxSize, maxWidth, weight, language, trackingEm);
+  const lines = single + 0.4 >= minSize
+    ? [text]
+    : wrapLines(text, minSize, maxWidth, weight, language, trackingEm);
+  const size = lines.length === 1
+    ? single
+    : Math.min(
+      minSize,
+      ...lines.map((line) => sizeThatFits(line, minSize, maxWidth, weight, language, trackingEm)),
+    );
+  const paths: string[] = [];
+  let top = inkTop;
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const line of lines) {
+    const placed = placeLine(line, size, weight, language, trackingEm, top, align);
+    paths.push(...placed.paths);
+    x0 = Math.min(x0, placed.box.x0);
+    y0 = Math.min(y0, placed.box.y0);
+    x1 = Math.max(x1, placed.box.x1);
+    y1 = Math.max(y1, placed.box.y1);
+    top = placed.box.y1 + lineGap;
+  }
+  return { paths, text, role: "", box: { x0, y0, x1, y1 } };
 }
 
 export interface SellingPointPlate {
@@ -108,59 +219,87 @@ function layout(
   const edge = rtl
     ? { edge: "right" as const, at: width - left }
     : { edge: "left" as const, at: left };
-  const series = placeLine(layers.series, SERIES_SIZE * s, "regular", language, 0.06, SERIES_TOP * s, edge);
+  const titleMax = Math.min(width - 2 * left, width * TITLE_BAND);
+  const series = placeFitted(
+    layers.series,
+    SERIES_SIZE * s,
+    MIN_SUB * s,
+    titleMax,
+    "regular",
+    language,
+    0.06,
+    SERIES_TOP * s,
+    edge,
+    4 * s,
+  );
   series.role = "series";
-  const title1 = placeLine(
+  const title1 = placeFitted(
     layers.title1,
     TITLE_SIZE * s,
+    MIN_TITLE * s,
+    titleMax,
     "bold",
     language,
     0.02,
     series.box.y1 + 1 + GAP_S_T1 * s,
     edge,
+    4 * s,
   );
   title1.role = "title1";
-  const title2 = placeLine(
+  const title2 = placeFitted(
     layers.title2,
     TITLE_SIZE * s,
+    MIN_TITLE * s,
+    titleMax,
     "bold",
     language,
     0.02,
     title1.box.y1 + 1 + GAP_T1_T2 * s,
     edge,
+    4 * s,
   );
   title2.role = "title2";
-  const dek = placeLine(
+  const dek = placeFitted(
     layers.dek,
     DEK_SIZE * s,
+    MIN_SUB * s,
+    titleMax,
     "regular",
     language,
     0.04,
     title2.box.y1 + 1 + GAP_T2_D * s,
     edge,
+    4 * s,
   );
   dek.role = "dek";
-  const colW = (width - 2 * left) / 3;
+  const gutter = COLUMN_GAP * s;
+  const colW = (width - 2 * left - 2 * gutter) / 3;
   const points = layers.points.map((point, index) => {
-    const cx = left + colW * (index + 0.5);
-    const main = placeLine(
+    const cx = left + colW / 2 + index * (colW + gutter);
+    const main = placeFitted(
       point.main,
       BOT_SIZE * s,
+      MIN_POINT * s,
+      colW,
       "bold",
       language,
       0.04,
       height - (REF - BOT_MAIN_TOP) * s,
       { edge: "center", at: cx },
+      4 * s,
     );
     main.role = `point${index}`;
-    const sub = placeLine(
+    const sub = placeFitted(
       point.sub,
       BOT_SUB_SIZE * s,
+      MIN_SUB * s,
+      colW,
       "regular",
       language,
       0.06,
       main.box.y1 + 1 + BOT_SUB_GAP * s,
       { edge: "center", at: cx },
+      4 * s,
     );
     sub.role = `point${index}sub`;
     return [main, sub];

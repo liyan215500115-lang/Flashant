@@ -167,6 +167,81 @@ describe("selling-point plate", () => {
     }
   }, 30000);
 
+  it("keeps a visible gap between long Latin bottom columns", async () => {
+    const image = await sharp({
+      create: { width: 1024, height: 1024, channels: 3, background: { r: 255, g: 255, b: 255 } },
+    }).png().toBuffer();
+    const samples = {
+      fr: [
+        { main: "Semelle tissée", sub: "Texture fine" },
+        { main: "Bride large", sub: "Bande verticale" },
+        { main: "Bordure cordée", sub: "Autour du bord" },
+      ],
+      es: [
+        { main: "Plantilla tejida", sub: "Textura fina" },
+        { main: "Tira ancha", sub: "Tejido vertical" },
+        { main: "Borde de cordón", sub: "Alrededor" },
+      ],
+      "pt-BR": [
+        { main: "Palmilha tecida", sub: "Textura fina" },
+        { main: "Tira larga", sub: "Trama vertical" },
+        { main: "Borda de corda", sub: "Em volta" },
+      ],
+      de: [
+        { main: "Gewebte Sohle", sub: "Feine Struktur" },
+        { main: "Breites Band", sub: "Senkrechtes Gewebe" },
+        { main: "Kordelkante", sub: "Um den Rand" },
+      ],
+      it: [
+        { main: "Suola tessuta", sub: "Trama fine" },
+        { main: "Fascia larga", sub: "Tessuto verticale" },
+        { main: "Bordo in corda", sub: "Intorno al bordo" },
+      ],
+    } as const;
+    for (const [language, points] of Object.entries(samples)) {
+      const plate = await renderSellingPointPlate(image, {
+        series: "Series",
+        title1: "Wide strap,",
+        title2: "Step in.",
+        dek: "Woven bed.",
+        points: [...points],
+      }, language as keyof typeof samples);
+      const byRole = Object.fromEntries(plate.lines.map((line) => [line.role, line]));
+      for (const role of ["point", "point"] as const) {
+        void role;
+      }
+      for (const suffix of ["", "sub"] as const) {
+        const boxes = [0, 1, 2].map((index) => byRole[`point${index}${suffix}`].box);
+        expect(boxes[1].x0 - boxes[0].x1, `${language} ${suffix || "main"}`).toBeGreaterThanOrEqual(16);
+        expect(boxes[2].x0 - boxes[1].x1, `${language} ${suffix || "main"}`).toBeGreaterThanOrEqual(16);
+      }
+      expect(byRole.title1.box.x1, language).toBeLessThan(1024 * 0.62);
+      expect(byRole.title2.box.x1, language).toBeLessThan(1024 * 0.62);
+    }
+  }, 60000);
+
+  it("shrinks a long title so it stays in the empty band", async () => {
+    const image = await sharp({
+      create: { width: 1024, height: 1024, channels: 3, background: { r: 255, g: 255, b: 255 } },
+    }).png().toBuffer();
+    const plate = await renderSellingPointPlate(image, {
+      series: "Pantoufle ouverte",
+      title1: "Une semelle tissée très large pour la maison",
+      title2: "Enfilage direct sans couvrir le produit",
+      dek: "Bordure cordée tout autour de la semelle.",
+      points: [
+        { main: "Semelle", sub: "Tissée" },
+        { main: "Bride", sub: "Large" },
+        { main: "Bord", sub: "Cordé" },
+      ],
+    }, "fr");
+    const byRole = Object.fromEntries(plate.lines.map((line) => [line.role, line]));
+    expect(byRole.title1.box.x1).toBeLessThan(1024 * 0.62);
+    expect(byRole.title2.box.x1).toBeLessThan(1024 * 0.62);
+    expect(byRole.title1.box.x0).toBeLessThan(80);
+    expect(byRole.title2.box.y0).toBeGreaterThan(byRole.title1.box.y0);
+  });
+
   it("lays Arabic out from the right and shares that edge", async () => {
     const image = await sharp({
       create: { width: 1024, height: 1024, channels: 3, background: { r: 255, g: 255, b: 255 } },
