@@ -8,9 +8,9 @@ import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
 import { NO_SCENE_STYLE_ON_NON_SCENE } from "@/lib/generate/detail-shot";
 import { DETAIL_TYPE_DIRECTION_EN, DETAIL_TYPE_DIRECTION_ZH } from "@/lib/generate/detail-direction";
 import { allowSceneStyleLighting } from "@/lib/generate/scene-style";
+import { ENHANCE_MODEL } from "@/lib/ai/enhance-model";
 
-/** Vision model. deepseek-v4-pro has no vision; deepseek-chat is retired. */
-export const ENHANCE_MODEL = "deepseek-flash";
+export { ENHANCE_MODEL };
 
 export const STYLE_GUIDANCE = {
   white: {

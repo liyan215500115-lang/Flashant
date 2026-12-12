@@ -407,6 +407,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
           baseStyle: lockStyle ? basePrompt : undefined,
           sceneStyle: sceneStyle?.trim() || undefined,
           title: productName?.trim() || undefined,
+          productNotes: basePrompt.trim() || undefined,
           referenceImageUrl: styleRef,
           referenceHasPerson: lockStyle ? referenceHasPerson === true : false,
           seed: styleSeed,

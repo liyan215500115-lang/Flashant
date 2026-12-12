@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
 
-const { getProviderMock, createPrediction, getPrediction } = vi.hoisted(() => {
+const { getProviderMock, createPrediction, getPrediction, storage, describeSellingPointFromImage } = vi.hoisted(() => {
   const createPrediction = vi.fn();
   const getPrediction = vi.fn();
   return {
@@ -10,8 +11,11 @@ const { getProviderMock, createPrediction, getPrediction } = vi.hoisted(() => {
       if (name === "vega") throw new Error("vega not registered");
       return { createPrediction, getPrediction };
     }),
+    storage: { enabled: false },
+    describeSellingPointFromImage: vi.fn(async () => "一体成型，单手可握"),
   };
 });
+vi.mock("@/lib/generate/selling-point-vision", () => ({ describeSellingPointFromImage }));
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => ({ user: { id: "user_1" } })) }));
 vi.mock("@/lib/db", () => ({
@@ -66,7 +70,7 @@ vi.mock("@/lib/ai/registry", () => ({ getProvider: getProviderMock }));
 vi.mock("@/lib/s3", () => ({
   getSignedGetUrl: vi.fn(async () => "https://cdn.example/signed.jpg"),
   uploadBuffer: vi.fn(),
-  hasS3Config: () => false,
+  hasS3Config: () => storage.enabled,
 }));
 vi.mock("@/lib/reference-image", () => ({
   prepareReferenceImage: vi.fn(async (url: string) => url),
@@ -84,7 +88,8 @@ import { PACK_BUDGET_MS } from "@/lib/generate/pack-timing";
 import { packFailureReasonLabel } from "@/lib/generate/pack-summary";
 import { db } from "@/lib/db";
 import { prepareReferenceImage } from "@/lib/reference-image";
-import { getSignedGetUrl } from "@/lib/s3";
+import { getSignedGetUrl, uploadBuffer } from "@/lib/s3";
+import { fetchImageBuffer } from "@/lib/overlay-logo";
 
 const PRODUCT = "https://cdn.example/product.jpg";
 const STYLE = "https://cdn.example/style-lock.jpg";
@@ -139,6 +144,7 @@ function providersRequested(): string[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  storage.enabled = false;
   vi.mocked(prepareReferenceImage).mockImplementation(async (url: string) => url);
   vi.mocked(getSignedGetUrl).mockImplementation(async () => "https://cdn.example/signed.jpg");
   vi.mocked(db.generatedImage.findUnique).mockResolvedValue(null as never);
@@ -722,6 +728,14 @@ describe("output size", () => {
 
     createPrediction.mockClear();
     vi.mocked(chargeScreenedGeneration).mockClear();
+    storage.enabled = true;
+    const swatch = await sharp({
+      create: { width: 40, height: 24, channels: 3, background: { r: 220, g: 30, b: 40 } },
+    }).png().toBuffer();
+    vi.mocked(fetchImageBuffer).mockResolvedValue(await sharp({
+      create: { width: 120, height: 120, channels: 3, background: { r: 255, g: 255, b: 255 } },
+    }).composite([{ input: swatch, top: 12, left: 40 }]).png().toBuffer());
+    vi.mocked(uploadBuffer).mockResolvedValue({ s3Key: "generated/unit.png", publicUrl: "https://cdn.example/stored.png" });
     const large = await generatePost(post({
       imageProjectId: "proj_1",
       productImageId: "img_1",
