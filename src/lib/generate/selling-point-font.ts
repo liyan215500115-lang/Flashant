@@ -58,7 +58,7 @@ function faces(): LoadedFace[] {
   loaded = FACE_FILES.map((spec) => ({
     id: spec.id,
     weight: spec.weight,
-    font: parseFont(readFileSync(path.join(dir, spec.file))) as LoadedFace["font"],
+    font: parseFont(readFileSync(path.join(dir, spec.file))) as unknown as LoadedFace["font"],
   }));
   return loaded;
 }
