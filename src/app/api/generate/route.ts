@@ -19,10 +19,15 @@ import { BLANKET_TEXT_BAN, PRESERVE_PRODUCT_LETTERING, shotPreservesProductLette
 import { compositeSpecCaption } from "@/lib/spec-caption";
 import { composePoster } from "@/lib/poster/compose";
 import {
-  readSellingPointLayout,
-  sellingPointLayoutMissingReason,
-  sellingPointPosterJob,
-} from "@/lib/generate/selling-point-layout";
+  layersFromPosterFields,
+  sellingPointBasis,
+  sellingPointScript,
+  SELLING_POINT_COPY_UNQUALIFIED,
+  type SellingPointLayers,
+  type SellingPointWriteRequest,
+} from "@/lib/generate/selling-point-copy";
+import { renderSellingPointPlate } from "@/lib/generate/selling-point-plate";
+import { writeSellingPointLayersFromImage } from "@/lib/generate/selling-point-vision";
 import { parsePosterJob, posterCopyLines, posterFailureCode } from "@/lib/poster/copy";
 import { prepareReferenceImage } from "@/lib/reference-image";
 import { ASYNC_ENGINES, BRIA_SCENE_TYPES, BEAUTY_DARK_SURFACE_GUARD } from "@/lib/ai/constants";
@@ -636,6 +641,11 @@ export async function generateDetailPack(input: {
   outputSize?: unknown;
   /** `vega` or `vega-lite`. Anything else, including an omitted value, stays on Vega 1.5 Pro. */
   engineType?: unknown;
+  /**
+   * Tests supply the four selling-point layers. Production reads the product photo.
+   * One attempt. The pack retries once when this returns null.
+   */
+  sellingPointWriter?: (request: SellingPointWriteRequest) => Promise<SellingPointLayers | null>;
 }): Promise<NextResponse> {
   const shots = detailShotList(input.detailTypes);
   if (shots.length === 0) {
@@ -1071,26 +1081,59 @@ export async function generateDetailPack(input: {
     if (!portraitUrl && anchorKey && attempt.key === anchorKey && providerUrl) {
       portraitUrl = providerUrl;
     }
-    const posterJob = parsePosterJob(input.poster, attempt.key);
-    const sellingLayout = attempt.key === "selling_points" ? readSellingPointLayout(input.poster) : null;
-    const sellingSpec = attempt.key === "selling_points" && !posterJob
+    const posterJob = attempt.key === "selling_points" ? null : parsePosterJob(input.poster, attempt.key);
+    const spec = posterJob ? "" : (isInfoShot(attempt.key) && attempt.key !== "selling_points"
       ? captionSpecText(attempt.specText)
-      : "";
-    if (sellingSpec && sellingLayout && sellingLayout.missing.length > 0) {
-      await settleFailure(attempt, sellingPointLayoutMissingReason(sellingLayout.missing));
-      return;
-    }
-    const sellingJob = attempt.key === "selling_points" && !posterJob ? sellingPointPosterJob(input.poster) : null;
-    const spec = posterJob || attempt.key === "selling_points"
-      ? ""
-      : (isInfoShot(attempt.key) ? captionSpecText(attempt.specText) : "");
+      : "");
+    let sellingLayers: SellingPointLayers | null = null;
     let captioned: Buffer | undefined;
     let source: Buffer | undefined;
-    if (spec || posterJob || sellingJob) {
+    if (attempt.key === "selling_points") {
+      sellingLayers = layersFromPosterFields(input.poster);
       try {
         source = await fetchImageBuffer(providerUrl, 12_000);
       } catch (error) {
-        if (spec || sellingJob) {
+        console.error(`Selling-point image read failed: ${error instanceof Error ? error.message : "caption_overlay_failed"}`);
+        source = undefined;
+      }
+      if (!sellingLayers) {
+        const writer = input.sellingPointWriter ?? writeSellingPointLayersFromImage;
+        const request: SellingPointWriteRequest = {
+          image: source ?? Buffer.alloc(0),
+          script: sellingPointScript([attempt.specText, input.projectTitle, input.baseStyle]),
+          productTitle: input.projectTitle,
+          basis: sellingPointBasis({ specText: attempt.specText, baseStyle: input.baseStyle }),
+        };
+        // One retry. A second miss is not an unlettered success and is not "poster switch off".
+        sellingLayers = source ? await writer(request) : null;
+        if (!sellingLayers && source) sellingLayers = await writer(request);
+      }
+      if (!source) {
+        await settleFailure(attempt, sellingLayers ? "caption_overlay_failed" : SELLING_POINT_COPY_UNQUALIFIED);
+        return;
+      }
+      if (!sellingLayers) {
+        await settleFailure(attempt, SELLING_POINT_COPY_UNQUALIFIED);
+        return;
+      }
+      try {
+        const plate = await renderSellingPointPlate(source, sellingLayers);
+        const roles = plate.lines.map((line) => line.role);
+        if (!roles.includes("title1") || !roles.includes("title2") || roles.filter((role) => role.startsWith("point") && !role.endsWith("sub")).length < 3) {
+          await settleFailure(attempt, SELLING_POINT_COPY_UNQUALIFIED);
+          return;
+        }
+        captioned = plate.buffer;
+      } catch (error) {
+        console.error(`Selling-point plate failed: ${error instanceof Error ? error.message : "poster_overlay_failed"}`);
+        await settleFailure(attempt, "poster_overlay_failed");
+        return;
+      }
+    } else if (spec || posterJob) {
+      try {
+        source = await fetchImageBuffer(providerUrl, 12_000);
+      } catch (error) {
+        if (spec) {
           const message = error instanceof Error ? error.message : "caption_overlay_failed";
           console.error(`Spec caption overlay failed: ${message}`);
           await settleFailure(attempt, "caption_overlay_failed");
@@ -1109,36 +1152,11 @@ export async function generateDetailPack(input: {
         return;
       }
     }
-    if (sellingJob && source) {
-      try {
-        const rendered = await composePoster(source, sellingJob);
-        const roles = rendered?.painted.map((line) => line.role) ?? [];
-        const tagCount = roles.filter((role) => role === "tagEn").length;
-        const laidOut = Boolean(
-          rendered
-          && rendered.placement === "inscene"
-          && rendered.bandHeight === 0
-          && roles.includes("series")
-          && roles.includes("title")
-          && roles.includes("dek")
-          && tagCount >= 3,
-        );
-        if (!rendered || !laidOut) {
-          await settleFailure(attempt, "poster_overlay_failed");
-          return;
-        }
-        captioned = rendered.buffer;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "poster_overlay_failed";
-        console.error(`Selling-point layout overlay failed: ${message}`);
-        await settleFailure(attempt, message === "caption_glyphs_missing" ? message : "poster_overlay_failed");
-        return;
-      }
-    }
 
-    const meta = shotMeta(attempt, posterJob
-      ? { posterRole: "original", unlettered: true, market: posterJob.market }
-      : {});
+    const meta = shotMeta(attempt, {
+      ...(posterJob ? { posterRole: "original", unlettered: true, market: posterJob.market } : {}),
+      ...(sellingLayers ? { sellingPointLayers: sellingLayers } : {}),
+    });
     const created = await db.generatedImage.create({
       data: {
         imageProjectId: input.imageProjectId,
@@ -1173,7 +1191,7 @@ export async function generateDetailPack(input: {
     }
 
     // A caption that never landed in our storage must not look like a finished image.
-    if ((spec || sellingJob) && finalUrl === providerUrl) {
+    if ((spec || sellingLayers) && finalUrl === providerUrl) {
       const refunded = attempt.hold ? (await refundGenerationDebit(attempt.hold)).reversed : false;
       forgetHold(attempt.hold);
       if (refunded) creditsRefunded += attempt.hold?.amount ?? 0;
@@ -1221,7 +1239,7 @@ export async function generateDetailPack(input: {
       url: finalUrl,
       label: attempt.key,
       id: imageId,
-      ...(posterJob && finalUrl !== providerUrl ? { unlettered: true } : {}),
+      ...(posterJob && !sellingLayers && finalUrl !== providerUrl ? { unlettered: true } : {}),
     });
     if (posterJob) {
       await storePosterVersion(attempt, imageId, source, finalUrl !== providerUrl, posterJob);

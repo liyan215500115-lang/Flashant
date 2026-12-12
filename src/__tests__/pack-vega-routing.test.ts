@@ -728,7 +728,10 @@ describe("output size", () => {
       imageProjectId: "proj_1",
       productImageId: "img_1",
       outputSize: "2048",
-      detailTypes: [{ key: "selling_points", prompt: "three feature callouts" }],
+      detailTypes: [
+        { key: "selling_points", prompt: "three feature callouts" },
+        { key: "detail", prompt: "detail shot" },
+      ],
     }));
     expect(large.status).toBe(200);
     expect(resolveOutputSize("2048", "selling_points")).toEqual({ width: 2048, height: 2048, edge: 2048 });

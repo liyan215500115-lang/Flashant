@@ -1,52 +1,132 @@
 import { describe, expect, it } from "vitest";
+import sharp from "sharp";
 import {
-  readSellingPointLayout,
-  sellingPointLayoutMissingReason,
-  sellingPointPosterJob,
-} from "@/lib/generate/selling-point-layout";
+  layersFromPosterFields,
+  qualifySellingPointLayers,
+  splitSellingTitle,
+  SELLING_POINT_COPY_UNQUALIFIED,
+} from "@/lib/generate/selling-point-copy";
+import { renderSellingPointPlate } from "@/lib/generate/selling-point-plate";
 
-const complete = {
-  enabled: false,
-  copy: {
-    series: "HOME",
-    title: "柔软鞋面 室内好走",
-    dek: "轻便不累脚",
-    tags: [
-      { en: "SOFT", cn: "柔软" },
-      { en: "WARM", cn: "保暖" },
-      { en: "LIGHT", cn: "轻便" },
-    ],
-  },
-};
+const SLIPPERS = {
+  series: "开口拖鞋 · 绳纹包边",
+  title1: "宽条纹鞋面，",
+  title2: "开口直接套入。",
+  dek: "细织鞋床，绳纹包边。",
+  points: [
+    { main: "宽幅鞋面", sub: "竖向织纹" },
+    { main: "编织鞋床", sub: "细密纹理" },
+    { main: "绳纹包边", sub: "绕过鞋沿" },
+  ],
+} as const;
 
-describe("selling-point layout", () => {
-  it("does not invent the accepted layout from one spec string", () => {
-    const layout = readSellingPointLayout(undefined);
-    expect(layout.missing).toEqual([
-      "series",
-      "two-line title",
-      "line under the title",
-      "three selling points",
-    ]);
-    expect(sellingPointPosterJob({ copy: { title: "温和保湿" } })).toBeNull();
-    const reason = sellingPointLayoutMissingReason(layout.missing);
-    expect(reason).toContain("selling_point_layout_missing");
-    expect(reason).toContain("series");
-    expect(reason).toContain("two-line title");
-    expect(reason).toContain("line under the title");
-    expect(reason).toContain("three selling points");
-    expect(reason).toContain("A single line under the product is not drawn");
+describe("selling-point copy", () => {
+  it("keeps both title lines instead of stopping at a comma", () => {
+    expect(splitSellingTitle("宽条纹鞋面，开口直接套入。")).toEqual(["宽条纹鞋面，", "开口直接套入。"]);
+    expect(splitSellingTitle("亮面圆角盒身，合盖随身收纳。")[1]).toBe("合盖随身收纳。");
   });
 
-  it("builds the poster job from a full layout without the poster switch", () => {
-    const job = sellingPointPosterJob(complete);
-    expect(job?.shotKey).toBe("selling_points");
-    expect(job?.copy.series).toBe("HOME");
-    expect(job?.copy.tags).toHaveLength(3);
-    const partial = readSellingPointLayout({
-      copy: { series: "HOME", title: "柔软鞋面", dek: "", tags: [{ en: "SOFT", cn: "" }] },
+  it("uses poster fields only when all four layers are filled", () => {
+    expect(layersFromPosterFields({
+      enabled: false,
+      copy: {
+        series: SLIPPERS.series,
+        title: `${SLIPPERS.title1}\n${SLIPPERS.title2}`,
+        dek: SLIPPERS.dek,
+        tags: SLIPPERS.points.map((point) => ({ en: point.main, cn: point.sub })),
+      },
+    })).toMatchObject({ title1: SLIPPERS.title1, title2: SLIPPERS.title2 });
+    expect(layersFromPosterFields({
+      copy: { series: "HOME", title: "只有一行", dek: "下一行", tags: [{ en: "词", cn: "小字" }] },
+    })).toBeNull();
+  });
+
+  it("rejects vision copy that is only a name, a color, or a claim", () => {
+    expect(qualifySellingPointLayers({ ...SLIPPERS, points: [...SLIPPERS.points] }, "棉拖鞋")).toBeTruthy();
+    expect(qualifySellingPointLayers({ ...SLIPPERS, series: "棉拖鞋" }, "棉拖鞋")).toBeNull();
+    expect(qualifySellingPointLayers({ ...SLIPPERS, dek: "浅色外观" }, "")).toBeNull();
+    expect(qualifySellingPointLayers({ ...SLIPPERS, title2: "保湿 8 小时" }, "")).toBeNull();
+    expect(SELLING_POINT_COPY_UNQUALIFIED).not.toMatch(/poster|叠加海报/);
+  });
+});
+
+describe("selling-point plate", () => {
+  it("draws both title lines and three bottom points on one left edge", async () => {
+    const image = await sharp({
+      create: { width: 1024, height: 1024, channels: 3, background: { r: 255, g: 255, b: 255 } },
+    }).png().toBuffer();
+    const plate = await renderSellingPointPlate(image, { ...SLIPPERS, points: [...SLIPPERS.points] });
+    const byRole = Object.fromEntries(plate.lines.map((line) => [line.role, line]));
+    expect(plate.ink).toBe("dark");
+    expect(byRole.title1.text).toBe("宽条纹鞋面，");
+    expect(byRole.title2.text).toBe("开口直接套入。");
+    expect(byRole.dek.text).toContain("细织鞋床");
+    expect(["point0", "point1", "point2"].map((role) => byRole[role].text)).toEqual(["宽幅鞋面", "编织鞋床", "绳纹包边"]);
+    const lefts = ["series", "title1", "title2", "dek"].map((role) => byRole[role].box.x0);
+    expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(2);
+    expect(byRole.title2.box.y0).toBeGreaterThan(byRole.title1.box.y1);
+    expect(byRole.point0.box.y0).toBeGreaterThan(byRole.dek.box.y1 + 200);
+    expect(byRole.point1.box.x0).toBeGreaterThan(byRole.point0.box.x1);
+    expect(byRole.point2.box.x0).toBeGreaterThan(byRole.point1.box.x1);
+    const meta = await sharp(plate.buffer).metadata();
+    expect(meta.width).toBe(1024);
+    expect(meta.height).toBe(1024);
+  });
+
+  it("keeps 盖, 横, and 缝 contours instead of dropping strokes", async () => {
+    const image = await sharp({
+      create: { width: 1024, height: 1024, channels: 3, background: { r: 255, g: 255, b: 255 } },
+    }).png().toBuffer();
+    const plate = await renderSellingPointPlate(image, {
+      series: "亮面充电盒 · 合盖收纳",
+      title1: "亮面圆角盒身，",
+      title2: "合盖随身收纳。",
+      dek: "盖面一道横槽，缝间一颗小圆点。",
+      points: [
+        { main: "亮面盒盖", sub: "珠光白壳" },
+        { main: "横向细缝", sub: "盖身相接" },
+        { main: "圆角盒身", sub: "四角收圆" },
+      ],
     });
-    expect(partial.missing).toEqual(["line under the title", "three selling points"]);
-    expect(sellingPointLayoutMissingReason(partial.missing)).not.toContain("series,");
+    const byRole = Object.fromEntries(plate.lines.map((line) => [line.role, line]));
+    expect(byRole.title2.text).toBe("合盖随身收纳。");
+    expect(byRole.dek.text).toContain("横");
+    expect(byRole.dek.text).toContain("缝");
+    const { data, info } = await sharp(plate.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const darkIn = (box: { x0: number; y0: number; x1: number; y1: number }, x: number, y: number) => {
+      if (x < box.x0 || x >= box.x1 || y < box.y0 || y >= box.y1) return 0;
+      const i = (y * info.width + x) * info.channels;
+      return (data[i] + data[i + 1] + data[i + 2]) / 3 < 140 ? 1 : 0;
+    };
+    const title = byRole.title2.box;
+    let thinnest = Number.POSITIVE_INFINITY;
+    for (let x = title.x0; x + 16 <= title.x1; x += 1) {
+      let count = 0;
+      for (let dx = 0; dx < 16; dx += 1) {
+        for (let y = title.y0; y < title.y1; y += 1) count += darkIn(title, x + dx, y);
+      }
+      thinnest = Math.min(thinnest, count);
+    }
+    expect(thinnest).toBeGreaterThan(40);
+    const dek = byRole.dek.box;
+    let dekInk = 0;
+    for (let y = dek.y0; y < dek.y1; y += 1) {
+      for (let x = dek.x0; x < dek.x1; x += 1) dekInk += darkIn(dek, x, y);
+    }
+    expect(dekInk).toBeGreaterThan(500);
+  });
+
+  it("uses light type on a dark ground", async () => {
+    const image = await sharp({
+      create: { width: 640, height: 640, channels: 3, background: { r: 22, g: 18, b: 16 } },
+    }).png().toBuffer();
+    const plate = await renderSellingPointPlate(image, { ...SLIPPERS, points: [...SLIPPERS.points] });
+    expect(plate.ink).toBe("light");
+    const { data, info } = await sharp(plate.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let light = 0;
+    for (let i = 0; i < data.length; i += info.channels) {
+      if (data[i] > 200 && data[i + 1] > 190 && data[i + 2] > 180) light += 1;
+    }
+    expect(light).toBeGreaterThan(40);
   });
 });
