@@ -15,6 +15,10 @@ export const BEAUTY_PERSON_CLOSEUP_PROMPT =
 export const PRODUCT_MACRO_LOCK =
   "Macro photograph of this exact product's material and structure. The product must stay clearly recognizable: same shape, color, hardware, and construction. Do not replace it with a face, skincare smear, cream on skin, or a different object.";
 
+/** The attached image is a style reference, not a person to copy into the close-up. */
+export const DETAIL_STYLE_REFERENCE_ONLY =
+  "Style reference only: use the attached reference for background, tabletop, lighting, and color tone. This frame stays a material close-up of the product. Do not add a person.";
+
 /** Per-shot fidelity. Color, material, and shape stay; usage state may change. */
 export const FIDELITY_EN =
   "Fidelity: keep this product's real color, material, and overall shape language. You may show a different usage state required by the shot (worn, held, applied, or in use — not only packaging or a case). Close cases and lids fully; do not warp or melt the form; do not add logos, badges, tags, or marks absent from the source. No brand names invented. No marketing text drawn in frame. No pixel sizes, 8K, 4K, or hex color codes in the instruction sense as on-image content.";
@@ -331,7 +335,8 @@ export function planPackShot(input: {
     return {
       mode: "product_macro",
       productImageUrl,
-      referenceImageUrl: undefined,
+      // The pack reference is the style image. The portrait anchor stays off this shot.
+      referenceImageUrl: incoming,
       omitCategoryHint: true,
     };
   }

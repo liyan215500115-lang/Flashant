@@ -90,6 +90,20 @@ import { refundGenerationDebit } from "@/lib/creem/credits-runtime";
 const PROVIDER_URL = "https://provider.example/vega-or-flux.png";
 const STORED_URL = "https://cdn.example/stored/unit.png";
 const SPEC = "温和保湿";
+const SELLING_LAYOUT = {
+  enabled: false,
+  market: "zh",
+  copy: {
+    series: "HOME",
+    title: "柔软鞋面 室内好走",
+    dek: "轻便不累脚",
+    tags: [
+      { en: "SOFT", cn: "柔软" },
+      { en: "WARM", cn: "保暖" },
+      { en: "LIGHT", cn: "轻便" },
+    ],
+  },
+};
 
 async function productPng(): Promise<Buffer> {
   const swatch = await sharp({
@@ -108,18 +122,25 @@ function allowModeration() {
   }), { status: 200, headers: { "content-type": "application/json" } })));
 }
 
-function sellingShot(extra?: { prompt?: string; specText?: string; baseStyle?: string }) {
+function sellingShot(extra?: { prompt?: string; specText?: string; baseStyle?: string; poster?: unknown }) {
   return {
     userId: "user_1",
     imageProjectId: "proj_1",
     productImageId: "img_1",
     baseStyle: extra?.baseStyle ?? "soft studio light",
+    poster: extra?.poster,
     detailTypes: [{
       key: "selling_points",
       prompt: extra?.prompt ?? "核心卖点 — 请写成大字",
       specText: extra && "specText" in extra ? extra.specText : SPEC,
     }],
   };
+}
+
+async function quietPlate(): Promise<Buffer> {
+  return sharp({
+    create: { width: 640, height: 640, channels: 3, background: { r: 22, g: 18, b: 16 } },
+  }).png().toBuffer();
 }
 
 beforeEach(() => {
@@ -177,10 +198,20 @@ describe("product-showing pack shots", () => {
 });
 
 describe("info-shot spec captions", () => {
-  it("does not send spec text to the model and does not forbid original product lettering", async () => {
+  it("does not send spec text to the model and does not draw one line under the product", async () => {
     storage.enabled = true;
     const res = await generateDetailPack(sellingShot());
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.generated).toEqual([]);
+    expect(json.failed[0].reason).toContain("selling_point_layout_missing");
+    expect(json.failed[0].reason).toContain("series");
+    expect(json.failed[0].reason).toContain("two-line title");
+    expect(json.failed[0].reason).toContain("line under the title");
+    expect(json.failed[0].reason).toContain("three selling points");
+    expect(json.failed[0].reason).toContain("A single line under the product is not drawn");
+    expect(json.failed[0].creditsRefunded).toBe(true);
+    expect(uploadBuffer).not.toHaveBeenCalled();
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain(SPEC);
     expect(prompt).not.toContain("请写成大字");
@@ -232,25 +263,38 @@ describe("info-shot spec captions", () => {
     expect(storedPrompt.split(cleanStyleBan).join("")).not.toContain("Product in clean style");
   });
 
-  it("persists the server-side caption on our storage URL", async () => {
+  it("draws the accepted selling-point layout without the poster switch and keeps the frame", async () => {
     storage.enabled = true;
-    const res = await generateDetailPack(sellingShot());
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
     const json = await res.json();
+    expect(res.status).toBe(200);
     expect(json.generated[0].url).toBe(STORED_URL);
-    expect(json.generated[0].url).not.toBe(PROVIDER_URL);
-    expect(uploadBuffer).toHaveBeenCalled();
+    expect(json.failed ?? []).toEqual([]);
+    expect(json.posters ?? []).toEqual([]);
     const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
+    const before = await sharp(await quietPlate()).metadata();
+    const after = await sharp(uploaded).metadata();
+    expect(after.width).toBe(before.width);
+    expect(after.height).toBe(before.height);
     const { data, info } = await sharp(uploaded).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const product = data[(40 * info.width + 100) * info.channels];
-    expect(product).toBeGreaterThan(180);
-    let darkBelow = 0;
-    for (let y = 90; y < info.height; y += 1) {
+    let light = 0;
+    let lightTopLeft = 0;
+    for (let y = 0; y < info.height; y += 1) {
       for (let x = 0; x < info.width; x += 2) {
         const i = (y * info.width + x) * info.channels;
-        if (data[i] < 60 && data[i + 1] < 60 && data[i + 2] < 60) darkBelow += 1;
+        const ink = data[i] > 200 && data[i + 1] > 190 && data[i + 2] > 180;
+        if (!ink) continue;
+        light += 1;
+        if (x < info.width * 0.45 && y < info.height * 0.45) lightTopLeft += 1;
       }
     }
-    expect(darkBelow).toBeGreaterThan(10);
+    expect(light).toBeGreaterThan(40);
+    expect(lightTopLeft).toBeGreaterThan(10);
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
+    expect(prompt).not.toContain("HOME");
+    expect(prompt).not.toContain("柔软鞋面");
+    expect(prompt).not.toContain("SOFT");
     const updates = vi.mocked(db.generatedImage.update).mock.calls.map((call) => call[0].data);
     expect(updates.some((row) => row.url === STORED_URL && row.s3Key === "generated/unit.png")).toBe(true);
     expect(updates.some((row) => row.status === "SUCCEEDED" && row.url === STORED_URL)).toBe(true);
@@ -258,11 +302,12 @@ describe("info-shot spec captions", () => {
 
   it("retries a failed transfer and then stores our URL", async () => {
     storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
     uploadBuffer
       .mockRejectedValueOnce(new Error("COS timeout"))
       .mockRejectedValueOnce(new Error("COS timeout"))
       .mockResolvedValueOnce({ s3Key: "generated/unit.png", publicUrl: STORED_URL });
-    const res = await generateDetailPack(sellingShot());
+    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
     const json = await res.json();
     expect(uploadBuffer).toHaveBeenCalledTimes(3);
     expect(json.generated[0].url).toBe(STORED_URL);
@@ -272,7 +317,7 @@ describe("info-shot spec captions", () => {
   it("does not treat an overlay failure as a successful uncaptioned image", async () => {
     storage.enabled = true;
     fetchImageBuffer.mockRejectedValue(new Error("COS timeout"));
-    const res = await generateDetailPack(sellingShot());
+    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
     expect(res.status).toBe(500);
     const json = await res.json();
     expect(json.generated).toEqual([]);
@@ -289,8 +334,9 @@ describe("info-shot spec captions", () => {
 
   it("does not keep a success when the caption cannot be stored", async () => {
     storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
     uploadBuffer.mockRejectedValue(new Error("storage down"));
-    const res = await generateDetailPack(sellingShot());
+    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
     expect(res.status).toBe(500);
     const json = await res.json();
     expect(json.generated).toEqual([]);

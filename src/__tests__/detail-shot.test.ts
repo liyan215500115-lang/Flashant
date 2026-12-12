@@ -44,7 +44,7 @@ describe("pack detail close-ups", () => {
     expect(plan.mode).toBe("product_macro");
     expect(plan.productImageUrl).toBe(product);
     expect(plan.productImageUrl).not.toBe("");
-    expect(plan.referenceImageUrl).toBeUndefined();
+    expect(plan.referenceImageUrl).toBe(reference);
     expect(plan.promptOverride).toBeUndefined();
     expect(plan.omitCategoryHint).toBe(true);
     expect(PRODUCT_MACRO_LOCK).not.toContain("visible in use (on skin");
@@ -89,7 +89,8 @@ describe("pack detail close-ups", () => {
       expect(plan.productImageUrl, detailKey).toBe(product);
       expect(plan.productImageUrl, detailKey).not.toBe(reference);
       if (detailKey === "detail") {
-        expect(plan.referenceImageUrl, detailKey).toBeUndefined();
+        expect(plan.mode, detailKey).toBe("product_macro");
+        expect(plan.referenceImageUrl, detailKey).toBe(reference);
         expect(plan.promptOverride, detailKey).toBeUndefined();
       } else {
         expect(plan.referenceImageUrl, detailKey).toBe(reference);

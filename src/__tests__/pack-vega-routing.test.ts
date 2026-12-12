@@ -195,7 +195,9 @@ describe("recommended pack Vega routing", () => {
       expect(input.productImageUrl).toBe(PRODUCT);
     }
     const detail = inputs.find((input) => input.prompt.includes("detail shot"));
-    expect(detail?.referenceImageUrl).toBeUndefined();
+    expect(detail?.referenceImageUrl).toBe(STYLE);
+    expect(detail?.prompt).toContain("Do not add a person");
+    expect(detail?.prompt).toContain("material close-up");
     const portrait = "https://cdn.example/out.png";
     expect(inputs.find((input) => input.prompt.includes("lifestyle shot"))?.referenceImageUrl).toBe(STYLE);
     expect(inputs.find((input) => input.prompt.includes("in_use shot"))?.referenceImageUrl).toBe(portrait);
@@ -816,7 +818,7 @@ describe("style-lock reference images", () => {
     }
   });
 
-  it("prepares a legal style reference and still clears it on the detail key", async () => {
+  it("prepares a legal style reference and sends it on the detail close-up", async () => {
     vi.mocked(prepareReferenceImage).mockImplementation(async (url: string) => (
       url === STYLE ? "https://cdn.example/style-prepared.png" : url
     ));
@@ -835,8 +837,12 @@ describe("style-lock reference images", () => {
       expect(json.failed, engineType).toEqual([]);
       expect(json.engine, engineType).toBe(engineType);
       expect(byPrompt("lifestyle shot")?.referenceImageUrl, engineType).toBe("https://cdn.example/style-prepared.png");
-      expect(byPrompt("detail shot")?.referenceImageUrl, engineType).toBeUndefined();
-      expect(byPrompt("detail shot")?.productImageUrl, engineType).toBe(PRODUCT);
+      const detail = byPrompt("detail shot");
+      expect(detail?.referenceImageUrl, engineType).toBe("https://cdn.example/style-prepared.png");
+      expect(detail?.productImageUrl, engineType).toBe(PRODUCT);
+      expect(detail?.prompt, engineType).toContain("material close-up");
+      expect(detail?.prompt, engineType).toContain("Do not add a person");
+      expect(detail?.prompt, engineType).not.toContain("Person required");
       expect(vi.mocked(prepareReferenceImage).mock.calls.some((call) => call[0] === STYLE), engineType).toBe(true);
     }
   });
@@ -918,7 +924,7 @@ describe("style-lock reference images", () => {
     warn.mockRestore();
   });
 
-  it("sends a resolved stored reference and still clears the detail key", async () => {
+  it("sends a resolved stored reference on the detail close-up", async () => {
     vi.mocked(db.generatedImage.findUnique).mockResolvedValue({
       s3Key: "generated/face.png",
       url: "https://pub.example.r2.dev/generated/face.png",
@@ -938,7 +944,8 @@ describe("style-lock reference images", () => {
     }));
     expect(res.status).toBe(200);
     expect(byPrompt("lifestyle shot")?.referenceImageUrl).toBe("https://cdn.example/style-prepared.png");
-    expect(byPrompt("detail shot")?.referenceImageUrl).toBeUndefined();
+    expect(byPrompt("detail shot")?.referenceImageUrl).toBe("https://cdn.example/style-prepared.png");
+    expect(byPrompt("detail shot")?.prompt).toContain("Do not add a person");
     expect(vi.mocked(chargeScreenedGeneration).mock.calls.at(-1)?.[0]).toMatchObject({ creditAmount: 3 });
   });
 

@@ -470,7 +470,9 @@ describe("POST /api/generate pack shots", () => {
     expect(detailCall?.prompt).not.toContain("visible in use (on skin");
     expect(detailCall?.prompt).not.toContain("Do NOT show any product packaging");
     expect(detailCall?.prompt).toContain("clearly recognizable");
-    expect(detailCall?.referenceImageUrl).toBeUndefined();
+    expect(detailCall?.referenceImageUrl).toBe("https://cdn.example/latest-face.png");
+    expect(detailCall?.prompt).toContain("Do not add a person");
+    expect(detailCall?.prompt).not.toContain("Person required");
     expect(succeededRows[0].promptUsed).toBe(detailCall?.prompt);
 
     for (const marker of ["worn outdoors", "gold earrings lifestyle", "dramatic atmosphere"]) {
@@ -1452,7 +1454,9 @@ describe("POST /api/generate pack shots", () => {
     expect(byKey.scene_atmosphere.prompt).toContain("product alone");
     expect(byKey.detail.prompt).toContain("material close-up");
     expect(byKey.detail.prompt).not.toContain("wider framing");
-    expect(byKey.detail.referenceImageUrl).toBeUndefined();
+    expect(byKey.detail.referenceImageUrl).toBe("https://cdn.example/style-ref.png");
+    expect(byKey.detail.prompt).toContain("Do not add a person");
+    expect(byKey.detail.prompt).not.toContain(USAGE_WEAR_ON_FEET_EN);
     expect(byKey.in_use.referenceImageUrl).toBe("https://cdn.example/style-ref.png");
     expect(byKey.lifestyle.referenceImageUrl).toBe("https://cdn.example/pack-style.png");
     expect(byKey.multi_angle.prompt).toContain("Single frame only");

@@ -18,6 +18,11 @@ import { captionSpecText, isInfoShot } from "@/lib/generate/info-shots";
 import { BLANKET_TEXT_BAN, PRESERVE_PRODUCT_LETTERING, shotPreservesProductLettering } from "@/lib/generate/product-lettering";
 import { compositeSpecCaption } from "@/lib/spec-caption";
 import { composePoster } from "@/lib/poster/compose";
+import {
+  readSellingPointLayout,
+  sellingPointLayoutMissingReason,
+  sellingPointPosterJob,
+} from "@/lib/generate/selling-point-layout";
 import { parsePosterJob, posterCopyLines, posterFailureCode } from "@/lib/poster/copy";
 import { prepareReferenceImage } from "@/lib/reference-image";
 import { ASYNC_ENGINES, BRIA_SCENE_TYPES, BEAUTY_DARK_SURFACE_GUARD } from "@/lib/ai/constants";
@@ -50,6 +55,7 @@ import {
   NO_INVENTED_ACCESSORIES,
   NO_SOURCE_WATERMARK,
   NO_UNSEEN_STRUCTURE,
+  DETAIL_STYLE_REFERENCE_ONLY,
   packShotTemplatePatch,
   packStyleLocked,
   planPackShot,
@@ -397,6 +403,7 @@ function generationStaticFragments(): string[] {
     "Keep any person visually identical to the reference image — same face, same body, same clothing.",
     BEAUTY_PERSON_CLOSEUP_PROMPT,
     PRODUCT_MACRO_LOCK,
+    DETAIL_STYLE_REFERENCE_ONLY,
     FIDELITY_EN,
     PRODUCT_PERSON_FIDELITY,
     MULTI_ANGLE_SINGLE_FRAME,
@@ -567,7 +574,12 @@ function assemblePackPrompt(
     FIDELITY_EN,
     wearOnEars ? note : "",
   ].filter(Boolean).join(". ").trim();
-  const withMacro = plan.mode === "product_macro" ? `${body} ${PRODUCT_MACRO_LOCK}`.trim() : body;
+  const detailStyleReference = dt.key === "detail" && plan.mode === "product_macro" && plan.referenceImageUrl
+    ? DETAIL_STYLE_REFERENCE_ONLY
+    : "";
+  const withMacro = plan.mode === "product_macro"
+    ? `${body} ${PRODUCT_MACRO_LOCK}${detailStyleReference ? ` ${detailStyleReference}` : ""}`.trim()
+    : body;
   const guarded = applyPackPromptGuards(withMacro, {
     detailKey: dt.key,
     styleLocked,
@@ -1060,14 +1072,25 @@ export async function generateDetailPack(input: {
       portraitUrl = providerUrl;
     }
     const posterJob = parsePosterJob(input.poster, attempt.key);
-    const spec = posterJob ? "" : (isInfoShot(attempt.key) ? captionSpecText(attempt.specText) : "");
+    const sellingLayout = attempt.key === "selling_points" ? readSellingPointLayout(input.poster) : null;
+    const sellingSpec = attempt.key === "selling_points" && !posterJob
+      ? captionSpecText(attempt.specText)
+      : "";
+    if (sellingSpec && sellingLayout && sellingLayout.missing.length > 0) {
+      await settleFailure(attempt, sellingPointLayoutMissingReason(sellingLayout.missing));
+      return;
+    }
+    const sellingJob = attempt.key === "selling_points" && !posterJob ? sellingPointPosterJob(input.poster) : null;
+    const spec = posterJob || attempt.key === "selling_points"
+      ? ""
+      : (isInfoShot(attempt.key) ? captionSpecText(attempt.specText) : "");
     let captioned: Buffer | undefined;
     let source: Buffer | undefined;
-    if (spec || posterJob) {
+    if (spec || posterJob || sellingJob) {
       try {
         source = await fetchImageBuffer(providerUrl, 12_000);
       } catch (error) {
-        if (spec) {
+        if (spec || sellingJob) {
           const message = error instanceof Error ? error.message : "caption_overlay_failed";
           console.error(`Spec caption overlay failed: ${message}`);
           await settleFailure(attempt, "caption_overlay_failed");
@@ -1078,15 +1101,37 @@ export async function generateDetailPack(input: {
     }
     if (spec && source) {
       try {
-        captioned = await compositeSpecCaption(
-          source,
-          spec,
-          attempt.key === "selling_points" ? { preserveFrame: true, contrastInk: true } : undefined,
-        );
+        captioned = await compositeSpecCaption(source, spec);
       } catch (error) {
         const message = error instanceof Error ? error.message : "caption_overlay_failed";
         console.error(`Spec caption overlay failed: ${message}`);
         await settleFailure(attempt, "caption_overlay_failed");
+        return;
+      }
+    }
+    if (sellingJob && source) {
+      try {
+        const rendered = await composePoster(source, sellingJob);
+        const roles = rendered?.painted.map((line) => line.role) ?? [];
+        const tagCount = roles.filter((role) => role === "tagEn").length;
+        const laidOut = Boolean(
+          rendered
+          && rendered.placement === "inscene"
+          && rendered.bandHeight === 0
+          && roles.includes("series")
+          && roles.includes("title")
+          && roles.includes("dek")
+          && tagCount >= 3,
+        );
+        if (!rendered || !laidOut) {
+          await settleFailure(attempt, "poster_overlay_failed");
+          return;
+        }
+        captioned = rendered.buffer;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "poster_overlay_failed";
+        console.error(`Selling-point layout overlay failed: ${message}`);
+        await settleFailure(attempt, message === "caption_glyphs_missing" ? message : "poster_overlay_failed");
         return;
       }
     }
@@ -1128,7 +1173,7 @@ export async function generateDetailPack(input: {
     }
 
     // A caption that never landed in our storage must not look like a finished image.
-    if (spec && finalUrl === providerUrl) {
+    if ((spec || sellingJob) && finalUrl === providerUrl) {
       const refunded = attempt.hold ? (await refundGenerationDebit(attempt.hold)).reversed : false;
       forgetHold(attempt.hold);
       if (refunded) creditsRefunded += attempt.hold?.amount ?? 0;
