@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { Square, Image, User, Gem, Sun, Home, Coffee, Rotate3d, Palette, Smile } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
+import { readStyleReferenceFile } from "@/lib/studio/style-reference";
 import { pickerStyleTemplate } from "@/lib/studio/style-template";
 
 interface StyleDef {
@@ -58,12 +59,14 @@ export function StylePicker({ value, onChange, onReferenceImage, onReferenceImag
 
   function handleRefUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setRefUrl(url);
-    onReferenceImage?.(url);
-    onReferenceImageUploaded?.(); // notify parent to auto-switch to FLUX for img2img
     e.target.value = "";
+    if (!file) return;
+    void readStyleReferenceFile(file).then((dataUrl) => {
+      if (!dataUrl) return;
+      setRefUrl(dataUrl);
+      onReferenceImage?.(dataUrl);
+      onReferenceImageUploaded?.();
+    });
   }
 
   return (

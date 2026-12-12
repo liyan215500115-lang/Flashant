@@ -82,7 +82,7 @@ import {
   USAGE_WEAR_ON_FEET_EN,
   WEAR_ON_EARS_CASE_ONLY_BAN,
 } from "@/lib/generate/usage-mode";
-import { sceneStyleHint } from "@/lib/generate/scene-style";
+import { sceneStyleHint, STYLE_REFERENCE_SETTING } from "@/lib/generate/scene-style";
 import { PRESERVE_PRODUCT_LETTERING } from "@/lib/generate/product-lettering";
 
 const fetchMock = vi.fn();
@@ -470,7 +470,9 @@ describe("POST /api/generate pack shots", () => {
     expect(detailCall?.prompt).not.toContain("visible in use (on skin");
     expect(detailCall?.prompt).not.toContain("Do NOT show any product packaging");
     expect(detailCall?.prompt).toContain("clearly recognizable");
-    expect(detailCall?.referenceImageUrl).toBeUndefined();
+    expect(detailCall?.referenceImageUrl).toBe("https://cdn.example/latest-face.png");
+    expect(detailCall?.prompt).toContain("Do not add a person");
+    expect(detailCall?.prompt).not.toContain("Person required");
     expect(succeededRows[0].promptUsed).toBe(detailCall?.prompt);
 
     for (const marker of ["worn outdoors", "gold earrings lifestyle", "dramatic atmosphere"]) {
@@ -957,7 +959,7 @@ describe("POST /api/generate pack shots", () => {
     }));
     expect(res.status).toBe(200);
     const prompts = createPrediction.mock.calls.map((call) => (call[0] as { prompt: string }).prompt);
-    const selling = prompts.find((prompt) => prompt.includes("caption band"));
+    const selling = prompts.find((prompt) => prompt.includes("Do not paint a bottom bar"));
     const compare = prompts.find((prompt) => prompt.includes("do not invent a second colorway"));
     const angles = prompts.find((prompt) => prompt.includes("case angles"));
     expect(selling).toContain(SELLING_POINTS_UNCHANGED_PRODUCT);
@@ -1005,7 +1007,7 @@ describe("POST /api/generate pack shots", () => {
     const lifestyle = prompts.find((prompt) => prompt.includes("使用场景"));
     const detail = prompts.find((prompt) => prompt.includes("细节特写"));
     const compare = prompts.find((prompt) => prompt.includes("Split-screen comparison layout"));
-    const selling = prompts.find((prompt) => prompt.includes("Leave the bottom caption band empty"));
+    const selling = prompts.find((prompt) => prompt.includes("Do not paint a bottom bar"));
     const cleanStyleBan = 'Never render prompt instructions such as "Product in clean style" as visible text.';
     expect(lifestyle).not.toContain("Product in clean style");
     expect(detail).not.toContain("Product in clean style");
@@ -1163,7 +1165,7 @@ describe("POST /api/generate pack shots", () => {
     expect(res.status).toBe(200);
     const prompts = createPrediction.mock.calls.map((call) => (call[0] as { prompt: string }).prompt);
     const lifestyle = prompts.find((prompt) => prompt.includes("使用场景"));
-    const selling = prompts.find((prompt) => prompt.includes("caption band"));
+    const selling = prompts.find((prompt) => prompt.includes("Do not paint a bottom bar"));
     expect(lifestyle).toContain("户外自然");
     expect(lifestyle?.toLowerCase()).toContain("golden-hour");
     expect(lifestyle?.toLowerCase()).toContain("outdoor");
@@ -1174,10 +1176,14 @@ describe("POST /api/generate pack shots", () => {
     expect(lifestyle).not.toContain("cyan-blue rim light");
     expect(lifestyle).not.toContain(BEAUTY_DARK_SURFACE_GUARD);
     expect(lifestyle).not.toContain("Style lock:");
-    expect(selling).toContain("pure white");
-    expect(selling).toContain(NO_SCENE_STYLE_ON_NON_SCENE);
-    expect(selling).not.toContain("Selected style controls the environment");
-    expect(selling?.toLowerCase()).not.toContain("foliage");
+    expect(selling).toContain("户外自然");
+    expect(selling?.toLowerCase()).toContain("golden-hour");
+    expect(selling).toContain("not a pure white infinity sweep");
+    expect(selling).toContain("two-line title");
+    expect(selling).toContain("Do not paint a bottom bar");
+    expect(selling).not.toContain(NO_SCENE_STYLE_ON_NON_SCENE);
+    expect(selling).toContain("Selected style controls the background");
+    expect(selling?.toLowerCase()).toContain("foliage");
     expect(selling?.toLowerCase()).not.toContain("mossy stone");
   });
 
@@ -1207,7 +1213,7 @@ describe("POST /api/generate pack shots", () => {
     expect(prompt).toContain(BEAUTY_DARK_SURFACE_GUARD);
   });
 
-  it("keeps cyberpunk lighting on scene shots and off detail, angles, spec, flat lay, and brand", async () => {
+  it("applies cyberpunk lighting across scene shots and the rest of the pack", async () => {
     const cyber = STYLE_PROMPTS.find((style) => style.key === "cyberpunk")!;
     fetchMock.mockImplementation(async () => moderationResponse("allow", 200, `mod_cyber_${Math.random()}`));
     chargePerImage();
@@ -1241,7 +1247,7 @@ describe("POST /api/generate pack shots", () => {
     const lifestyle = prompts.find((prompt) => prompt.includes("desk"));
     const detail = prompts.find((prompt) => prompt.includes("mesh macro"));
     const angles = prompts.find((prompt) => prompt.includes("case angles"));
-    const selling = prompts.find((prompt) => prompt.includes("caption band"));
+    const selling = prompts.find((prompt) => prompt.includes("Do not paint a bottom bar"));
     const flatlay = prompts.find((prompt) => prompt.includes("overhead"));
     const story = prompts.find((prompt) => prompt.includes("unbox"));
 
@@ -1262,16 +1268,20 @@ describe("POST /api/generate pack shots", () => {
     }
     for (const prompt of [detail, angles, selling, flatlay, story]) {
       expect(prompt).toBeTruthy();
-      expect(prompt).toContain(NO_SCENE_STYLE_ON_NON_SCENE);
-      expect(prompt).not.toContain(hint);
+      expect(prompt).not.toContain(NO_SCENE_STYLE_ON_NON_SCENE);
+      expect(prompt).toContain(hint);
       expect(prompt).not.toContain(cyber.prompt);
       expect(prompt).not.toContain("neon-tinged ambient rim light");
-      expect(prompt).not.toContain("Selected style controls the environment");
+      expect(prompt).toContain("Selected style controls the background");
+      expect(prompt?.toLowerCase()).toContain("wet dark reflective surface");
     }
-    expect(angles).toContain(MULTI_ANGLE_SINGLE_FRAME);
+    expect(angles).toContain("Single frame only");
+    expect(angles).toContain("on the selected style's shared background and surface");
     expect(angles).not.toContain("Every panel");
     expect(detail).toContain("material and structure");
-    expect(detail?.toLowerCase()).not.toContain("wet dark reflective surface");
+    expect(detail?.toLowerCase()).toContain("wet dark reflective surface");
+    expect(selling).toContain("not a pure white infinity sweep");
+    expect(selling).toContain("Do not paint a bottom bar");
   });
 
   it("uses the conservative electronics insert when the device is not wearable audio", async () => {
@@ -1377,5 +1387,119 @@ describe("POST /api/generate pack shots", () => {
       expect(prompt, item.category).not.toContain(WEAR_ON_EARS_CASE_ONLY_BAN);
       expect(prompt, item.category).not.toContain("worn on a real person's ears");
     }
+  });
+
+  it("applies one selected style to all eight pack shots and keeps their roles apart", async () => {
+    const cosy = STYLE_PROMPTS.find((style) => style.key === "cosy")!;
+    const white = STYLE_PROMPTS.find((style) => style.key === "white")!;
+    fetchMock.mockImplementation(async () => moderationResponse("allow", 200, `mod_pack_style_${Math.random()}`));
+    chargePerImage();
+    createPrediction.mockResolvedValue({
+      predictionId: "pred_pack_style",
+      status: "succeeded",
+      outputs: [{ url: "https://cdn.example/pack-style.png" }],
+    });
+
+    const eight = [
+      "in_use",
+      "lifestyle",
+      "scene_atmosphere",
+      "detail",
+      "multi_angle",
+      "flatlay",
+      "compare",
+      "selling_points",
+    ] as const;
+    const res = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      category: "fashion",
+      title: "棉拖鞋",
+      sceneStyle: "cosy",
+      outputSize: "768x1024",
+      referenceImageUrl: "https://cdn.example/style-ref.png",
+      referenceHasPerson: false,
+      detailTypes: eight.map((key) => ({ key, prompt: `${key} note` })),
+    }));
+    expect(res.status).toBe(200);
+    const calls = createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      width: number;
+      height: number;
+      referenceImageUrl?: string;
+      productImageUrl: string;
+    });
+    expect(calls).toHaveLength(8);
+    const hint = sceneStyleHint(cosy);
+    const byKey = Object.fromEntries(eight.map((key, index) => [key, calls[index]])) as Record<(typeof eight)[number], (typeof calls)[number]>;
+    const prompts = eight.map((key) => byKey[key].prompt);
+    expect(new Set(prompts).size).toBe(8);
+    for (const key of eight) {
+      const call = byKey[key];
+      expect(call.prompt, key).toContain(hint);
+      expect(call.prompt, key).toContain("温馨家");
+      expect(call.prompt.toLowerCase(), key).toContain("linen");
+      expect(call.prompt, key).not.toContain(NO_SCENE_STYLE_ON_NON_SCENE);
+      expect(call.prompt, key).not.toContain(STYLE_REFERENCE_SETTING);
+      expect(call.width, key).toBe(768);
+      expect(call.height, key).toBe(1024);
+      expect(call.productImageUrl, key).toBe("https://cdn.example/product.jpg");
+    }
+    expect(byKey.in_use.prompt).toContain("in use only");
+    expect(byKey.in_use.prompt).toContain("medium-close");
+    expect(byKey.in_use.prompt).toContain(USAGE_WEAR_ON_FEET_EN);
+    expect(byKey.lifestyle.prompt).toContain("wider framing");
+    expect(byKey.lifestyle.prompt).not.toContain(USAGE_WEAR_ON_FEET_EN);
+    expect(byKey.scene_atmosphere.prompt).toContain("spatial mood");
+    expect(byKey.scene_atmosphere.prompt).toContain("product alone");
+    expect(byKey.detail.prompt).toContain("material close-up");
+    expect(byKey.detail.prompt).not.toContain("wider framing");
+    expect(byKey.detail.referenceImageUrl).toBe("https://cdn.example/style-ref.png");
+    expect(byKey.detail.prompt).toContain("Do not add a person");
+    expect(byKey.detail.prompt).not.toContain(USAGE_WEAR_ON_FEET_EN);
+    expect(byKey.in_use.referenceImageUrl).toBe("https://cdn.example/style-ref.png");
+    expect(byKey.lifestyle.referenceImageUrl).toBe("https://cdn.example/pack-style.png");
+    expect(byKey.multi_angle.prompt).toContain("Single frame only");
+    expect(byKey.multi_angle.prompt.toLowerCase()).toContain("do not collage");
+    expect(byKey.multi_angle.prompt).toContain("on the selected style's shared background and surface");
+    expect(byKey.flatlay.prompt.toLowerCase()).toContain("overhead");
+    expect(byKey.flatlay.prompt).toContain("Do not switch to a different tabletop");
+    expect(byKey.compare.prompt).toContain("side by side");
+    expect(byKey.compare.prompt).toContain("on one shared selected-style background, tabletop, and color tone on both halves");
+    expect(byKey.compare.prompt).toContain("not one white side and one styled side");
+    expect(byKey.compare.prompt).not.toContain("on a clean pale or pure white background");
+    expect(byKey.selling_points.prompt).toContain("two-line title");
+    expect(byKey.selling_points.prompt).toContain("three short selling points");
+    expect(byKey.selling_points.prompt).toContain("Do not paint a bottom bar");
+    expect(byKey.selling_points.prompt).toContain("Do not fall back to a single line under the product");
+    expect(byKey.selling_points.prompt).toContain("not a pure white infinity sweep");
+    expect(byKey.selling_points.prompt).toContain("overlaid later by the system in real type");
+    expect(byKey.selling_points.prompt).not.toContain("selling_points note");
+    const charged = chargeMock.mock.calls.map((call) => call[0] as { imageCount: number; creditAmount?: number });
+    expect(charged).toHaveLength(8);
+    for (const debit of charged) expect(debit.imageCount).toBe(1);
+
+    createPrediction.mockClear();
+    const whiteRes = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      sceneStyle: "white",
+      detailTypes: eight.map((key) => ({ key, prompt: `white ${key}` })),
+    }));
+    expect(whiteRes.status).toBe(200);
+    const whiteCalls = createPrediction.mock.calls.map((call) => (call[0] as { prompt: string }).prompt);
+    const whiteHint = sceneStyleHint(white);
+    expect(whiteCalls).toHaveLength(8);
+    for (const prompt of whiteCalls) {
+      expect(prompt).toContain(whiteHint);
+      expect(prompt.toLowerCase()).toContain("pure white");
+      expect(prompt).not.toContain(NO_SCENE_STYLE_ON_NON_SCENE);
+    }
+    const whiteCompare = whiteCalls.find((prompt) => prompt.includes("Split-screen comparison layout"))!;
+    expect(whiteCompare).toContain("one seamless pure white background shared by both halves");
+    expect(whiteCompare).toContain("not one white side and one styled side");
+    const whiteSelling = whiteCalls.find((prompt) => prompt.includes("two-line title"))!;
+    expect(whiteSelling).toContain("pure white infinity background");
+    expect(whiteSelling).not.toContain("not a pure white infinity sweep");
   });
 });

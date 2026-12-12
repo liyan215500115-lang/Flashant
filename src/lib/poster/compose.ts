@@ -555,6 +555,8 @@ export async function composePoster(
   // in_use with a person, or with a detector that did not load, never falls
   // through to the compact band. No person keeps the normal tree.
   if (!plan && job.shotKey === "in_use" && inUseSkipReason(people)) return null;
+  // 核心卖点 type sits in empty space. A bottom band is not its layout.
+  if (!plan && job.shotKey === "selling_points") throw new Error("poster_overlay_failed");
   if (!plan) {
     plan = compactPlan(job.copy, source, job.market, fallbackReason(attempt, field.search.rects.length));
   }

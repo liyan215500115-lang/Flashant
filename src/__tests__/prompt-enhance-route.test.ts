@@ -130,7 +130,8 @@ describe("prompt enhance route", () => {
     expect(system).not.toContain(STYLE_GUIDANCE.cyberpunk.en);
     expect(user).toContain("Single-frame alternate angle");
     expect(user).toContain("no collage/grid");
-    expect(user).not.toContain("then place it in the selected style");
+    expect(user).toContain("then place it in the selected style");
+    expect(user).toContain(STYLE_GUIDANCE.angles.en);
     expect(user).not.toContain(STYLE_GUIDANCE.scene.en);
     expect(readObjectBuffer).toHaveBeenCalledWith("products/sku.png");
     expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({

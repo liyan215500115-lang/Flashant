@@ -44,7 +44,7 @@ describe("pack detail close-ups", () => {
     expect(plan.mode).toBe("product_macro");
     expect(plan.productImageUrl).toBe(product);
     expect(plan.productImageUrl).not.toBe("");
-    expect(plan.referenceImageUrl).toBeUndefined();
+    expect(plan.referenceImageUrl).toBe(reference);
     expect(plan.promptOverride).toBeUndefined();
     expect(plan.omitCategoryHint).toBe(true);
     expect(PRODUCT_MACRO_LOCK).not.toContain("visible in use (on skin");
@@ -89,7 +89,8 @@ describe("pack detail close-ups", () => {
       expect(plan.productImageUrl, detailKey).toBe(product);
       expect(plan.productImageUrl, detailKey).not.toBe(reference);
       if (detailKey === "detail") {
-        expect(plan.referenceImageUrl, detailKey).toBeUndefined();
+        expect(plan.mode, detailKey).toBe("product_macro");
+        expect(plan.referenceImageUrl, detailKey).toBe(reference);
         expect(plan.promptOverride, detailKey).toBeUndefined();
       } else {
         expect(plan.referenceImageUrl, detailKey).toBe(reference);
@@ -207,7 +208,8 @@ describe("single-color merchandising and compare fidelity", () => {
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("without changing its appearance");
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("keep that lettering exactly as in the source");
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("Do not paint callouts, leader lines, feature labels, slogans, captions, style names, or any marketing typography");
-    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("Leave the bottom caption band empty");
+    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("Do not paint a bottom bar");
+    expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain("overlaid later by the system in real type");
     expect(SELLING_POINTS_UNCHANGED_PRODUCT).toContain('Never render prompt instructions such as "Product in clean style" as visible text.');
   });
 });

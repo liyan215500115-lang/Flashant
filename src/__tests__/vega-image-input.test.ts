@@ -17,6 +17,7 @@ describe("Vega image entries", () => {
     expect(isVegaImageEntry("http://cdn.example/product.jpg")).toBe(true);
     expect(isVegaImageEntry(`data:image/png;base64,${PAYLOAD}`)).toBe(true);
     expect(isVegaImageEntry(PAYLOAD)).toBe(true);
+    expect(isVegaImageEntry("blob:http://localhost/8c1a")).toBe(false);
     expect(isVegaImageEntry("/api/generated-images/shot_1/file")).toBe(false);
     expect(isVegaImageEntry("/products/sku.png")).toBe(false);
     expect(isVegaImageEntry("pub.example.r2.dev/products/sku.png")).toBe(false);
@@ -121,6 +122,29 @@ describe("preparePackReferenceImage", () => {
     expect(result.locator).toBe(prepared);
     expect(result.locator).not.toContain("redact-me");
     expect(result.dropped).toBeUndefined();
+  });
+
+  it("keeps image data and drops a browser blob URL", async () => {
+    const prepare = vi.fn(async (url: string) => url);
+    const dataUrl = `data:image/png;base64,${PAYLOAD}`;
+    const kept = await preparePackReferenceImage({
+      productSourceUrl: PUBLIC_PRODUCT,
+      productImageUrl: SIGNED,
+      referenceImageUrl: dataUrl,
+      prepare,
+    });
+    expect(kept.referenceImageUrl).toBe(dataUrl);
+    expect(kept.dropped).toBeUndefined();
+    expect(kept.locator).toBe("data:image/png;base64,[redacted]");
+    expect(kept.locator).not.toContain(PAYLOAD);
+    const blob = await preparePackReferenceImage({
+      productSourceUrl: PUBLIC_PRODUCT,
+      productImageUrl: SIGNED,
+      referenceImageUrl: "blob:http://localhost/8c1a",
+      prepare,
+    });
+    expect(blob.referenceImageUrl).toBeUndefined();
+    expect(blob.dropped).toBe("illegal_entry");
   });
 
   it("returns nothing when style lock is off", async () => {

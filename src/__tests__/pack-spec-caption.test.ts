@@ -90,6 +90,20 @@ import { refundGenerationDebit } from "@/lib/creem/credits-runtime";
 const PROVIDER_URL = "https://provider.example/vega-or-flux.png";
 const STORED_URL = "https://cdn.example/stored/unit.png";
 const SPEC = "温和保湿";
+const SELLING_LAYOUT = {
+  enabled: false,
+  market: "zh",
+  copy: {
+    series: "HOME",
+    title: "柔软鞋面 室内好走",
+    dek: "轻便不累脚",
+    tags: [
+      { en: "SOFT", cn: "柔软" },
+      { en: "WARM", cn: "保暖" },
+      { en: "LIGHT", cn: "轻便" },
+    ],
+  },
+};
 
 async function productPng(): Promise<Buffer> {
   const swatch = await sharp({
@@ -108,18 +122,25 @@ function allowModeration() {
   }), { status: 200, headers: { "content-type": "application/json" } })));
 }
 
-function sellingShot(extra?: { prompt?: string; specText?: string; baseStyle?: string }) {
+function sellingShot(extra?: { prompt?: string; specText?: string; baseStyle?: string; poster?: unknown }) {
   return {
     userId: "user_1",
     imageProjectId: "proj_1",
     productImageId: "img_1",
     baseStyle: extra?.baseStyle ?? "soft studio light",
+    poster: extra?.poster,
     detailTypes: [{
       key: "selling_points",
       prompt: extra?.prompt ?? "核心卖点 — 请写成大字",
       specText: extra && "specText" in extra ? extra.specText : SPEC,
     }],
   };
+}
+
+async function quietPlate(): Promise<Buffer> {
+  return sharp({
+    create: { width: 640, height: 640, channels: 3, background: { r: 22, g: 18, b: 16 } },
+  }).png().toBuffer();
 }
 
 beforeEach(() => {
@@ -177,10 +198,16 @@ describe("product-showing pack shots", () => {
 });
 
 describe("info-shot spec captions", () => {
-  it("does not send spec text to the model and does not forbid original product lettering", async () => {
+  it("does not send spec text to the model and does not draw one line under the product", async () => {
     storage.enabled = true;
     const res = await generateDetailPack(sellingShot());
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.generated).toEqual([]);
+    expect(json.failed[0].reason).toBe("selling_point_copy_unqualified");
+    expect(json.failed[0].reason).not.toMatch(/poster|叠加海报|layout_missing/);
+    expect(json.failed[0].creditsRefunded).toBe(true);
+    expect(uploadBuffer).not.toHaveBeenCalled();
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain(SPEC);
     expect(prompt).not.toContain("请写成大字");
@@ -188,7 +215,7 @@ describe("info-shot spec captions", () => {
     expect(prompt).not.toContain(BLANKET_TEXT_BAN);
     expect(prompt).toContain(PRESERVE_PRODUCT_LETTERING);
     expect(prompt).not.toContain("85%");
-    expect(prompt).toContain("caption band");
+    expect(prompt).toContain("Do not paint a bottom bar");
     expect(openaiCreate).not.toHaveBeenCalled();
 
     const storedPrompt = String(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.promptUsed);
@@ -201,12 +228,14 @@ describe("info-shot spec captions", () => {
 
   it("keeps original lettering allowed when the user entered no spec text", async () => {
     const res = await generateDetailPack(sellingShot({ prompt: "核心卖点", specText: "" }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.generated).toEqual([]);
+    expect(json.failed[0].reason).toBe("selling_point_copy_unqualified");
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain(BLANKET_TEXT_BAN);
     expect(prompt).toContain("existing brand name");
     expect(prompt).not.toContain("核心卖点");
-    expect(fetchImageBuffer).not.toHaveBeenCalled();
   });
 
   it("does not overlay style boilerplate and still returns a clean product shot", async () => {
@@ -215,42 +244,310 @@ describe("info-shot spec captions", () => {
       specText: "Product in clean style",
       baseStyle: "Product in clean style",
     }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(500);
     const json = await res.json();
-    expect(json.generated).toHaveLength(1);
-    expect(json.failed ?? []).toEqual([]);
-    expect(fetchImageBuffer).not.toHaveBeenCalled();
+    expect(json.generated).toEqual([]);
+    expect(json.failed[0].reason).toBe("selling_point_copy_unqualified");
+    expect(json.failed[0].reason).not.toMatch(/叠加海报/);
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     const cleanStyleBan = 'Never render prompt instructions such as "Product in clean style" as visible text.';
     expect(prompt).toContain(cleanStyleBan);
     expect(prompt.split(cleanStyleBan).join("")).not.toContain("Product in clean style");
     expect(prompt).toContain("Style lock");
-    expect(prompt).toContain("caption band");
+    expect(prompt).toContain("Do not paint a bottom bar");
     expect(prompt.toLowerCase()).toContain("white");
     const storedPrompt = String(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.promptUsed);
     expect(storedPrompt).toContain(cleanStyleBan);
     expect(storedPrompt.split(cleanStyleBan).join("")).not.toContain("Product in clean style");
   });
 
-  it("persists the server-side caption on our storage URL", async () => {
+  const VISION_LAYERS = {
+    series: "开口拖鞋 · 绳纹包边",
+    title1: "宽条纹鞋面，",
+    title2: "开口直接套入。",
+    dek: "细织鞋床，绳纹包边。",
+    points: [
+      { main: "宽幅鞋面", sub: "竖向织纹" },
+      { main: "编织鞋床", sub: "细密纹理" },
+      { main: "绳纹包边", sub: "绕过鞋沿" },
+    ],
+  };
+
+  it("letters the default studio request from vision without the poster switch", async () => {
     storage.enabled = true;
-    const res = await generateDetailPack(sellingShot());
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async () => VISION_LAYERS);
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "", specText: "" }),
+      poster: { enabled: false },
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(200);
+    expect(writer).toHaveBeenCalledTimes(1);
     const json = await res.json();
-    expect(json.generated[0].url).toBe(STORED_URL);
-    expect(json.generated[0].url).not.toBe(PROVIDER_URL);
-    expect(uploadBuffer).toHaveBeenCalled();
+    expect(json.generated).toHaveLength(1);
+    expect(json.posters ?? []).toEqual([]);
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingPointLayers: typeof VISION_LAYERS;
+    };
+    expect(meta.sellingPointLayers.series).toBe(VISION_LAYERS.series);
+    expect(meta.sellingPointLayers.title1).toBe("宽条纹鞋面，");
+    expect(meta.sellingPointLayers.title2).toBe("开口直接套入。");
+    expect(meta.sellingPointLayers.dek).toContain("细织鞋床");
+    expect(meta.sellingPointLayers.points).toHaveLength(3);
     const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
+    const metaImage = await sharp(uploaded).metadata();
+    expect(metaImage.width).toBe(640);
+    expect(metaImage.height).toBe(640);
     const { data, info } = await sharp(uploaded).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const product = data[(40 * info.width + 100) * info.channels];
-    expect(product).toBeGreaterThan(180);
-    let darkBelow = 0;
-    for (let y = 90; y < info.height; y += 1) {
+    let lightTop = 0;
+    let lightBottom = 0;
+    for (let y = 0; y < info.height; y += 2) {
       for (let x = 0; x < info.width; x += 2) {
         const i = (y * info.width + x) * info.channels;
-        if (data[i] < 60 && data[i + 1] < 60 && data[i + 2] < 60) darkBelow += 1;
+        if (!(data[i] > 200 && data[i + 1] > 190 && data[i + 2] > 180)) continue;
+        if (y < info.height * 0.3 && x < info.width * 0.5) lightTop += 1;
+        if (y > info.height * 0.7) lightBottom += 1;
       }
     }
-    expect(darkBelow).toBeGreaterThan(10);
+    expect(lightTop).toBeGreaterThan(10);
+    expect(lightBottom).toBeGreaterThan(10);
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
+    expect(prompt).not.toContain("宽条纹鞋面");
+    expect(prompt).not.toContain("开口直接套入");
+  });
+
+  const ENGLISH_LAYERS = {
+    series: "Open slide",
+    title1: "Wide knit strap,",
+    title2: "Step straight in.",
+    dek: "Woven footbed, cord edge.",
+    points: [
+      { main: "Wide strap", sub: "Vertical knit" },
+      { main: "Woven bed", sub: "Fine texture" },
+      { main: "Cord edge", sub: "Around the sole" },
+    ],
+  };
+
+  it("letters a default studio request in the chosen English target language", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async (request: { language?: string; productTitle?: string }) => {
+      expect(request.language).toBe("en");
+      expect(request.productTitle).toBe("棉拖鞋");
+      return ENGLISH_LAYERS;
+    });
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "", specText: "细织鞋床", baseStyle: "棉拖鞋" }),
+      projectTitle: "棉拖鞋",
+      poster: { enabled: false },
+      targetLanguage: "en",
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(200);
+    expect(writer).toHaveBeenCalledTimes(1);
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingPointLayers: typeof ENGLISH_LAYERS;
+    };
+    expect(meta.sellingPointLayers).toEqual(ENGLISH_LAYERS);
+    const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
+    const { data, info } = await sharp(uploaded).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let light = 0;
+    for (let i = 0; i < data.length; i += info.channels) {
+      if (data[i] > 200 && data[i + 1] > 190 && data[i + 2] > 180) light += 1;
+    }
+    expect(light).toBeGreaterThan(30);
+    expect(String(fluxCreate.mock.calls[0][0].prompt)).not.toContain("Wide knit strap");
+  });
+
+  it("follows German, French, Spanish, Japanese, Korean, and Arabic", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const copies = {
+      de: { series: "Offen", title1: "Breites Band,", title2: "Direkt hinein.", dek: "Gewebtes Bett.", main: "Band", sub: "Gewebe" },
+      fr: { series: "Ouvert", title1: "Bride large,", title2: "Entrée directe.", dek: "Lit tissé.", main: "Bride", sub: "Tissu" },
+      es: { series: "Abierta", title1: "Tira ancha,", title2: "Entrada directa.", dek: "Lecho tejido.", main: "Tira", sub: "Tejido" },
+      ja: { series: "開口", title1: "幅広の紐、", title2: "そのまま入る。", dek: "織りの床。", main: "幅広", sub: "織り" },
+      ko: { series: "개방", title1: "넓은 끈,", title2: "바로 신는다.", dek: "짠 깔창.", main: "끈", sub: "짜임" },
+      ar: { series: "نعل", title1: "شريط عريض", title2: "دخول مباشر", dek: "نسيج ناعم", main: "شريط", sub: "نسيج" },
+    } as const;
+    for (const language of ["de", "fr", "es", "ja", "ko", "ar"] as const) {
+      uploadBuffer.mockClear();
+      vi.mocked(db.generatedImage.create).mockClear();
+      const copy = copies[language];
+      const layers = {
+        series: copy.series,
+        title1: copy.title1,
+        title2: copy.title2,
+        dek: copy.dek,
+        points: [
+          { main: copy.main, sub: copy.sub },
+          { main: copy.series, sub: copy.dek },
+          { main: copy.title2, sub: copy.main },
+        ],
+      };
+      const writer = vi.fn(async (request: { language?: string }) => {
+        expect(request.language).toBe(language);
+        return layers;
+      });
+      const res = await generateDetailPack({
+        ...sellingShot({ prompt: "", specText: "", baseStyle: "棉拖鞋" }),
+        projectTitle: "棉拖鞋",
+        poster: { enabled: false },
+        targetLanguage: language,
+        interfaceLanguage: "zh",
+        sellingPointWriter: writer,
+      });
+      expect(res.status, language).toBe(200);
+      const meta = vi.mocked(db.generatedImage.create).mock.calls.at(-1)?.[0].data.generationMeta as {
+        sellingPointLayers: typeof layers;
+      };
+      expect(meta.sellingPointLayers.title1, language).toBe(copy.title1);
+      expect(uploadBuffer, language).toHaveBeenCalled();
+    }
+  });
+
+  it("defaults to English when no target language and no interface language are selected", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async (request: { language?: string }) => {
+      expect(request.language).toBe("en");
+      return ENGLISH_LAYERS;
+    });
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "核心卖点", specText: "细织鞋床", baseStyle: "棉拖鞋" }),
+      projectTitle: "棉拖鞋",
+      poster: { enabled: false },
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(200);
+    expect(writer).toHaveBeenCalledTimes(1);
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingPointLayers: typeof ENGLISH_LAYERS;
+    };
+    expect(meta.sellingPointLayers.title2).toBe("Step straight in.");
+  });
+
+  it("uses the interface language when the customer did not choose a target language", async () => {
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async (request: { language?: string }) => {
+      expect(request.language).toBe("ja");
+      return null;
+    });
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "" }),
+      interfaceLanguage: "ja",
+      sellingPointWriter: writer,
+    });
+    expect(writer).toHaveBeenCalledTimes(2);
+    expect(res.status).toBe(500);
+  });
+
+  it("keeps poster text the customer already wrote and does not translate it", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async () => ENGLISH_LAYERS);
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "", poster: SELLING_LAYOUT }),
+      targetLanguage: "en",
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(200);
+    expect(writer).not.toHaveBeenCalled();
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingPointLayers: { title1: string; title2: string; series: string };
+    };
+    expect(`${meta.sellingPointLayers.title1}${meta.sellingPointLayers.title2}`).toContain("柔软鞋面");
+    expect(meta.sellingPointLayers.series).toBe("HOME");
+  });
+
+  it("does not deliver a plate when a glyph is missing", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async () => ({
+      ...ENGLISH_LAYERS,
+      title1: "Missing \uE000",
+    }));
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "" }),
+      targetLanguage: "en",
+      poster: { enabled: false },
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.generated).toEqual([]);
+    expect(json.failed[0].reason).toBe("caption_glyphs_missing");
+    expect(uploadBuffer).not.toHaveBeenCalled();
+  });
+
+  it("gives spec text to vision as a basis instead of drawing that one line", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async (request: { basis?: string }) => {
+      expect(request.basis).toContain("细织鞋床");
+      return VISION_LAYERS;
+    });
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "细织鞋床" }),
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(200);
+    expect(writer).toHaveBeenCalledTimes(1);
+    expect(String(fluxCreate.mock.calls[0][0].prompt)).not.toContain("细织鞋床");
+  });
+
+  it("retries vision once and does not keep an unlettered plate", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async () => null);
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "" }),
+      poster: { enabled: false },
+      sellingPointWriter: writer,
+    });
+    expect(writer).toHaveBeenCalledTimes(2);
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.generated).toEqual([]);
+    expect(json.failed[0].reason).toBe("selling_point_copy_unqualified");
+    expect(json.failed[0].creditsRefunded).toBe(true);
+    expect(json.failed[0].reason).not.toMatch(/叠加海报|poster switch|layout_missing/);
+    expect(uploadBuffer).not.toHaveBeenCalled();
+  });
+
+  it("draws the accepted selling-point layout without the poster switch and keeps the frame", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.generated[0].url).toBe(STORED_URL);
+    expect(json.failed ?? []).toEqual([]);
+    expect(json.posters ?? []).toEqual([]);
+    const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
+    const before = await sharp(await quietPlate()).metadata();
+    const after = await sharp(uploaded).metadata();
+    expect(after.width).toBe(before.width);
+    expect(after.height).toBe(before.height);
+    const { data, info } = await sharp(uploaded).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let light = 0;
+    let lightTopLeft = 0;
+    for (let y = 0; y < info.height; y += 1) {
+      for (let x = 0; x < info.width; x += 2) {
+        const i = (y * info.width + x) * info.channels;
+        const ink = data[i] > 200 && data[i + 1] > 190 && data[i + 2] > 180;
+        if (!ink) continue;
+        light += 1;
+        if (x < info.width * 0.45 && y < info.height * 0.45) lightTopLeft += 1;
+      }
+    }
+    expect(light).toBeGreaterThan(40);
+    expect(lightTopLeft).toBeGreaterThan(10);
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
+    expect(prompt).not.toContain("HOME");
+    expect(prompt).not.toContain("柔软鞋面");
+    expect(prompt).not.toContain("SOFT");
     const updates = vi.mocked(db.generatedImage.update).mock.calls.map((call) => call[0].data);
     expect(updates.some((row) => row.url === STORED_URL && row.s3Key === "generated/unit.png")).toBe(true);
     expect(updates.some((row) => row.status === "SUCCEEDED" && row.url === STORED_URL)).toBe(true);
@@ -258,11 +555,12 @@ describe("info-shot spec captions", () => {
 
   it("retries a failed transfer and then stores our URL", async () => {
     storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
     uploadBuffer
       .mockRejectedValueOnce(new Error("COS timeout"))
       .mockRejectedValueOnce(new Error("COS timeout"))
       .mockResolvedValueOnce({ s3Key: "generated/unit.png", publicUrl: STORED_URL });
-    const res = await generateDetailPack(sellingShot());
+    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
     const json = await res.json();
     expect(uploadBuffer).toHaveBeenCalledTimes(3);
     expect(json.generated[0].url).toBe(STORED_URL);
@@ -272,7 +570,7 @@ describe("info-shot spec captions", () => {
   it("does not treat an overlay failure as a successful uncaptioned image", async () => {
     storage.enabled = true;
     fetchImageBuffer.mockRejectedValue(new Error("COS timeout"));
-    const res = await generateDetailPack(sellingShot());
+    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
     expect(res.status).toBe(500);
     const json = await res.json();
     expect(json.generated).toEqual([]);
@@ -289,8 +587,9 @@ describe("info-shot spec captions", () => {
 
   it("does not keep a success when the caption cannot be stored", async () => {
     storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
     uploadBuffer.mockRejectedValue(new Error("storage down"));
-    const res = await generateDetailPack(sellingShot());
+    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
     expect(res.status).toBe(500);
     const json = await res.json();
     expect(json.generated).toEqual([]);
