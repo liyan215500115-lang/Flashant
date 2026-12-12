@@ -51,7 +51,9 @@ import {
   NO_SOURCE_WATERMARK,
   NO_UNSEEN_STRUCTURE,
   packShotTemplatePatch,
+  FEET_PORTRAIT_LOCK,
   packStyleLocked,
+  personLockEnabled,
   planPackShot,
   PORTRAIT_REFERENCE_LOCK,
   PRODUCT_MACRO_LOCK,
@@ -70,8 +72,10 @@ import {
   sceneStyleStaticFragments,
   stripStyleEssays,
 } from "@/lib/generate/scene-style";
+import { frameContainsPerson } from "@/lib/generate/portrait-frame";
 import {
   classifyUsageMode,
+  lifestyleUsageInsert,
   stripInUseWearOnEarsBlockers,
   usageInsert,
   usageInsertFragments,
@@ -413,6 +417,7 @@ function generationStaticFragments(): string[] {
     LIFESTYLE_DISTINCT_COMPOSITION,
     ATMOSPHERE_DISTINCT_COMPOSITION,
     PORTRAIT_REFERENCE_LOCK,
+    FEET_PORTRAIT_LOCK,
     ...sceneStyleStaticFragments(),
   );
   return fragments;
@@ -483,18 +488,21 @@ function assemblePackPrompt(
   const sceneStyled = scene && Boolean(selectedStyle);
   // Info shots are a clean product photo. Spec text is composited afterwards.
   // Non-scene shots drop the left-style essay. Scene shots keep only the short hint.
-  const usageMode = dt.key === "in_use"
+  const usageMode = dt.key === "in_use" || dt.key === "lifestyle"
     ? classifyUsageMode({
       category: input.category,
       texts: [input.projectTitle, input.baseStyle, supplied, specText],
     })
     : null;
-  const wearOnEars = usageMode === "wear_on_ears";
+  const earsInUse = dt.key === "in_use" && usageMode === "wear_on_ears";
+  const earsLifestyle = dt.key === "lifestyle" && usageMode === "wear_on_ears";
+  const feetShot = (dt.key === "in_use" || dt.key === "lifestyle") && usageMode === "wear_on_feet";
+  const wearOnEars = earsInUse;
   // The left prompt often says the case must stay identical and only the setting may change.
-  // That sentence is what makes a manual in-use shot match scene_atmosphere.
+  // That sentence is what makes an earbuds shot match a charging-case still life.
   const userPrompt = infoShot
     ? ""
-    : wearOnEars
+    : earsInUse || earsLifestyle
       ? stripInUseWearOnEarsBlockers(supplied)
       : stripStyleEssays(supplied);
   const copy = [input.projectTitle, input.baseStyle, supplied, specText].filter(Boolean).join("\n");
@@ -507,11 +515,13 @@ function assemblePackPrompt(
     ? ` ${catProfile.compositionHint}.`
     : "";
   const wantsTextOnImage = !infoShot && /(write|text|label|overlay|render.*word|render.*text|add.*text|写|字|标注|文字|打上|印上|加上字|显示文字)/i.test(userPrompt);
-  const usage = usageMode ? usageInsert(usageMode, input.category, "en") : "";
+  const usage = dt.key === "lifestyle"
+    ? (usageMode ? lifestyleUsageInsert(usageMode) : "")
+    : (usageMode ? usageInsert(usageMode, input.category, "en") : "");
   const identityReference = plan.referenceImageUrl || input.referenceImageUrl;
   // "Same face as the reference" with a case photo tells the model not to add a person.
-  const blockCaseIdentity = wearOnEars && !input.lockPortrait;
-  const identityLock = !blockCaseIdentity && identityReference && !wantsTextOnImage && plan.mode !== "product_macro" && dt.key !== "multi_angle"
+  const blockCaseIdentity = (earsInUse || earsLifestyle) && !input.lockPortrait;
+  const identityLock = !blockCaseIdentity && !(feetShot && input.lockPortrait) && identityReference && !wantsTextOnImage && plan.mode !== "product_macro" && dt.key !== "multi_angle"
     ? " Keep any person visually identical to the reference image — same face, same body, same clothing."
     : "";
   const preserveLettering = infoShot || shotPreservesProductLettering(dt.key);
@@ -580,6 +590,8 @@ export async function generateDetailPack(input: {
   baseStyle?: string;
   referenceImageUrl?: string;
   referenceHasPerson?: boolean;
+  /** Omitted or true keeps one person across the pack. Only false opts out. */
+  lockPerson?: boolean;
   seed?: number;
   category?: string;
   /** Left-side style key. Does not turn style lock on. */
@@ -801,15 +813,12 @@ export async function generateDetailPack(input: {
   const unsettled = new Map<string, DebitHold>();
   const packRows: Array<{ id: string; generationMeta: Record<string, unknown> }> = [];
   let vegaModelVersion: string | undefined;
-  const styleLocked = packStyleLocked({
-    baseStyle: input.baseStyle,
-    referenceImageUrl: input.referenceImageUrl,
-  });
-  /** Face already known from style lock, or filled when the portrait anchor image lands. */
-  let portraitUrl = styleLocked && input.referenceHasPerson
+  const personLocked = personLockEnabled(input.lockPerson);
+  /** A supplied face, or the first generated frame in this pack that actually contains a person. */
+  let portraitUrl = personLocked && input.referenceHasPerson
     ? referenceForPack
     : undefined;
-  /** First people shot that can establish the face for later shots in this pack. */
+  /** Candidate shot whose result may become the portrait. Cleared when that frame has no person. */
   let anchorKey: string | undefined;
 
   function shotContext(shot: { prompt: string }) {
@@ -834,7 +843,7 @@ export async function generateDetailPack(input: {
 
   function planShot(shot: { key: string; prompt: string; specText: string }) {
     const people = shotPeople(shot);
-    const usePortrait = Boolean(styleLocked && people && portraitUrl);
+    const usePortrait = Boolean(personLocked && people && portraitUrl);
     const plan = planPackShot({
       detailKey: shot.key,
       category: input.category,
@@ -1024,10 +1033,19 @@ export async function generateDetailPack(input: {
     }
   }
 
-  async function storeSuccess(attempt: Attempt, providerUrl: string) {
-    if (!portraitUrl && anchorKey && attempt.key === anchorKey && providerUrl) {
+  async function rememberPortrait(attempt: Attempt, providerUrl: string) {
+    if (!personLocked || portraitUrl || !anchorKey || attempt.key !== anchorKey || !providerUrl) return;
+    const hasPerson = await frameContainsPerson(providerUrl);
+    if (hasPerson) {
       portraitUrl = providerUrl;
+      return;
     }
+    // A case or empty frame is not a face. The next person shot may establish one.
+    anchorKey = undefined;
+  }
+
+  async function storeSuccess(attempt: Attempt, providerUrl: string) {
+    await rememberPortrait(attempt, providerUrl);
     const posterJob = parsePosterJob(input.poster, attempt.key);
     const spec = posterJob ? "" : (isInfoShot(attempt.key) ? captionSpecText(attempt.specText) : "");
     let captioned: Buffer | undefined;
@@ -1224,10 +1242,10 @@ export async function generateDetailPack(input: {
     for (let index = 0; index < shots.length; index += 1) {
       const shot = shots[index];
       const people = shotPeople(shot);
-      if (styleLocked && people && shot.key !== anchorKey && !portraitUrl && anchorInflight) {
+      if (personLocked && people && shot.key !== anchorKey && !portraitUrl && anchorInflight) {
         await waitForAnchorPortrait();
       }
-      if (styleLocked && !portraitUrl && !anchorKey && people && isPortraitAnchor(shot.key)) {
+      if (personLocked && !portraitUrl && !anchorKey && people && isPortraitAnchor(shot.key)) {
         anchorKey = shot.key;
       }
       const planned = planShot(shot);
@@ -1497,6 +1515,7 @@ export async function POST(req: Request) {
     baseStyle,
     referenceImageUrl,
     referenceHasPerson,
+    lockPerson,
     seed,
     category, // product category for template matching
     sceneStyle,
@@ -1521,6 +1540,7 @@ export async function POST(req: Request) {
       referenceImageUrl,
       sceneStyle: typeof sceneStyle === "string" ? sceneStyle : undefined,
       referenceHasPerson: typeof referenceHasPerson === "boolean" ? referenceHasPerson : undefined,
+      lockPerson: typeof lockPerson === "boolean" ? lockPerson : undefined,
       seed: typeof seed === "number" ? seed : undefined,
       category: typeof category === "string" ? category : undefined,
       projectTitle,

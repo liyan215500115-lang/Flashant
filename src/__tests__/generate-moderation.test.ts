@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BEAUTY_DARK_SURFACE_GUARD } from "@/lib/ai/constants";
 import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
 
-const { authMock, dbMock, chargeMock, refundMock, getProviderMock, createPrediction, getPrediction, signedUrl } = vi.hoisted(() => {
+const { authMock, dbMock, chargeMock, refundMock, getProviderMock, createPrediction, getPrediction, signedUrl, frameContainsPerson } = vi.hoisted(() => {
   const createPrediction = vi.fn();
   const getPrediction = vi.fn();
   return {
     createPrediction,
     getPrediction,
+    frameContainsPerson: vi.fn(async () => true),
     authMock: vi.fn(),
     chargeMock: vi.fn(),
     refundMock: vi.fn(),
@@ -44,6 +45,9 @@ vi.mock("@/lib/overlay-logo", () => ({
   overlayLogo: vi.fn(),
   fetchImageBuffer: vi.fn(),
 }));
+vi.mock("@/lib/generate/portrait-frame", () => ({
+  frameContainsPerson,
+}));
 vi.mock("@/lib/server-t", () => ({ serverT: vi.fn(async (key: string) => key) }));
 
 import { generateDetailPack, maxDuration, POST as generatePost } from "@/app/api/generate/route";
@@ -66,6 +70,7 @@ import {
   NO_INVENTED_ACCESSORIES,
   NO_SOURCE_WATERMARK,
   NO_UNSEEN_STRUCTURE,
+  FEET_PORTRAIT_LOCK,
   PORTRAIT_REFERENCE_LOCK,
   SELLING_POINTS_UNCHANGED_PRODUCT,
   SINGLE_COLOR_MERCHANDISING,
@@ -78,6 +83,8 @@ import {
   USAGE_APPLY_ON_SKIN_EN,
   USAGE_ELECTRONICS_OTHER_EN,
   USAGE_HOLD_IN_HAND_EN,
+  LIFESTYLE_WEAR_ON_EARS_EN,
+  LIFESTYLE_WEAR_ON_FEET_EN,
   USAGE_WEAR_ON_EARS_EN,
   USAGE_WEAR_ON_FEET_EN,
   WEAR_ON_EARS_CASE_ONLY_BAN,
@@ -104,6 +111,7 @@ function post(url: string, body: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  frameContainsPerson.mockResolvedValue(true);
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("CREEM_MODERATION", "enforce");
   vi.stubEnv("CREEM_API_KEY", "creem_test_unit");
@@ -1377,5 +1385,200 @@ describe("POST /api/generate pack shots", () => {
       expect(prompt, item.category).not.toContain(WEAR_ON_EARS_CASE_ONLY_BAN);
       expect(prompt, item.category).not.toContain("worn on a real person's ears");
     }
+  });
+
+  it("locks one person by default and gives earbuds lifestyle that portrait", async () => {
+    fetchMock.mockImplementation(async () => moderationResponse("allow", 200, `mod_same_person_${Math.random()}`));
+    chargePerImage();
+    createPrediction.mockImplementation(async (input: { prompt: string }) => {
+      const key = input.prompt.includes(LIFESTYLE_WEAR_ON_EARS_EN)
+        ? "lifestyle"
+        : input.prompt.includes(WEAR_ON_EARS_CASE_ONLY_BAN)
+          ? "in_use"
+          : input.prompt.includes(ATMOSPHERE_DISTINCT_COMPOSITION)
+            ? "scene_atmosphere"
+            : "still";
+      return {
+        predictionId: `pred_${key}`,
+        status: "succeeded",
+        outputs: [{ url: `https://cdn.example/${key}.png` }],
+      };
+    });
+
+    const res = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      category: "electronics",
+      title: "蓝牙耳机",
+      detailTypes: [
+        { key: "in_use", prompt: "using them" },
+        { key: "lifestyle", prompt: "a different place" },
+        { key: "scene_atmosphere", prompt: "quiet space" },
+        { key: "detail", prompt: "mesh macro" },
+        { key: "multi_angle", prompt: "case angles" },
+        { key: "flatlay", prompt: "overhead" },
+        { key: "selling_points", prompt: "core selling points" },
+        { key: "compare", prompt: "effect comparison" },
+      ],
+    }));
+    expect(res.status).toBe(200);
+    const calls = createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      referenceImageUrl?: string;
+    });
+    const inUse = calls.find((call) => call.prompt.includes(WEAR_ON_EARS_CASE_ONLY_BAN));
+    const lifestyle = calls.find((call) => call.prompt.includes(LIFESTYLE_WEAR_ON_EARS_EN));
+    const atmosphere = calls.find((call) => call.prompt.includes("quiet space"));
+    expect(inUse?.prompt).toContain("must be worn on a real person's ears");
+    expect(inUse?.prompt).not.toContain("same face, same body, same clothing");
+    expect(inUse?.referenceImageUrl).toBeUndefined();
+    expect(lifestyle?.referenceImageUrl).toBe("https://cdn.example/in_use.png");
+    expect(lifestyle?.prompt).toContain(PORTRAIT_REFERENCE_LOCK);
+    expect(lifestyle?.prompt).toContain(LIFESTYLE_DISTINCT_COMPOSITION);
+    expect(lifestyle?.prompt).toContain("street");
+    expect(lifestyle?.prompt).toContain("cafe");
+    expect(lifestyle?.prompt).not.toContain("Lone product hero");
+    expect(lifestyle?.prompt).not.toContain(WEAR_ON_EARS_CASE_ONLY_BAN);
+    expect(atmosphere?.prompt).toContain(ATMOSPHERE_DISTINCT_COMPOSITION);
+    expect(atmosphere?.prompt).toContain("Lone product hero");
+    expect(atmosphere?.prompt).not.toContain(LIFESTYLE_WEAR_ON_EARS_EN);
+    expect(atmosphere?.referenceImageUrl).not.toBe("https://cdn.example/in_use.png");
+    for (const needle of ["mesh macro", "case angles", "overhead", "caption band", "Split-screen comparison layout"]) {
+      const still = calls.find((call) => call.prompt.includes(needle));
+      expect(still?.prompt, needle).toBeTruthy();
+      expect(still?.prompt, needle).not.toContain(PORTRAIT_REFERENCE_LOCK);
+      expect(still?.prompt, needle).not.toContain(LIFESTYLE_WEAR_ON_EARS_EN);
+      expect(still?.prompt, needle).not.toContain("Person required.");
+      expect(still?.referenceImageUrl, needle).not.toBe("https://cdn.example/in_use.png");
+    }
+  });
+
+  it("does not use an anchor frame with no person as the portrait reference", async () => {
+    frameContainsPerson.mockResolvedValue(false);
+    fetchMock.mockImplementation(async () => moderationResponse("allow", 200, "mod_empty_anchor"));
+    chargePerImage();
+    createPrediction.mockImplementation(async (input: { prompt: string }) => {
+      const key = input.prompt.includes(LIFESTYLE_WEAR_ON_EARS_EN) ? "lifestyle" : "in_use";
+      return {
+        predictionId: `pred_${key}`,
+        status: "succeeded",
+        outputs: [{ url: `https://cdn.example/${key}-empty.png` }],
+      };
+    });
+
+    const res = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      category: "electronics",
+      title: "蓝牙耳机",
+      detailTypes: [
+        { key: "in_use", prompt: "using them" },
+        { key: "lifestyle", prompt: "a different place" },
+      ],
+    }));
+    expect(res.status).toBe(200);
+    const calls = createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      referenceImageUrl?: string;
+    });
+    const lifestyle = calls.find((call) => call.prompt.includes(LIFESTYLE_WEAR_ON_EARS_EN));
+    expect(frameContainsPerson).toHaveBeenCalledWith("https://cdn.example/in_use-empty.png");
+    expect(lifestyle?.referenceImageUrl).not.toBe("https://cdn.example/in_use-empty.png");
+    expect(lifestyle?.referenceImageUrl).toBeUndefined();
+    expect(lifestyle?.prompt).toContain("Person required.");
+    expect(lifestyle?.prompt).not.toContain(PORTRAIT_REFERENCE_LOCK);
+    expect(lifestyle?.prompt).not.toContain("same face, same body, same clothing");
+  });
+
+  it("still chains a later person shot when style lock was not checked", async () => {
+    fetchMock.mockImplementation(async () => moderationResponse("allow", 200, "mod_default_lock"));
+    chargePerImage();
+    createPrediction.mockImplementation(async (input: { prompt: string }) => {
+      const key = input.prompt.includes("worn outdoors") ? "in_use" : "color_variants";
+      return {
+        predictionId: `pred_${key}`,
+        status: "succeeded",
+        outputs: [{ url: `https://cdn.example/${key}-default.png` }],
+      };
+    });
+
+    const locked = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      category: "fashion",
+      detailTypes: [
+        { key: "in_use", prompt: "gold earrings worn outdoors" },
+        { key: "color_variants", prompt: "gold earrings colors" },
+      ],
+    }));
+    expect(locked.status).toBe(200);
+    const lockedCalls = createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      referenceImageUrl?: string;
+    });
+    const colors = lockedCalls.find((call) => call.prompt.includes("gold earrings colors"));
+    expect(colors?.referenceImageUrl).toBe("https://cdn.example/in_use-default.png");
+    expect(colors?.prompt).toContain(PORTRAIT_REFERENCE_LOCK);
+
+    createPrediction.mockClear();
+    const optedOut = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      category: "fashion",
+      lockPerson: false,
+      detailTypes: [
+        { key: "in_use", prompt: "gold earrings worn outdoors" },
+        { key: "color_variants", prompt: "gold earrings colors" },
+      ],
+    }));
+    expect(optedOut.status).toBe(200);
+    const openCalls = createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      referenceImageUrl?: string;
+    });
+    const openColors = openCalls.find((call) => call.prompt.includes("gold earrings colors"));
+    expect(openColors?.referenceImageUrl).toBeUndefined();
+    expect(openColors?.prompt).not.toContain(PORTRAIT_REFERENCE_LOCK);
+  });
+
+  it("keeps the same feet, skin tone, and pants on a later footwear shot", async () => {
+    fetchMock.mockImplementation(async () => moderationResponse("allow", 200, "mod_feet"));
+    chargePerImage();
+    createPrediction.mockImplementation(async (input: { prompt: string }) => {
+      const key = input.prompt.includes(LIFESTYLE_WEAR_ON_FEET_EN) ? "lifestyle" : "in_use";
+      return {
+        predictionId: `pred_${key}`,
+        status: "succeeded",
+        outputs: [{ url: `https://cdn.example/${key}-feet.png` }],
+      };
+    });
+
+    const res = await generatePost(post("http://localhost/api/generate", {
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      category: "fashion",
+      title: "棉拖鞋",
+      detailTypes: [
+        { key: "in_use", prompt: "walking" },
+        { key: "lifestyle", prompt: "a wider hallway" },
+        { key: "detail", prompt: "sole texture" },
+      ],
+    }));
+    expect(res.status).toBe(200);
+    const calls = createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      referenceImageUrl?: string;
+    });
+    const lifestyle = calls.find((call) => call.prompt.includes(LIFESTYLE_WEAR_ON_FEET_EN));
+    const detail = calls.find((call) => call.prompt.includes("sole texture"));
+    expect(lifestyle?.referenceImageUrl).toBe("https://cdn.example/in_use-feet.png");
+    expect(lifestyle?.prompt).toContain(FEET_PORTRAIT_LOCK);
+    expect(lifestyle?.prompt).toContain("same feet");
+    expect(lifestyle?.prompt).toContain("same skin tone");
+    expect(lifestyle?.prompt).toContain("same pants");
+    expect(lifestyle?.prompt).not.toContain(PORTRAIT_REFERENCE_LOCK);
+    expect(lifestyle?.prompt).not.toContain("same face, same body, same clothing");
+    expect(detail?.referenceImageUrl).not.toBe("https://cdn.example/in_use-feet.png");
+    expect(detail?.prompt).not.toContain(FEET_PORTRAIT_LOCK);
   });
 });

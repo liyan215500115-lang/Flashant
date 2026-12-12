@@ -14,6 +14,9 @@ type ShotRequest = { key: string; prompt: string; specText?: string };
 type GenerateBody = {
   detailTypes: ShotRequest[];
   baseStyle?: string;
+  lockPerson?: boolean;
+  referenceImageUrl?: string;
+  seed?: number;
 };
 
 describe("info-shot spec copy", () => {
@@ -179,12 +182,6 @@ describe("info-shot spec copy", () => {
     expect(container?.textContent).toContain("选填：补充画面细调（可不填）");
     expect(container?.textContent).toContain("选填：叠在图上的规格字（可不填）");
 
-    const lock = container?.querySelector('input[type="checkbox"]');
-    if (!(lock instanceof HTMLInputElement)) throw new Error("style lock missing");
-    await act(async () => {
-      lock.click();
-    });
-
     const body = await generate();
     const selling = body.detailTypes.find((shot) => shot.key === "selling_points");
     expect(selling?.specText).toBeUndefined();
@@ -198,7 +195,8 @@ describe("info-shot spec copy", () => {
     const lifestyle = body.detailTypes.find((shot) => shot.key === "lifestyle");
     expect(lifestyle?.prompt).toContain(BOILERPLATE);
     expect(lifestyle?.specText).toBeUndefined();
-    expect(body.baseStyle).toBe(BOILERPLATE);
+    expect(body.baseStyle).toBeUndefined();
+    expect(body.lockPerson).toBe(true);
     expect(JSON.stringify(body.detailTypes)).not.toContain('"specText":"Product in clean style"');
   });
 
@@ -212,12 +210,6 @@ describe("info-shot spec copy", () => {
     await clickType("场景氛围");
     expect(noteInput("场景氛围").value).toBe("蓝牙降噪");
 
-    const lock = container?.querySelector('input[type="checkbox"]');
-    if (!(lock instanceof HTMLInputElement)) throw new Error("style lock missing");
-    await act(async () => {
-      lock.click();
-    });
-
     const body = await generate();
     const selling = body.detailTypes.find((shot) => shot.key === "selling_points");
     expect(selling?.specText).toBeUndefined();
@@ -225,7 +217,8 @@ describe("info-shot spec copy", () => {
     const lifestyle = body.detailTypes.find((shot) => shot.key === "lifestyle");
     expect(lifestyle?.prompt).toContain("蓝牙降噪");
     expect(lifestyle?.specText).toBeUndefined();
-    expect(body.baseStyle).toBe("蓝牙降噪");
+    expect(body.baseStyle).toBeUndefined();
+    expect(body.lockPerson).toBe(true);
   });
 
   it("still sends spec text the user typed, including when it matches the left prompt", async () => {
@@ -248,6 +241,79 @@ describe("info-shot spec copy", () => {
       }
     }
     expect(body.detailTypes.find((shot) => shot.key === "lifestyle")?.prompt).toContain(BOILERPLATE);
+    expect(body.baseStyle).toBeUndefined();
+    expect(body.lockPerson).toBe(true);
+    expect(body.referenceImageUrl).toBeUndefined();
+    expect(body.seed).toBeUndefined();
+  });
+
+  function lockInput(): HTMLInputElement {
+    const lock = [...(container?.querySelectorAll("label") ?? [])].find((item) =>
+      item.textContent?.includes("锁定产品与人物一致"),
+    )?.querySelector("input");
+    if (!(lock instanceof HTMLInputElement)) throw new Error("style lock missing");
+    return lock;
+  }
+
+  it("restores person lock for an old unchecked draft without turning style lock on", async () => {
+    localStorage.setItem("flashant.studioPack.v1:proj-old-lock", JSON.stringify({
+      selected: ["selling_points", "lifestyle", "detail"],
+      category: "",
+      lockStyle: false,
+      perTypeDesc: {},
+      open: true,
+    }));
+    await render(
+      <I18nProvider locale="zh" messages={zh}>
+        <StudioDetailPanel
+          projectId="proj-old-lock"
+          productImageId="img-1"
+          basePrompt="蓝牙降噪"
+          referenceImageUrl="https://cdn.example/style.jpg"
+        />
+      </I18nProvider>,
+    );
+    expect(lockInput().checked).toBe(true);
+    const body = await generate();
+    expect(body.lockPerson).toBe(true);
+    expect(body.baseStyle).toBeUndefined();
+    expect(body.referenceImageUrl).toBeUndefined();
+    expect(body.seed).toBeUndefined();
+  });
+
+  it("keeps an explicit person-lock opt-out off after reload", async () => {
+    await render(panel("蓝牙降噪", "proj-opt-out"));
+    await openPack();
+    expect(lockInput().checked).toBe(true);
+    await act(async () => {
+      lockInput().click();
+    });
+    const optedOut = await generate();
+    expect(optedOut.lockPerson).toBe(false);
+    expect(optedOut.baseStyle).toBeUndefined();
+
+    act(() => {
+      root?.unmount();
+    });
+    fetchMock.mockClear();
+    root = createRoot(container!);
+    await render(panel("蓝牙降噪", "proj-opt-out"));
+    expect(lockInput().checked).toBe(false);
+    const reloaded = await generate();
+    expect(reloaded.lockPerson).toBe(false);
+    expect(reloaded.baseStyle).toBeUndefined();
+    expect(reloaded.seed).toBeUndefined();
+  });
+
+  it("sends an explicit person-lock opt-out when the checkbox is cleared", async () => {
+    await render(panel("蓝牙降噪"));
+    await openPack();
+    expect(lockInput().checked).toBe(true);
+    await act(async () => {
+      lockInput().click();
+    });
+    const body = await generate();
+    expect(body.lockPerson).toBe(false);
     expect(body.baseStyle).toBeUndefined();
   });
 
