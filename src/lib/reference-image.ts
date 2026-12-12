@@ -2,6 +2,7 @@ import "server-only";
 
 import sharp from "sharp";
 import { uploadBuffer, hasS3Config, getSignedGetUrl } from "@/lib/s3";
+import { bufferFromDataUrl, jpegDataUrl, shrinkReferenceBytes } from "@/lib/reference-shrink";
 
 /**
  * Download a product/reference image, downscale it to ≤1024px on the long edge,
@@ -21,7 +22,20 @@ export async function prepareReferenceImage(
   originalUrl: string,
   maxEdge = 1024
 ): Promise<string> {
-  // Only http(s) URLs can be compressed; data: URLs and local paths pass through.
+  // A browser upload arrives as image data. Shrink it before the model sees it,
+  // and store a URL when object storage is configured.
+  if (originalUrl.startsWith("data:")) {
+    const raw = bufferFromDataUrl(originalUrl);
+    if (!raw) return originalUrl;
+    try {
+      const shrunk = await shrinkReferenceBytes(raw, maxEdge);
+      if (!hasS3Config()) return jpegDataUrl(shrunk.buffer);
+      const r2 = await uploadBuffer(shrunk.buffer, "image/jpeg", "products-compressed/");
+      return await getSignedGetUrl(r2.s3Key, 3600);
+    } catch {
+      return originalUrl;
+    }
+  }
   if (!originalUrl.startsWith("http")) return originalUrl;
 
   try {

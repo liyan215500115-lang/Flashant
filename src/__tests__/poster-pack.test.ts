@@ -137,7 +137,7 @@ describe("poster versions stay beside the unlettered pack", () => {
   it("keeps the unlettered original and stores a separate poster without a second model run", async () => {
     const source = await productPng();
     const before = await sharp(source).metadata();
-    const res = await generateDetailPack(posterInput("selling_points"));
+    const res = await generateDetailPack(posterInput("lifestyle"));
     const json = await res.json();
     expect(res.status).toBe(200);
     expect(fluxCreate).toHaveBeenCalledTimes(1);
@@ -214,8 +214,9 @@ describe("poster versions stay beside the unlettered pack", () => {
       detailTypes: [{ key: "selling_points", prompt: "", specText: "" }],
     });
     const emptyJson = await empty.json();
-    expect(emptyJson.generated).toHaveLength(1);
-    expect(emptyJson.posters).toEqual([]);
+    expect(emptyJson.generated).toEqual([]);
+    expect(emptyJson.failed[0].reason).toBe("selling_point_copy_unqualified");
+    expect(emptyJson.posters ?? []).toEqual([]);
     expect(openaiCreate).not.toHaveBeenCalled();
     expect(String(fluxCreate.mock.calls.at(-1)?.[0].prompt)).not.toContain(TITLE);
   });

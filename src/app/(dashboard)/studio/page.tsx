@@ -483,6 +483,9 @@ export default function StudioPage() {
               productName={productName}
               sceneStyle={activeStyle || undefined}
               referenceImageUrl={latestImage?.url || selectedImage.originalUrl}
+              styleReferenceUrl={styleReferenceUrl}
+              targetLanguage={targetPlatform ? targetLanguage : undefined}
+              interfaceLanguage={locale}
               referenceHasPerson={
                 activeStyle === "in_use" ||
                 /模特|人物|人脸|面部|手部|皮肤|佩戴|穿着|涂抹|person|people|model|face|wearing|worn/i.test(
@@ -510,7 +513,7 @@ export default function StudioPage() {
 
           {latestImage && projectId && (
             <Link
-              href={`/projects/${projectId}${styleReferenceUrl ? `?styleRef=${encodeURIComponent(styleReferenceUrl)}&styleSeed=${Math.abs(hashStr(projectId)) % 100000}&lockStyle=1` : ""}`}
+              href={`/projects/${projectId}${styleReferenceUrl && /^https?:\/\//i.test(styleReferenceUrl) ? `?styleRef=${encodeURIComponent(styleReferenceUrl)}&styleSeed=${Math.abs(hashStr(projectId)) % 100000}&lockStyle=1` : ""}`}
               className="flex items-center justify-center gap-2 w-full rounded-xl bg-brand-50 py-3 text-sm font-medium text-brand-700 hover:bg-brand-100 transition-colors cursor-pointer">
               <FolderOpen size={16} />
               查看项目全部图片

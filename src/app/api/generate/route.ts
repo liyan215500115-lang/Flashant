@@ -18,6 +18,17 @@ import { captionSpecText, isInfoShot } from "@/lib/generate/info-shots";
 import { BLANKET_TEXT_BAN, PRESERVE_PRODUCT_LETTERING, shotPreservesProductLettering } from "@/lib/generate/product-lettering";
 import { compositeSpecCaption } from "@/lib/spec-caption";
 import { composePoster } from "@/lib/poster/compose";
+import {
+  layersFromPosterFields,
+  sellingPointBasis,
+  resolveSellingPointLanguage,
+  SELLING_POINT_COPY_UNQUALIFIED,
+  type SellingPointLayers,
+  type SellingPointWriteRequest,
+} from "@/lib/generate/selling-point-copy";
+import { CAPTION_GLYPHS_MISSING } from "@/lib/generate/selling-point-font";
+import { renderSellingPointPlate } from "@/lib/generate/selling-point-plate";
+import { writeSellingPointLayersFromImage } from "@/lib/generate/selling-point-vision";
 import { parsePosterJob, posterCopyLines, posterFailureCode } from "@/lib/poster/copy";
 import { prepareReferenceImage } from "@/lib/reference-image";
 import { ASYNC_ENGINES, BRIA_SCENE_TYPES, BEAUTY_DARK_SURFACE_GUARD } from "@/lib/ai/constants";
@@ -34,6 +45,7 @@ import { sharedStaticPromptFragments } from "@/lib/creem/static-fragments";
 import {
   applyPackPromptGuards,
   ATMOSPHERE_DISTINCT_COMPOSITION,
+  BEAUTY_CLOSEUP_ROLE,
   BEAUTY_PERSON_CLOSEUP_PROMPT,
   COMPARE_NAMED_DIFFERENCES,
   COMPARE_ONLY_REAL_ATTRIBUTES,
@@ -50,6 +62,7 @@ import {
   NO_INVENTED_ACCESSORIES,
   NO_SOURCE_WATERMARK,
   NO_UNSEEN_STRUCTURE,
+  DETAIL_STYLE_REFERENCE_ONLY,
   packShotTemplatePatch,
   packStyleLocked,
   planPackShot,
@@ -65,11 +78,15 @@ import {
 import {
   allowSceneStyleLighting,
   resolveSelectedStyle,
-  sceneShotRole,
+  packShotFollowsSelectedStyle,
+  packShotRole,
   sceneStyleHint,
   sceneStyleStaticFragments,
+  SELLING_POINTS_LAYOUT,
+  STYLE_REFERENCE_SETTING,
   stripStyleEssays,
 } from "@/lib/generate/scene-style";
+import { styledPackComposition, styledPackTechnical } from "@/lib/generate/pack-style";
 import {
   classifyUsageMode,
   stripInUseWearOnEarsBlockers,
@@ -133,7 +150,7 @@ const TYPE_TEMPLATES: Record<string, {
     technical: "Photoreal. No on-image text. No 8K tokens.",
   },
   in_use: {
-    composition: "IN USE only: medium-close candid of true category usage with required person-product contact. Distinct from wider lifestyle and from atmosphere hero.",
+    composition: "IN USE only: medium-close candid of the product being used, with required person-product contact. Distinct framing from the wider lifestyle shot and from the atmosphere hero. Keep the same background, tabletop, lighting, and color tone as the rest of this pack.",
     lighting: "Soft daylight",
     camera: "50mm feel, shallow depth, product and contact sharp, face secondary if needed",
     mood: "Candid everyday realness, not fashion-drama",
@@ -170,7 +187,7 @@ const TYPE_TEMPLATES: Record<string, {
   },
   // ── Info/spec types (white bg + text overlay via Canvas) ──
   selling_points: {
-    composition: `Product centered in the upper portion of a pure white infinity background, occupying about 60% of the frame height, with white space on the sides and a clear empty white caption band across the bottom of at least 22% of the frame. Do not let the product touch the bottom edge. ${SELLING_POINTS_UNCHANGED_PRODUCT} The caption band and the margins must stay blank, with no pagination dots, UI chrome, or half-empty collage panels.`,
+    composition: `Product centered in the upper-middle of a pure white infinity background. ${SELLING_POINTS_LAYOUT} ${SELLING_POINTS_UNCHANGED_PRODUCT} The empty space must stay blank, with no pagination dots, UI chrome, or half-empty collage panels.`,
     lighting: "Three-point studio lighting: large softbox key from top-left, subtle fill from front, soft separation from the background, 5500K. No colored glow, under-glow, or decorative rim light that is not in the source photo",
     camera: "f/8 for full product sharpness, 70mm lens, straight-on product photography angle",
     mood: "Clean minimal e-commerce packshot, pure professional presentation",
@@ -392,7 +409,9 @@ function generationStaticFragments(): string[] {
     PRESERVE_PRODUCT_LETTERING,
     "Keep any person visually identical to the reference image — same face, same body, same clothing.",
     BEAUTY_PERSON_CLOSEUP_PROMPT,
+    BEAUTY_CLOSEUP_ROLE,
     PRODUCT_MACRO_LOCK,
+    DETAIL_STYLE_REFERENCE_ONLY,
     FIDELITY_EN,
     PRODUCT_PERSON_FIDELITY,
     MULTI_ANGLE_SINGLE_FRAME,
@@ -454,14 +473,29 @@ function assemblePackPrompt(
     sceneStyle?: string;
     /** Product title. Used for usage classification, not pasted as a scene. */
     projectTitle?: string;
+    /** True when a style reference image will actually be sent with this pack. */
+    styleReferenceAttached?: boolean;
+    /** This shot's second image is the uploaded style photo, not a person lock. */
+    referenceIsStyleSetting?: boolean;
   },
 ): string {
   const styleLocked = packStyleLocked(input);
+  const selectedStyleEarly = resolveSelectedStyle({
+    sceneStyleKey: input.sceneStyle,
+    texts: [dt.prompt, input.baseStyle],
+  });
+  const followsStyleEarly = Boolean(selectedStyleEarly) && packShotFollowsSelectedStyle(dt.key);
   if (plan.promptOverride) {
-    const guardedOverride = applyPackPromptGuards(plan.promptOverride, { detailKey: dt.key, styleLocked });
+    const guardedOverride = applyPackPromptGuards(plan.promptOverride, {
+      detailKey: dt.key,
+      styleLocked,
+      followSelectedStyle: followsStyleEarly,
+    });
     const overrideCopy = [input.projectTitle, input.baseStyle, dt.prompt, dt.specText].filter(Boolean).join("\n");
     return [
       guardedOverride,
+      followsStyleEarly && selectedStyleEarly && !input.referenceIsStyleSetting ? sceneStyleHint(selectedStyleEarly) : "",
+      input.referenceIsStyleSetting || (followsStyleEarly && input.styleReferenceAttached) ? STYLE_REFERENCE_SETTING : "",
       FIDELITY_EN,
       ...extraPackInstructions({
         detailKey: dt.key,
@@ -469,7 +503,7 @@ function assemblePackPrompt(
         copy: overrideCopy,
         lockPortrait: input.lockPortrait,
       }),
-    ].join(" ");
+    ].filter(Boolean).join(" ");
   }
   const infoShot = isInfoShot(dt.key);
   const specText = dt.specText?.trim() ?? "";
@@ -480,9 +514,9 @@ function assemblePackPrompt(
     texts: [supplied, input.baseStyle],
   });
   const scene = allowSceneStyleLighting(dt.key);
-  const sceneStyled = scene && Boolean(selectedStyle);
+  const followsStyle = Boolean(selectedStyle) && packShotFollowsSelectedStyle(dt.key);
   // Info shots are a clean product photo. Spec text is composited afterwards.
-  // Non-scene shots drop the left-style essay. Scene shots keep only the short hint.
+  // A selected style sets one shared ground for every pack shot. The style essay itself is not pasted in.
   const usageMode = dt.key === "in_use"
     ? classifyUsageMode({
       category: input.category,
@@ -500,15 +534,22 @@ function assemblePackPrompt(
   const copy = [input.projectTitle, input.baseStyle, supplied, specText].filter(Boolean).join("\n");
   const tplBase = TYPE_TEMPLATES[dt.key];
   const tpl = tplBase ? { ...tplBase, ...packShotTemplatePatch(dt.key, copy) } : undefined;
-  const selectedStyleHint = sceneStyled && selectedStyle ? sceneStyleHint(selectedStyle) : "";
+  const selectedStyleHint = followsStyle && selectedStyle && !input.referenceIsStyleSetting
+    ? sceneStyleHint(selectedStyle)
+    : "";
+  const referenceHint = input.referenceIsStyleSetting || (followsStyle && input.styleReferenceAttached)
+    ? STYLE_REFERENCE_SETTING
+    : "";
   const catProfile = input.category ? CATEGORY_PROFILES[input.category] : null;
-  // Category surface hints are scene lighting. They stay off detail, angles, spec, flat lay, and brand.
-  const categoryHint = scene && !sceneStyled && !plan.omitCategoryHint && catProfile?.compositionHint
+  // Category surface hints are a fallback setting. A selected style replaces them for the whole pack.
+  const categoryHint = scene && !followsStyle && !plan.omitCategoryHint && catProfile?.compositionHint
     ? ` ${catProfile.compositionHint}.`
     : "";
   const wantsTextOnImage = !infoShot && /(write|text|label|overlay|render.*word|render.*text|add.*text|写|字|标注|文字|打上|印上|加上字|显示文字)/i.test(userPrompt);
   const usage = usageMode ? usageInsert(usageMode, input.category, "en") : "";
-  const identityReference = plan.referenceImageUrl || input.referenceImageUrl;
+  const identityReference = input.referenceIsStyleSetting
+    ? undefined
+    : (plan.referenceImageUrl || input.referenceImageUrl);
   // "Same face as the reference" with a case photo tells the model not to add a person.
   const blockCaseIdentity = wearOnEars && !input.lockPortrait;
   const identityLock = !blockCaseIdentity && identityReference && !wantsTextOnImage && plan.mode !== "product_macro" && dt.key !== "multi_angle"
@@ -520,22 +561,32 @@ function assemblePackPrompt(
     : wantsTextOnImage
       ? ""
       : ` CRITICAL: ${BLANKET_TEXT_BAN}, numbers, or writing on the image.`;
-  const beautySurfaceGuard = input.category === "beauty" && scene && !sceneStyled ? BEAUTY_DARK_SURFACE_GUARD : "";
-  const composition = [sceneStyled ? sceneShotRole(dt.key) : "", tpl?.composition].filter(Boolean).join(" ");
-  const lighting = sceneStyled ? "" : tpl?.lighting;
-  const mood = sceneStyled ? "" : tpl?.mood;
+  const beautySurfaceGuard = input.category === "beauty" && scene && !followsStyle ? BEAUTY_DARK_SURFACE_GUARD : "";
+  const followSetting = followsStyle || Boolean(input.referenceIsStyleSetting);
+  const compositionSource = followSetting
+    ? styledPackComposition(
+      dt.key,
+      tpl?.composition ?? "",
+      input.referenceIsStyleSetting ? null : (selectedStyle?.key ?? null),
+    )
+    : (tpl?.composition ?? "");
+  const composition = [followSetting ? packShotRole(dt.key) : "", compositionSource].filter(Boolean).join(" ");
+  const lighting = followSetting && dt.key !== "compare" ? "" : tpl?.lighting;
+  const mood = followSetting ? "" : tpl?.mood;
+  const technical = followSetting ? styledPackTechnical(tpl?.technical) : tpl?.technical;
   const note = wearOnEars
     ? userPrompt
     : (userPrompt || (infoShot ? "" : "Professional product photography"));
   const body = [
     composition,
     wearOnEars ? usage : "",
-    sceneStyled ? selectedStyleHint : "",
+    selectedStyleHint,
+    referenceHint,
     categoryHint,
     lighting,
     tpl?.camera,
     mood,
-    tpl?.technical,
+    technical,
     noTextGuard,
     beautySurfaceGuard,
     identityLock,
@@ -544,8 +595,17 @@ function assemblePackPrompt(
     FIDELITY_EN,
     wearOnEars ? note : "",
   ].filter(Boolean).join(". ").trim();
-  const withMacro = plan.mode === "product_macro" ? `${body} ${PRODUCT_MACRO_LOCK}`.trim() : body;
-  const guarded = applyPackPromptGuards(withMacro, { detailKey: dt.key, styleLocked });
+  const detailStyleReference = dt.key === "detail" && plan.mode === "product_macro" && plan.referenceImageUrl
+    ? DETAIL_STYLE_REFERENCE_ONLY
+    : "";
+  const withMacro = plan.mode === "product_macro"
+    ? `${body} ${PRODUCT_MACRO_LOCK}${detailStyleReference ? ` ${detailStyleReference}` : ""}`.trim()
+    : body;
+  const guarded = applyPackPromptGuards(withMacro, {
+    detailKey: dt.key,
+    styleLocked,
+    followSelectedStyle: followsStyle || Boolean(input.referenceIsStyleSetting),
+  });
   const withFidelity = [
     guarded,
     ...extraPackInstructions({
@@ -579,6 +639,15 @@ export async function generateDetailPack(input: {
   detailTypes: unknown;
   baseStyle?: string;
   referenceImageUrl?: string;
+  /**
+   * Uploaded style photo. Http(s) or image data. Sent to every shot that
+   * follows the selected style. Not the product photo and not the latest result.
+   */
+  styleReferenceUrl?: string;
+  /** 目标语种. Sent when the customer chose a platform language. */
+  targetLanguage?: string;
+  /** Interface language. Used when no target language was chosen. */
+  interfaceLanguage?: string;
   referenceHasPerson?: boolean;
   seed?: number;
   category?: string;
@@ -597,6 +666,11 @@ export async function generateDetailPack(input: {
   outputSize?: unknown;
   /** `vega` or `vega-lite`. Anything else, including an omitted value, stays on Vega 1.5 Pro. */
   engineType?: unknown;
+  /**
+   * Tests supply the four selling-point layers. Production reads the product photo.
+   * One attempt. The pack retries once when this returns null.
+   */
+  sellingPointWriter?: (request: SellingPointWriteRequest) => Promise<SellingPointLayers | null>;
 }): Promise<NextResponse> {
   const shots = detailShotList(input.detailTypes);
   if (shots.length === 0) {
@@ -720,23 +794,24 @@ export async function generateDetailPack(input: {
     }, { status: 400 });
   }
 
+  const resolvePackSource = (url: string) => resolveReferenceSource({
+    referenceUrl: url,
+    lookupGeneratedFile: async (id) => {
+      const image = await db.generatedImage.findUnique({
+        where: { id },
+        select: { s3Key: true, url: true, project: { select: { userId: true } } },
+      });
+      if (!image?.project || image.project.userId !== input.userId) return null;
+      return { s3Key: image.s3Key, url: image.url };
+    },
+    signKey: (s3Key) => getSignedGetUrl(s3Key, 3600),
+  });
   const preparedReference = await preparePackReferenceImage({
     productSourceUrl: rawBatchUrl,
     productImageUrl: sharedImageUrl,
     referenceImageUrl: input.referenceImageUrl,
     prepare: prepareReferenceImage,
-    resolveSource: (url) => resolveReferenceSource({
-      referenceUrl: url,
-      lookupGeneratedFile: async (id) => {
-        const image = await db.generatedImage.findUnique({
-          where: { id },
-          select: { s3Key: true, url: true, project: { select: { userId: true } } },
-        });
-        if (!image?.project || image.project.userId !== input.userId) return null;
-        return { s3Key: image.s3Key, url: image.url };
-      },
-      signKey: (s3Key) => getSignedGetUrl(s3Key, 3600),
-    }),
+    resolveSource: resolvePackSource,
   });
   if (preparedReference.dropped) {
     console.warn(JSON.stringify({
@@ -747,6 +822,24 @@ export async function generateDetailPack(input: {
     }));
   }
   const referenceForPack = preparedReference.referenceImageUrl;
+  const preparedStyle = input.styleReferenceUrl?.trim()
+    ? await preparePackReferenceImage({
+      productSourceUrl: rawBatchUrl,
+      productImageUrl: sharedImageUrl,
+      referenceImageUrl: input.styleReferenceUrl,
+      prepare: prepareReferenceImage,
+      resolveSource: resolvePackSource,
+    })
+    : null;
+  if (preparedStyle?.dropped) {
+    console.warn(JSON.stringify({
+      event: "vega_image_dropped",
+      slot: "images[1]",
+      reason: preparedStyle.dropped,
+      locator: preparedStyle.locator,
+    }));
+  }
+  const styleForPack = preparedStyle?.referenceImageUrl;
 
   try {
     getProvider(packEngine);
@@ -844,12 +937,24 @@ export async function generateDetailPack(input: {
       referenceHasPerson: input.referenceHasPerson,
       contextText: shotContext(shot),
     });
+    // The uploaded style photo is the setting for every styled shot, including
+    // the beauty person close-up. It is not the product or the latest result.
+    const styleWins = Boolean(styleForPack) && packShotFollowsSelectedStyle(shot.key);
+    if (styleWins && styleForPack) {
+      plan.referenceImageUrl = styleForPack;
+      if (plan.mode === "beauty_person_closeup") plan.promptOverride = BEAUTY_CLOSEUP_ROLE;
+    }
     const picked = getEngineForDetailType(packEngine);
     const modelVersion = modelVersionForEngine(picked.engine, picked.provider as { model?: string });
     if (modelVersion) vegaModelVersion = modelVersion;
     return {
       plan,
-      prompt: assemblePackPrompt(shot, plan, { ...input, lockPortrait: usePortrait }),
+      prompt: assemblePackPrompt(shot, plan, {
+        ...input,
+        lockPortrait: styleWins ? false : usePortrait,
+        styleReferenceAttached: styleWins,
+        referenceIsStyleSetting: styleWins,
+      }),
       engine: picked.engine,
       modelVersion,
       provider: picked.provider,
@@ -1028,11 +1133,60 @@ export async function generateDetailPack(input: {
     if (!portraitUrl && anchorKey && attempt.key === anchorKey && providerUrl) {
       portraitUrl = providerUrl;
     }
-    const posterJob = parsePosterJob(input.poster, attempt.key);
-    const spec = posterJob ? "" : (isInfoShot(attempt.key) ? captionSpecText(attempt.specText) : "");
+    const posterJob = attempt.key === "selling_points" ? null : parsePosterJob(input.poster, attempt.key);
+    const spec = posterJob ? "" : (isInfoShot(attempt.key) && attempt.key !== "selling_points"
+      ? captionSpecText(attempt.specText)
+      : "");
+    let sellingLayers: SellingPointLayers | null = null;
     let captioned: Buffer | undefined;
     let source: Buffer | undefined;
-    if (spec || posterJob) {
+    if (attempt.key === "selling_points") {
+      sellingLayers = layersFromPosterFields(input.poster);
+      try {
+        source = await fetchImageBuffer(providerUrl, 12_000);
+      } catch (error) {
+        console.error(`Selling-point image read failed: ${error instanceof Error ? error.message : "caption_overlay_failed"}`);
+        source = undefined;
+      }
+      const sellingLanguage = resolveSellingPointLanguage({
+        targetLanguage: input.targetLanguage,
+        interfaceLanguage: input.interfaceLanguage,
+      });
+      if (!sellingLayers) {
+        const writer = input.sellingPointWriter ?? writeSellingPointLayersFromImage;
+        const request: SellingPointWriteRequest = {
+          image: source ?? Buffer.alloc(0),
+          language: sellingLanguage,
+          productTitle: input.projectTitle,
+          basis: sellingPointBasis({ specText: attempt.specText, baseStyle: input.baseStyle }),
+        };
+        // One retry. A second miss is not an unlettered success and is not "poster switch off".
+        sellingLayers = source ? await writer(request) : null;
+        if (!sellingLayers && source) sellingLayers = await writer(request);
+      }
+      if (!source) {
+        await settleFailure(attempt, sellingLayers ? "caption_overlay_failed" : SELLING_POINT_COPY_UNQUALIFIED);
+        return;
+      }
+      if (!sellingLayers) {
+        await settleFailure(attempt, SELLING_POINT_COPY_UNQUALIFIED);
+        return;
+      }
+      try {
+        const plate = await renderSellingPointPlate(source, sellingLayers, sellingLanguage);
+        const roles = plate.lines.map((line) => line.role);
+        if (!roles.includes("title1") || !roles.includes("title2") || roles.filter((role) => role.startsWith("point") && !role.endsWith("sub")).length < 3) {
+          await settleFailure(attempt, SELLING_POINT_COPY_UNQUALIFIED);
+          return;
+        }
+        captioned = plate.buffer;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "poster_overlay_failed";
+        console.error(`Selling-point plate failed: ${message}`);
+        await settleFailure(attempt, message === CAPTION_GLYPHS_MISSING ? CAPTION_GLYPHS_MISSING : "poster_overlay_failed");
+        return;
+      }
+    } else if (spec || posterJob) {
       try {
         source = await fetchImageBuffer(providerUrl, 12_000);
       } catch (error) {
@@ -1056,9 +1210,10 @@ export async function generateDetailPack(input: {
       }
     }
 
-    const meta = shotMeta(attempt, posterJob
-      ? { posterRole: "original", unlettered: true, market: posterJob.market }
-      : {});
+    const meta = shotMeta(attempt, {
+      ...(posterJob ? { posterRole: "original", unlettered: true, market: posterJob.market } : {}),
+      ...(sellingLayers ? { sellingPointLayers: sellingLayers } : {}),
+    });
     const created = await db.generatedImage.create({
       data: {
         imageProjectId: input.imageProjectId,
@@ -1093,7 +1248,7 @@ export async function generateDetailPack(input: {
     }
 
     // A caption that never landed in our storage must not look like a finished image.
-    if (spec && finalUrl === providerUrl) {
+    if ((spec || sellingLayers) && finalUrl === providerUrl) {
       const refunded = attempt.hold ? (await refundGenerationDebit(attempt.hold)).reversed : false;
       forgetHold(attempt.hold);
       if (refunded) creditsRefunded += attempt.hold?.amount ?? 0;
@@ -1141,7 +1296,7 @@ export async function generateDetailPack(input: {
       url: finalUrl,
       label: attempt.key,
       id: imageId,
-      ...(posterJob && finalUrl !== providerUrl ? { unlettered: true } : {}),
+      ...(posterJob && !sellingLayers && finalUrl !== providerUrl ? { unlettered: true } : {}),
     });
     if (posterJob) {
       await storePosterVersion(attempt, imageId, source, finalUrl !== providerUrl, posterJob);
@@ -1496,6 +1651,9 @@ export async function POST(req: Request) {
     detailTypes, // batch detail types: [{ key, prompt }]
     baseStyle,
     referenceImageUrl,
+    styleReferenceUrl,
+    targetLanguage,
+    interfaceLanguage,
     referenceHasPerson,
     seed,
     category, // product category for template matching
@@ -1519,6 +1677,9 @@ export async function POST(req: Request) {
       detailTypes,
       baseStyle,
       referenceImageUrl,
+      styleReferenceUrl: typeof styleReferenceUrl === "string" ? styleReferenceUrl : undefined,
+      targetLanguage: typeof targetLanguage === "string" ? targetLanguage : undefined,
+      interfaceLanguage: typeof interfaceLanguage === "string" ? interfaceLanguage : undefined,
       sceneStyle: typeof sceneStyle === "string" ? sceneStyle : undefined,
       referenceHasPerson: typeof referenceHasPerson === "boolean" ? referenceHasPerson : undefined,
       seed: typeof seed === "number" ? seed : undefined,
@@ -1654,11 +1815,34 @@ export async function POST(req: Request) {
   if (detailType && TYPE_TEMPLATES[detailType]) {
     const tpl = TYPE_TEMPLATES[detailType];
     const shotKey = String(detailType);
-    prompt = [prompt, tpl.composition, tpl.lighting, tpl.camera, tpl.mood, tpl.technical].filter(Boolean).join(". ");
-    if (typeof baseStyle === "string" && baseStyle.trim() && allowSceneStyleLighting(shotKey)) {
-      // Scene shots may follow the selected style. Seed still goes to the provider.
+    const selected = resolveSelectedStyle({
+      sceneStyleKey: typeof sceneStyle === "string" ? sceneStyle : null,
+      texts: [
+        typeof baseStyle === "string" ? baseStyle : "",
+        typeof customPrompt === "string" ? customPrompt : "",
+      ],
+    });
+    const followsStyle = Boolean(selected) && packShotFollowsSelectedStyle(shotKey);
+    const composition = followsStyle
+      ? styledPackComposition(shotKey, tpl.composition, selected?.key ?? null)
+      : tpl.composition;
+    const lighting = followsStyle && shotKey !== "compare" ? "" : tpl.lighting;
+    const mood = followsStyle ? "" : tpl.mood;
+    const technical = followsStyle ? styledPackTechnical(tpl.technical) : tpl.technical;
+    prompt = [
+      prompt,
+      followsStyle ? packShotRole(shotKey) : "",
+      composition,
+      followsStyle && selected ? sceneStyleHint(selected) : "",
+      lighting,
+      tpl.camera,
+      mood,
+      technical,
+    ].filter(Boolean).join(". ");
+    if (!followsStyle && typeof baseStyle === "string" && baseStyle.trim() && allowSceneStyleLighting(shotKey)) {
+      // Unstyled scene shots may still take a loose lighting note. Seed still goes to the provider.
       prompt = `${prompt}. Use this lighting and color style as a loose guide: ${baseStyle}. Vary the camera angle, product distance, and composition between frames. Same product, same mood, different perspective each time.`;
-    } else if (!allowSceneStyleLighting(shotKey)) {
+    } else if (!followsStyle && !allowSceneStyleLighting(shotKey)) {
       prompt = `${prompt}. ${NO_SCENE_STYLE_ON_NON_SCENE}`;
     }
     // Text overlay is handled client-side via Canvas — not requested in prompt

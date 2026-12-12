@@ -96,7 +96,14 @@ interface StudioDetailPanelProps {
   productName?: string;
   /** Left-side style key. Sent even when style lock is off. */
   sceneStyle?: string | null;
+  /** Person-lock image. Sent only when 「锁定产品与人物一致」 is on. Not the style upload. */
   referenceImageUrl?: string;
+  /** Uploaded style reference. Image data, sent whether or not the lock is on. */
+  styleReferenceUrl?: string | null;
+  /** 目标语种. Omitted when the customer did not choose a platform. */
+  targetLanguage?: string | null;
+  /** Interface language, used when no target language was chosen. */
+  interfaceLanguage?: string | null;
   referenceHasPerson?: boolean;
   targetPlatform?: string;
   outputSize?: string;
@@ -119,7 +126,7 @@ function hashString(str: string): number {
   return Math.abs(hash);
 }
 
-export function StudioDetailPanel({ projectId, productImageId, basePrompt, productName, sceneStyle, referenceImageUrl, referenceHasPerson, targetPlatform, outputSize = "1024", engineType = "vega", onDetailGenerated, initialResults, initialFailures, initialSummary, onEngineResolved, onPackSettled, onViewShot }: StudioDetailPanelProps) {
+export function StudioDetailPanel({ projectId, productImageId, basePrompt, productName, sceneStyle, referenceImageUrl, styleReferenceUrl, targetLanguage, interfaceLanguage, referenceHasPerson, targetPlatform, outputSize = "1024", engineType = "vega", onDetailGenerated, initialResults, initialFailures, initialSummary, onEngineResolved, onPackSettled, onViewShot }: StudioDetailPanelProps) {
   const { t, locale } = useT();
   const [open, setOpen] = useState(!!initialResults?.length);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(GENERAL_PACK));
@@ -353,7 +360,8 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
     const types = [...selected].map(key => ({ key, zh: TYPE_LABELS[key] || key }));
 
     const styleSeed = lockStyle ? Math.abs(hashString(projectId)) % 100000 : undefined;
-    const styleRef = lockStyle ? (referenceImageUrl ?? undefined) : undefined;
+    const identityRef = lockStyle ? (referenceImageUrl ?? undefined) : undefined;
+    const uploadedStyle = styleReferenceUrl?.trim() || undefined;
     const finish = () => {
       if (requestRef.current !== requestId) return;
       packLock.current = false;
@@ -407,7 +415,10 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
           baseStyle: lockStyle ? basePrompt : undefined,
           sceneStyle: sceneStyle?.trim() || undefined,
           title: productName?.trim() || undefined,
-          referenceImageUrl: styleRef,
+          referenceImageUrl: identityRef,
+          styleReferenceUrl: uploadedStyle,
+          targetLanguage: targetLanguage?.trim() || undefined,
+          interfaceLanguage: (interfaceLanguage ?? locale).trim() || undefined,
           referenceHasPerson: lockStyle ? referenceHasPerson === true : false,
           seed: styleSeed,
           targetPlatform: targetPlatform || undefined,

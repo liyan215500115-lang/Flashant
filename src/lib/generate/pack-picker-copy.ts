@@ -57,20 +57,20 @@ const GROUP_NAME: Record<string, { zh: string; en: string }> = {
 
 const GROUP_DESC: Record<string, { zh: string; en: string }> = {
   closeup: {
-    zh: "只做材质与结构近景；不套左侧风格的场景光影。美妆且参考图有人时，才可能走面部使用特写。",
-    en: "Material and structure close-ups only — not left-style scene lighting. Beauty face close-up only when the reference actually shows a person.",
+    zh: "材质与结构近景。背景、台面、光线和色调跟左侧所选风格。美妆且参考图有人时，才可能走面部使用特写。",
+    en: "Material and structure close-up. Background, surface, light, and color follow the selected style. Beauty face close-up only when the reference shows a person.",
   },
   angles: {
-    zh: "同一件商品换一个清楚机位，单帧白底或浅底；不要把正面/侧面拼成一张宫格。",
-    en: "One clear alternate camera angle of the same item, single frame on white or light ground — no multi-view collage.",
+    zh: "同一件商品换一个清楚机位，单帧，背景跟左侧风格；不要把正面/侧面拼成一张宫格。",
+    en: "One clear alternate camera angle of the same item, single frame on the selected style's background — no multi-view collage.",
   },
   flatlay: {
-    zh: "俯拍平铺与颜色款式陈列，干净台面。",
-    en: "Overhead flat lay and colorway displays on a clean surface.",
+    zh: "俯拍平铺，台面跟左侧风格。",
+    en: "Overhead flat lay on the selected style's surface.",
   },
   spec: {
-    zh: "白底或浅底干净板，卖点等文字事后叠上（可不填规格字）。",
-    en: "Clean white/light plates; captions are overlaid later (spec text optional).",
+    zh: "卖点与对比图的背景跟左侧风格；文字事后叠上（可不填规格字）。对比图左右同一背景。",
+    en: "Selling-point and compare plates use the selected style. Captions are overlaid later. Compare uses that background on both sides.",
   },
   brand: {
     zh: "开箱与配件清单；只展示原图或说明里有的配件。",
@@ -105,7 +105,7 @@ const SHARED_HINT: Record<string, { zh: string; en: string }> = {
   multi_angle: { zh: "单帧另一角度", en: "Single-frame other angle" },
   flatlay: { zh: "俯拍平铺", en: "Overhead flat lay" },
   color_variants: { zh: "颜色或款式陈列", en: "Colorway / merchandising views" },
-  selling_points: { zh: "白底主卖点板（字后叠）", en: "Hero plate for captions later" },
+  selling_points: { zh: "主卖点板，背景跟所选风格（字后叠）", en: "Hero plate on the selected style (captions later)" },
   material: { zh: "材质说明板", en: "Material plate" },
   size: { zh: "尺寸参照板", en: "Size-reference plate" },
   craft: { zh: "工艺细节板", en: "Craftsmanship plate" },

@@ -3,6 +3,8 @@ import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
 import {
   isSceneShot,
   matchSelectedStyle,
+  packShotFollowsSelectedStyle,
+  packShotRole,
   resolveSelectedStyle,
   sceneShotRole,
   sceneStyleHint,
@@ -52,6 +54,17 @@ describe("selected scene style", () => {
     expect(isSceneShot("scene_atmosphere")).toBe(true);
     expect(isSceneShot("in_use")).toBe(true);
     expect(isSceneShot("selling_points")).toBe(false);
+    expect(packShotFollowsSelectedStyle("selling_points")).toBe(true);
+    expect(packShotFollowsSelectedStyle("detail")).toBe(true);
+    expect(packShotFollowsSelectedStyle("compare")).toBe(true);
+    expect(packShotFollowsSelectedStyle("flatlay")).toBe(true);
+
+    const roles = ["in_use", "lifestyle", "scene_atmosphere", "detail", "multi_angle", "flatlay", "compare", "selling_points"]
+      .map((key) => packShotRole(key));
+    expect(new Set(roles).size).toBe(8);
+    expect(packShotRole("detail")).toContain("material close-up");
+    expect(packShotRole("compare")).toContain("left/right comparison");
+    expect(packShotRole("selling_points")).toContain("real-font overlay");
 
     expect(sceneShotRole("lifestyle").toLowerCase()).toContain("wider framing");
     expect(sceneShotRole("scene_atmosphere").toLowerCase()).toContain("spatial mood");
