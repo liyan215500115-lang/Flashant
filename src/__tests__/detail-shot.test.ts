@@ -20,6 +20,8 @@ import {
   packShotTemplatePatch,
   packStyleLocked,
   planPackShot,
+  FEET_PORTRAIT_LOCK,
+  personLockEnabled,
   PORTRAIT_REFERENCE_LOCK,
   PRODUCT_MACRO_LOCK,
   SELLING_POINTS_UNCHANGED_PRODUCT,
@@ -360,5 +362,100 @@ describe("pack fidelity instructions", () => {
     expect(locked).toContain(PORTRAIT_REFERENCE_LOCK);
     expect(PORTRAIT_REFERENCE_LOCK).toContain("same features");
     expect(PORTRAIT_REFERENCE_LOCK).toContain("same skin tone");
+  });
+
+  it("locks the person by default and lets an explicit opt-out turn it off", () => {
+    expect(personLockEnabled(undefined)).toBe(true);
+    expect(personLockEnabled(true)).toBe(true);
+    expect(personLockEnabled(false)).toBe(false);
+  });
+
+  it("carries an earbuds portrait into lifestyle and keeps product still lifes person-free", () => {
+    expect(shotIncludesPerson({ detailKey: "lifestyle", category: "electronics", contextText: "蓝牙耳机" })).toBe(true);
+    expect(shotIncludesPerson({ detailKey: "lifestyle", category: "electronics", contextText: "bluetooth speaker on a shelf" })).toBe(false);
+    expect(shotIncludesPerson({ detailKey: "scene_atmosphere", category: "electronics", contextText: "蓝牙耳机" })).toBe(false);
+    expect(shotIncludesPerson({ detailKey: "scene_atmosphere", category: "electronics", contextText: "模特在咖啡厅戴着耳机" })).toBe(true);
+    for (const detailKey of ["detail", "multi_angle", "flatlay", "selling_points", "compare"]) {
+      expect(shotIncludesPerson({ detailKey, category: "electronics", contextText: "模特戴着蓝牙耳机" }), detailKey).toBe(false);
+    }
+
+    const caseStill = "https://cdn.example/charging-case.jpg";
+    const worn = planPackShot({
+      detailKey: "lifestyle",
+      category: "electronics",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      portraitImageUrl: reference,
+      contextText: "蓝牙耳机",
+    });
+    expect(worn.productImageUrl).toBe(product);
+    expect(worn.referenceImageUrl).toBe(reference);
+
+    const caseOnly = planPackShot({
+      detailKey: "lifestyle",
+      category: "electronics",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      contextText: "蓝牙耳机 white charging case",
+    });
+    expect(caseOnly.referenceImageUrl).toBeUndefined();
+
+    const atmosphere = planPackShot({
+      detailKey: "scene_atmosphere",
+      category: "electronics",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      portraitImageUrl: reference,
+      contextText: "蓝牙耳机",
+    });
+    expect(atmosphere.referenceImageUrl).toBe(caseStill);
+    expect(atmosphere.referenceImageUrl).not.toBe(reference);
+    const atmosphereWithPerson = planPackShot({
+      detailKey: "scene_atmosphere",
+      category: "electronics",
+      productImageUrl: product,
+      referenceImageUrl: caseStill,
+      portraitImageUrl: reference,
+      contextText: "模特在咖啡厅戴着耳机",
+    });
+    expect(atmosphereWithPerson.referenceImageUrl).toBe(reference);
+
+    for (const detailKey of ["detail", "multi_angle", "flatlay", "selling_points", "compare"] as const) {
+      const still = planPackShot({
+        detailKey,
+        category: "electronics",
+        productImageUrl: product,
+        referenceImageUrl: caseStill,
+        portraitImageUrl: reference,
+        contextText: "模特戴着蓝牙耳机",
+      });
+      expect(still.referenceImageUrl, detailKey).not.toBe(reference);
+    }
+  });
+
+  it("keeps the same feet, skin tone, and pants when a footwear portrait is locked", () => {
+    expect(shotIncludesPerson({ detailKey: "in_use", category: "fashion", contextText: "棉拖鞋" })).toBe(true);
+    expect(shotIncludesPerson({ detailKey: "lifestyle", category: "fashion", contextText: "棉拖鞋" })).toBe(true);
+    expect(shotIncludesPerson({ detailKey: "detail", category: "fashion", contextText: "棉拖鞋" })).toBe(false);
+    const lines = extraPackInstructions({
+      detailKey: "lifestyle",
+      category: "fashion",
+      copy: "棉拖鞋",
+      lockPortrait: true,
+    });
+    expect(lines).toContain(FEET_PORTRAIT_LOCK);
+    expect(lines).not.toContain(PORTRAIT_REFERENCE_LOCK);
+    expect(FEET_PORTRAIT_LOCK).toContain("same feet");
+    expect(FEET_PORTRAIT_LOCK).toContain("same skin tone");
+    expect(FEET_PORTRAIT_LOCK).toContain("same pants");
+    const worn = planPackShot({
+      detailKey: "lifestyle",
+      category: "fashion",
+      productImageUrl: product,
+      referenceImageUrl: product,
+      portraitImageUrl: reference,
+      contextText: "棉拖鞋",
+    });
+    expect(worn.referenceImageUrl).toBe(reference);
   });
 });

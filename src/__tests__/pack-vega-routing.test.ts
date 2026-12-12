@@ -75,6 +75,9 @@ vi.mock("@/lib/overlay-logo", () => ({
   overlayLogo: vi.fn(),
   fetchImageBuffer: vi.fn(),
 }));
+vi.mock("@/lib/generate/portrait-frame", () => ({
+  frameContainsPerson: vi.fn(async () => true),
+}));
 vi.mock("@/lib/server-t", () => ({ serverT: vi.fn(async (key: string) => key) }));
 
 import { generateDetailPack, POST as generatePost } from "@/app/api/generate/route";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCategoryChange, readPackDraft, studioPackBasePrompt, writePackDraft } from "@/lib/studio-pack-session";
+import { applyCategoryChange, packStorageKey, readPackDraft, studioPackBasePrompt, writePackDraft } from "@/lib/studio-pack-session";
 
 describe("studio pack selection", () => {
   it("changing category keeps selling points and the left-side style", () => {
@@ -40,6 +40,22 @@ describe("studio pack selection", () => {
       open: true,
     });
     expect(readPackDraft("other", memory)).toBeNull();
+
+    memory.setItem(packStorageKey("proj_default"), JSON.stringify({
+      selected: ["detail"],
+      category: "",
+      perTypeDesc: {},
+      open: true,
+    }));
+    expect(readPackDraft("proj_default", memory)?.lockStyle).toBe(true);
+    memory.setItem(packStorageKey("proj_off"), JSON.stringify({
+      selected: ["detail"],
+      category: "",
+      lockStyle: false,
+      perTypeDesc: {},
+      open: true,
+    }));
+    expect(readPackDraft("proj_off", memory)?.lockStyle).toBe(false);
   });
 
   it("leaves an empty studio prompt empty instead of filling Product in clean style", () => {

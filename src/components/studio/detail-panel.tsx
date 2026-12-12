@@ -161,7 +161,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
   const [failures, setFailures] = useState<Array<{ key: string; reason: string }>>([]);
   const [batchSummary, setBatchSummary] = useState("");
   const [lightbox, setLightbox] = useState<{ id?: string; url: string; label: string } | null>(null);
-  const [lockStyle, setLockStyle] = useState(false);
+  const [lockStyle, setLockStyle] = useState(true);
   const [category, setCategory] = useState("");
 
   // Category profiles matching route.ts CATEGORY_PROFILES
@@ -404,11 +404,12 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
             note: perTypeDesc[t.key] || "",
             info: isInfoShot(t.key),
           })),
-          baseStyle: lockStyle ? basePrompt : undefined,
+          baseStyle: lockStyle && basePrompt.trim() ? basePrompt : undefined,
           sceneStyle: sceneStyle?.trim() || undefined,
           title: productName?.trim() || undefined,
           referenceImageUrl: styleRef,
           referenceHasPerson: lockStyle ? referenceHasPerson === true : false,
+          lockPerson: lockStyle,
           seed: styleSeed,
           targetPlatform: targetPlatform || undefined,
           outputSize,

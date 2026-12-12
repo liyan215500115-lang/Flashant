@@ -14,6 +14,7 @@ type ShotRequest = { key: string; prompt: string; specText?: string };
 type GenerateBody = {
   detailTypes: ShotRequest[];
   baseStyle?: string;
+  lockPerson?: boolean;
 };
 
 describe("info-shot spec copy", () => {
@@ -179,12 +180,6 @@ describe("info-shot spec copy", () => {
     expect(container?.textContent).toContain("选填：补充画面细调（可不填）");
     expect(container?.textContent).toContain("选填：叠在图上的规格字（可不填）");
 
-    const lock = container?.querySelector('input[type="checkbox"]');
-    if (!(lock instanceof HTMLInputElement)) throw new Error("style lock missing");
-    await act(async () => {
-      lock.click();
-    });
-
     const body = await generate();
     const selling = body.detailTypes.find((shot) => shot.key === "selling_points");
     expect(selling?.specText).toBeUndefined();
@@ -211,12 +206,6 @@ describe("info-shot spec copy", () => {
     expect(noteInput("核心卖点").value).toBe("");
     await clickType("场景氛围");
     expect(noteInput("场景氛围").value).toBe("蓝牙降噪");
-
-    const lock = container?.querySelector('input[type="checkbox"]');
-    if (!(lock instanceof HTMLInputElement)) throw new Error("style lock missing");
-    await act(async () => {
-      lock.click();
-    });
 
     const body = await generate();
     const selling = body.detailTypes.find((shot) => shot.key === "selling_points");
@@ -248,6 +237,23 @@ describe("info-shot spec copy", () => {
       }
     }
     expect(body.detailTypes.find((shot) => shot.key === "lifestyle")?.prompt).toContain(BOILERPLATE);
+    expect(body.baseStyle).toBe(BOILERPLATE);
+    expect(body.lockPerson).toBe(true);
+  });
+
+  it("sends an explicit person-lock opt-out when the checkbox is cleared", async () => {
+    await render(panel("蓝牙降噪"));
+    await openPack();
+    const lock = [...(container?.querySelectorAll("label") ?? [])].find((item) =>
+      item.textContent?.includes("锁定产品与人物一致"),
+    )?.querySelector("input");
+    if (!(lock instanceof HTMLInputElement)) throw new Error("style lock missing");
+    expect(lock.checked).toBe(true);
+    await act(async () => {
+      lock.click();
+    });
+    const body = await generate();
+    expect(body.lockPerson).toBe(false);
     expect(body.baseStyle).toBeUndefined();
   });
 

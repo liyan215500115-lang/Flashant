@@ -68,7 +68,7 @@ export function readPackDraft(projectId: string, storage?: Storage): PackDraft |
     return {
       selected: parsed.selected.filter((key) => typeof key === "string"),
       category: typeof parsed.category === "string" ? parsed.category : "",
-      lockStyle: parsed.lockStyle === true,
+      lockStyle: parsed.lockStyle !== false,
       perTypeDesc: parsed.perTypeDesc && typeof parsed.perTypeDesc === "object" ? parsed.perTypeDesc : {},
       open: parsed.open !== false,
       ...(posterDraft(parsed.poster) ? { poster: posterDraft(parsed.poster) } : {}),

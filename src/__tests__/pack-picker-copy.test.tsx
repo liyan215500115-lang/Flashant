@@ -106,6 +106,12 @@ describe("detail picker", () => {
     expect(container?.querySelector("[data-testid='pack-shot-hint-lifestyle']")?.textContent).toContain("更宽真实环境");
     expect(container?.querySelector("[data-testid='pack-shot-hint-scene_atmosphere']")?.textContent).toContain("不是使用动作特写");
     expect(container?.querySelector("[data-testid='pack-lock-help']")?.textContent).toContain("不是把同一张静物场景复制多遍");
+    const lockLabel = [...(container?.querySelectorAll("label") ?? [])].find((item) =>
+      item.textContent?.includes("锁定产品与人物一致"),
+    );
+    const lockInput = lockLabel?.querySelector("input");
+    expect(lockInput).toBeInstanceOf(HTMLInputElement);
+    expect((lockInput as HTMLInputElement).checked).toBe(true);
     expect(container?.textContent).toContain("自定义每张图的描述（可选，默认不用填）");
     expect(container?.querySelector("input[placeholder='选填：补充画面细调（可不填）']")).toBeNull();
 
