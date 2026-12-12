@@ -167,14 +167,14 @@ export function packCustomCopy(locale: PackCopyLocale): {
   if (locale === "zh") {
     return {
       toggle: "自定义每张图的描述（可选，默认不用填）",
-      help: "不填也能按品类自动出对。需要细调时再展开；规格类文字留空则不往图上写字。",
+      help: "不填也能按品类自动出对。需要细调时再展开。核心卖点留空也会写在画面空白处；其它规格类文字留空则不往图上写字。",
       placeholderVisual: "选填：补充画面细调（可不填）",
       placeholderSpec: "选填：叠在图上的规格字（可不填）",
     };
   }
   return {
     toggle: "Per-shot notes (optional — leave closed)",
-    help: "Leave empty — packs still generate correctly by category. Expand only to fine-tune. Empty spec fields mean no caption text is drawn.",
+    help: "Leave empty — packs still generate correctly by category. Expand only to fine-tune. Core selling points still get a caption in the empty area when that field is blank. Other spec fields draw nothing when empty.",
     placeholderVisual: "Optional visual note (can be empty)",
     placeholderSpec: "Optional caption for overlay (can be empty)",
   };

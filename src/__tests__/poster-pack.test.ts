@@ -134,7 +134,7 @@ describe("poster versions stay beside the unlettered pack", () => {
     expect(fluxCreate).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the unlettered original and stores a separate poster without a second model run", async () => {
+  it("puts selling-point text on the gallery image and does not also make a poster", async () => {
     const source = await productPng();
     const before = await sharp(source).metadata();
     const res = await generateDetailPack(posterInput("selling_points"));
@@ -151,28 +151,28 @@ describe("poster versions stay beside the unlettered pack", () => {
 
     expect(json.generated).toHaveLength(1);
     expect(json.generated[0].url).toBe(ORIGINAL_URL);
-    expect(json.generated[0].unlettered).toBe(true);
-    expect(json.posters).toHaveLength(1);
-    expect(json.posters[0].url).toBe(POSTER_URL);
-    expect(json.posters[0].sourceId).toBe("gen_1");
-    expect(json.posters[0].url).not.toBe(json.generated[0].url);
+    expect(json.generated[0].unlettered).toBeFalsy();
+    expect(json.posters).toEqual([]);
     expect(json.posterFailed ?? []).toEqual([]);
 
     const originalUpload = uploadBuffer.mock.calls[0][0] as Buffer;
-    const posterUpload = uploadBuffer.mock.calls[1][0] as Buffer;
     const originalMeta = await sharp(originalUpload).metadata();
-    const posterMeta = await sharp(posterUpload).metadata();
     expect(originalMeta.width).toBe(before.width);
     expect(originalMeta.height).toBe(before.height);
-    expect(posterMeta.width).toBe(before.width);
-    expect(posterMeta.height).toBe(before.height);
-    expect(originalUpload.equals(posterUpload)).toBe(false);
+    expect(uploadBuffer).toHaveBeenCalledTimes(1);
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingCaption?: string;
+      posterRole?: string;
+    };
+    expect(meta.sellingCaption).toBe("不要写进海报");
+    expect(meta.posterRole).toBeUndefined();
 
     const updates = vi.mocked(db.generatedImage.update).mock.calls.map((call) => call[0]);
     const originalUrls = updates.filter((call) => call.where.id === "gen_1").map((call) => call.data.url);
     expect(originalUrls).toContain(ORIGINAL_URL);
     expect(originalUrls).not.toContain(POSTER_URL);
     const bodies = vi.mocked(fetch).mock.calls.map((call) => JSON.stringify(call[1] ?? ""));
+    expect(bodies.some((body) => body.includes("不要写进海报"))).toBe(true);
     expect(bodies.some((body) => body.includes(TITLE))).toBe(true);
   });
 

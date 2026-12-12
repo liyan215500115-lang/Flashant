@@ -144,6 +144,58 @@ describe("spec caption overlay", () => {
     await expect(compositeSpecCaption(source, "\uE000")).rejects.toThrow("caption_glyphs_missing");
   });
 
+  it("keeps the selected frame when the caption must stay inside the image", async () => {
+    for (const [width, height] of [[768, 1024], [1024, 768], [576, 1024], [1024, 1024]] as const) {
+      const source = await whiteWithProduct(width, height, {
+        top: Math.round(height * 0.08),
+        left: Math.round(width * 0.25),
+        width: Math.round(width * 0.5),
+        height: Math.round(height * 0.5),
+      });
+      const output = await compositeSpecCaption(source, "温和保湿", { preserveFrame: true });
+      const after = await sharp(output).metadata();
+      expect(after.width).toBe(width);
+      expect(after.height).toBe(height);
+      const { data, info } = await sharp(output).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const productY = Math.round(height * 0.2);
+      const productX = Math.round(width * 0.4);
+      const product = pixel(data, info.width, info.channels, productX, productY);
+      expect(product[0]).toBeGreaterThan(180);
+      expect(product[1]).toBeLessThan(80);
+      let darkBelow = 0;
+      const startY = Math.round(height * 0.08) + Math.round(height * 0.5);
+      for (let y = startY; y < info.height; y += 2) {
+        for (let x = 0; x < info.width; x += 3) {
+          if (isInk(data, info.width, info.channels, x, y)) darkBelow += 1;
+        }
+      }
+      expect(darkBelow).toBeGreaterThan(10);
+    }
+  });
+
+  it("does not add a band when a long caption has to stay inside the frame", async () => {
+    const source = await whiteWithProduct(768, 1024, { top: 80, left: 180, width: 400, height: 520 });
+    const output = await compositeSpecCaption(
+      source,
+      "温和保湿 长文案会自动换行而不是加一条底栏，画面比例保持不变",
+      { preserveFrame: true },
+    );
+    const after = await sharp(output).metadata();
+    expect(after.width).toBe(768);
+    expect(after.height).toBe(1024);
+    const { data, info } = await sharp(output).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const product = pixel(data, info.width, info.channels, 300, 200);
+    expect(product[0]).toBeGreaterThan(180);
+    expect(product[1]).toBeLessThan(80);
+    let darkOnProduct = 0;
+    for (let y = 80; y < 80 + 520; y += 2) {
+      for (let x = 180; x < 580; x += 2) {
+        if (isInk(data, info.width, info.channels, x, y)) darkOnProduct += 1;
+      }
+    }
+    expect(darkOnProduct).toBe(0);
+  });
+
   it("extends the canvas instead of covering a product that already fills the frame", async () => {
     const source = await whiteWithProduct(180, 180, { top: 8, left: 20, width: 140, height: 164 });
     const output = await compositeSpecCaption(source, "温和保湿 长文案会自动换行而不是缩到看不清");

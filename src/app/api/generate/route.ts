@@ -15,6 +15,7 @@ import { fetchImageBuffer } from "@/lib/overlay-logo";
 import { brandStylePromptSuffix } from "@/lib/logo-overlay";
 import { uploadBuffer, hasS3Config } from "@/lib/s3";
 import { captionSpecText, isInfoShot } from "@/lib/generate/info-shots";
+import { planSellingPointCaption, visibleSellingTrait } from "@/lib/generate/selling-point-caption";
 import { BLANKET_TEXT_BAN, PRESERVE_PRODUCT_LETTERING, shotPreservesProductLettering } from "@/lib/generate/product-lettering";
 import { compositeSpecCaption } from "@/lib/spec-caption";
 import { composePoster } from "@/lib/poster/compose";
@@ -585,6 +586,12 @@ export async function generateDetailPack(input: {
   /** Left-side style key. Does not turn style lock on. */
   sceneStyle?: string;
   projectTitle?: string;
+  /**
+   * Left-side product description. Used only to write the 核心卖点 caption
+   * when that shot's spec field is empty. It is not a style lock and is not
+   * pasted into the image-model prompt.
+   */
+  productNotes?: string;
   /** Clock for the pack deadline. Tests advance it; production uses Date.now. */
   now?: () => number;
   /** One click. A repeat of this key does not debit or persist another pack. */
@@ -598,7 +605,24 @@ export async function generateDetailPack(input: {
   /** `vega` or `vega-lite`. Anything else, including an omitted value, stays on Vega 1.5 Pro. */
   engineType?: unknown;
 }): Promise<NextResponse> {
-  const shots = detailShotList(input.detailTypes);
+  const shots = detailShotList(input.detailTypes).map((shot) => {
+    if (shot.key !== "selling_points") {
+      return { ...shot, sellingCaption: "", sellingCaptionSource: "" as const, captionScript: "en" as const };
+    }
+    const plan = planSellingPointCaption({
+      specText: shot.specText,
+      productTitle: input.projectTitle,
+      productNotes: input.productNotes,
+      baseStyle: input.baseStyle,
+      shotPrompt: shot.prompt,
+    });
+    return {
+      ...shot,
+      sellingCaption: plan.text,
+      sellingCaptionSource: plan.source,
+      captionScript: plan.script,
+    };
+  });
   if (shots.length === 0) {
     return NextResponse.json({ error: "detailTypes are required" }, { status: 400 });
   }
@@ -688,6 +712,7 @@ export async function generateDetailPack(input: {
           fragments,
         ),
         ...(index === 0 ? posterLines : []),
+        ...(shot.sellingCaption ? [shot.sellingCaption] : []),
       ],
       placeholder: SCREEN_PLACEHOLDERS.generate,
       combine: true,
@@ -774,6 +799,9 @@ export async function generateDetailPack(input: {
     key: string;
     prompt: string;
     specText: string;
+    sellingCaption?: string;
+    sellingCaptionSource?: "spec" | "info" | "image" | "";
+    captionScript?: "zh" | "en";
     engine: string;
     modelVersion?: string;
     hold: DebitHold | null;
@@ -1028,15 +1056,21 @@ export async function generateDetailPack(input: {
     if (!portraitUrl && anchorKey && attempt.key === anchorKey && providerUrl) {
       portraitUrl = providerUrl;
     }
-    const posterJob = parsePosterJob(input.poster, attempt.key);
-    const spec = posterJob ? "" : (isInfoShot(attempt.key) ? captionSpecText(attempt.specText) : "");
+    // 核心卖点 already carries its caption on the gallery image. A poster pass
+    // would letter that same shot a second time. Other shots keep poster behavior.
+    const posterJob = attempt.key === "selling_points" ? null : parsePosterJob(input.poster, attempt.key);
+    const infoSpec = posterJob || attempt.key === "selling_points" || !isInfoShot(attempt.key)
+      ? ""
+      : captionSpecText(attempt.specText);
+    let sellingText = attempt.key === "selling_points" ? (attempt.sellingCaption ?? "") : "";
     let captioned: Buffer | undefined;
     let source: Buffer | undefined;
-    if (spec || posterJob) {
+    const needsSource = Boolean(infoSpec || posterJob || attempt.key === "selling_points");
+    if (needsSource) {
       try {
         source = await fetchImageBuffer(providerUrl, 12_000);
       } catch (error) {
-        if (spec) {
+        if (infoSpec || attempt.key === "selling_points") {
           const message = error instanceof Error ? error.message : "caption_overlay_failed";
           console.error(`Spec caption overlay failed: ${message}`);
           await settleFailure(attempt, "caption_overlay_failed");
@@ -1045,9 +1079,13 @@ export async function generateDetailPack(input: {
         source = undefined;
       }
     }
-    if (spec && source) {
+    if (attempt.key === "selling_points" && !source) {
+      await settleFailure(attempt, "caption_overlay_failed");
+      return;
+    }
+    if (attempt.key === "selling_points" && !sellingText && source) {
       try {
-        captioned = await compositeSpecCaption(source, spec);
+        sellingText = await visibleSellingTrait(source, attempt.captionScript === "zh" ? "zh" : "en");
       } catch (error) {
         const message = error instanceof Error ? error.message : "caption_overlay_failed";
         console.error(`Spec caption overlay failed: ${message}`);
@@ -1055,10 +1093,35 @@ export async function generateDetailPack(input: {
         return;
       }
     }
+    const overlayText = sellingText || infoSpec;
+    if (overlayText && source) {
+      try {
+        captioned = await compositeSpecCaption(
+          source,
+          overlayText,
+          attempt.key === "selling_points" ? { preserveFrame: true } : undefined,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "caption_overlay_failed";
+        console.error(`Spec caption overlay failed: ${message}`);
+        await settleFailure(attempt, "caption_overlay_failed");
+        return;
+      }
+    }
+    if (attempt.key === "selling_points" && !captioned) {
+      await settleFailure(attempt, "caption_overlay_failed");
+      return;
+    }
 
-    const meta = shotMeta(attempt, posterJob
-      ? { posterRole: "original", unlettered: true, market: posterJob.market }
-      : {});
+    const meta = shotMeta(attempt, {
+      ...(posterJob ? { posterRole: "original" as const, unlettered: true, market: posterJob.market } : {}),
+      ...(attempt.key === "selling_points"
+        ? {
+          sellingCaption: overlayText,
+          sellingCaptionSource: attempt.sellingCaption ? attempt.sellingCaptionSource : "image",
+        }
+        : {}),
+    });
     const created = await db.generatedImage.create({
       data: {
         imageProjectId: input.imageProjectId,
@@ -1093,7 +1156,7 @@ export async function generateDetailPack(input: {
     }
 
     // A caption that never landed in our storage must not look like a finished image.
-    if (spec && finalUrl === providerUrl) {
+    if (overlayText && finalUrl === providerUrl) {
       const refunded = attempt.hold ? (await refundGenerationDebit(attempt.hold)).reversed : false;
       forgetHold(attempt.hold);
       if (refunded) creditsRefunded += attempt.hold?.amount ?? 0;
@@ -1235,6 +1298,9 @@ export async function generateDetailPack(input: {
         key: shot.key,
         prompt: planned.prompt,
         specText: shot.specText,
+        sellingCaption: shot.sellingCaption,
+        sellingCaptionSource: shot.sellingCaptionSource,
+        captionScript: shot.captionScript,
         engine: planned.engine,
         modelVersion: planned.modelVersion,
       };
@@ -1503,6 +1569,7 @@ export async function POST(req: Request) {
     packIdempotencyKey,
     poster,
     outputSize,
+    productNotes,
   } = await req.json();
 
   if (Array.isArray(detailTypes) && detailTypes.length > 0) {
@@ -1524,6 +1591,7 @@ export async function POST(req: Request) {
       seed: typeof seed === "number" ? seed : undefined,
       category: typeof category === "string" ? category : undefined,
       projectTitle,
+      productNotes: typeof productNotes === "string" ? productNotes : undefined,
       packIdempotencyKey: typeof packIdempotencyKey === "string" ? packIdempotencyKey : undefined,
       poster,
       outputSize,

@@ -96,7 +96,13 @@ interface Bounds {
   right: number;
 }
 
-function contentBounds(data: Buffer, width: number, height: number, channels: number): Bounds | null {
+function contentBounds(
+  data: Buffer,
+  width: number,
+  height: number,
+  channels: number,
+  threshold = 248,
+): Bounds | null {
   let top = height;
   let left = width;
   let bottom = -1;
@@ -107,7 +113,7 @@ function contentBounds(data: Buffer, width: number, height: number, channels: nu
       const r = data[i];
       const g = data[i + 1];
       const b = data[i + 2];
-      if (r < 248 || g < 248 || b < 248) {
+      if (r < threshold || g < threshold || b < threshold) {
         if (y < top) top = y;
         if (y > bottom) bottom = y;
         if (x < left) left = x;
@@ -136,11 +142,115 @@ function regionIsLight(
   return true;
 }
 
+export interface SpecCaptionOptions {
+  /**
+   * Keep the source width and height. Text is drawn in the empty area under
+   * the product. 核心卖点 uses this so the selected 尺寸 ratio is not extended
+   * with a band. Other info shots omit it and may grow the canvas.
+   */
+  preserveFrame?: boolean;
+}
+
+interface CaptionLayout {
+  fontSize: number;
+  paddingX: number;
+  paddingY: number;
+  lines: string[];
+  lineHeight: number;
+  captionTop: number;
+  canvasHeight: number;
+  fill: string;
+}
+
+function layoutMetrics(caption: string, fontSize: number, width: number): {
+  paddingX: number;
+  paddingY: number;
+  lines: string[];
+  lineHeight: number;
+  blockHeight: number;
+} {
+  const paddingX = Math.round(fontSize * 0.75);
+  const paddingY = Math.round(fontSize * 0.55);
+  const maxTextWidth = Math.max(fontSize, width - paddingX * 2);
+  const lines = wrapCaption(caption, fontSize, maxTextWidth);
+  const lineHeight = Math.round(fontSize * 1.35);
+  const blockHeight = lines.length * lineHeight + paddingY * 2;
+  return { paddingX, paddingY, lines, lineHeight, blockHeight };
+}
+
+/**
+ * Fit the caption inside the existing frame, in the empty area under the product.
+ * The canvas size does not change. The glyphs stay below the product bounds.
+ */
+function layoutInsideFrame(
+  caption: string,
+  data: Buffer,
+  width: number,
+  height: number,
+  channels: number,
+): CaptionLayout {
+  // 232 treats an off-white plate as empty space. The default overlay still uses 248.
+  const bounds = contentBounds(data, width, height, channels, 232);
+  let fontSize = captionFontSize(width);
+  const minFont = 12;
+  let metrics = layoutMetrics(caption, fontSize, width);
+  const gap = Math.round(captionFontSize(width) * 0.45);
+  let zoneTop = bounds ? Math.min(height - 1, bounds.bottom + 1 + gap) : Math.round(height * 0.72);
+  if (bounds && zoneTop > bounds.bottom && height - zoneTop < minFont) {
+    zoneTop = bounds.bottom + 1;
+  }
+  let zoneHeight = Math.max(1, height - zoneTop);
+  while (fontSize > minFont && metrics.blockHeight > zoneHeight) {
+    fontSize -= 1;
+    metrics = layoutMetrics(caption, fontSize, width);
+  }
+  if (metrics.blockHeight > zoneHeight && metrics.lines.length > 1) {
+    const maxLines = Math.max(1, Math.floor((zoneHeight - metrics.paddingY * 2) / Math.max(1, metrics.lineHeight)));
+    metrics = { ...metrics, lines: metrics.lines.slice(0, maxLines) };
+    metrics = {
+      ...metrics,
+      blockHeight: metrics.lines.length * metrics.lineHeight + metrics.paddingY * 2,
+    };
+  }
+  let captionTop = zoneTop;
+  if (bounds && captionTop <= bounds.bottom) captionTop = bounds.bottom + 1;
+  if (captionTop + metrics.blockHeight > height) {
+    captionTop = Math.max(bounds ? bounds.bottom + 1 : 0, height - metrics.blockHeight);
+  }
+  const sampleTop = Math.max(0, Math.min(height - 1, captionTop));
+  const sampleBottom = Math.max(sampleTop, height - 1);
+  let light = 0;
+  let seen = 0;
+  for (let y = sampleTop; y <= sampleBottom; y += 4) {
+    for (let x = 0; x < width; x += 4) {
+      const i = (y * width + x) * channels;
+      light += data[i] + data[i + 1] + data[i + 2];
+      seen += 3;
+    }
+  }
+  const fill = seen > 0 && light / seen < 140 ? "#f4f4f4" : "#1a1a1a";
+  return {
+    fontSize,
+    paddingX: metrics.paddingX,
+    paddingY: metrics.paddingY,
+    lines: metrics.lines,
+    lineHeight: metrics.lineHeight,
+    captionTop,
+    canvasHeight: height,
+    fill,
+  };
+}
+
 /**
  * Draw spec text in the white margin under the product, or on a white band
  * added below the frame. The caption is never painted over the product silhouette.
+ * `preserveFrame` keeps the source dimensions and draws only in the empty area.
  */
-export async function compositeSpecCaption(image: Buffer, text: string): Promise<Buffer> {
+export async function compositeSpecCaption(
+  image: Buffer,
+  text: string,
+  options?: SpecCaptionOptions,
+): Promise<Buffer> {
   const caption = text.trim();
   if (!caption) throw new Error("empty_caption");
 
@@ -161,7 +271,23 @@ export async function compositeSpecCaption(image: Buffer, text: string): Promise
 
   let canvasHeight = height;
   let captionTop = height - blockHeight;
-  if (bounds) {
+  let drawLines = lines;
+  let drawFont = fontSize;
+  let drawPadX = paddingX;
+  let drawPadY = paddingY;
+  let drawLineHeight = lineHeight;
+  let fill = "#1a1a1a";
+  if (options?.preserveFrame) {
+    const fitted = layoutInsideFrame(caption, data, width, height, channels);
+    canvasHeight = fitted.canvasHeight;
+    captionTop = fitted.captionTop;
+    drawLines = fitted.lines;
+    drawFont = fitted.fontSize;
+    drawPadX = fitted.paddingX;
+    drawPadY = fitted.paddingY;
+    drawLineHeight = fitted.lineHeight;
+    fill = fitted.fill;
+  } else if (bounds) {
     const marginTop = bounds.bottom + 1;
     const spaceBelow = height - marginTop;
     const fitsBelow = spaceBelow >= blockHeight + gap
@@ -178,21 +304,21 @@ export async function compositeSpecCaption(image: Buffer, text: string): Promise
   }
 
   const paths: string[] = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const shaped = shapeText(lines[index], fontSize);
+  for (let index = 0; index < drawLines.length; index += 1) {
+    const shaped = shapeText(drawLines[index], drawFont);
     const lineWidth = shaped.reduce((sum, glyph) => sum + glyph.width, 0);
-    let x = Math.max(paddingX, Math.round((width - lineWidth) / 2));
-    const baseline = captionTop + paddingY + fontSize + index * lineHeight;
+    let x = Math.max(drawPadX, Math.round((width - lineWidth) / 2));
+    const baseline = captionTop + drawPadY + drawFont + index * drawLineHeight;
     const commands: string[] = [];
     for (const glyph of shaped) {
       if (glyph.font) {
-        const pathData = glyph.font.getPath(glyph.ch, x, baseline, fontSize).toPathData(2);
+        const pathData = glyph.font.getPath(glyph.ch, x, baseline, drawFont).toPathData(2);
         if (pathData.trim()) commands.push(pathData);
       }
       x += glyph.width;
     }
     if (commands.length === 0) throw new Error("caption_glyphs_missing");
-    paths.push(`<path d="${commands.join(" ")}" fill="#1a1a1a"/>`);
+    paths.push(`<path d="${commands.join(" ")}" fill="${fill}"/>`);
   }
 
   const svg = Buffer.from(

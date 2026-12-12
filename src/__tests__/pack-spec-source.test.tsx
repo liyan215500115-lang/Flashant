@@ -175,6 +175,7 @@ describe("info-shot spec copy", () => {
     expect(noteInput("使用中").value).toBe("");
     expect(noteInput("使用场景").placeholder).toBe("选填：补充画面细调（可不填）");
     expect(noteInput("核心卖点").placeholder).toBe("选填：叠在图上的规格字（可不填）");
+    expect(container?.textContent).toContain("核心卖点留空也会写在画面空白处");
     expect(container?.textContent).toContain("规格类文字留空则不往图上写字");
     expect(container?.textContent).toContain("选填：补充画面细调（可不填）");
     expect(container?.textContent).toContain("选填：叠在图上的规格字（可不填）");

@@ -199,17 +199,94 @@ describe("info-shot spec captions", () => {
     expect(bodies.some((body) => body.includes(SPEC))).toBe(true);
   });
 
-  it("keeps original lettering allowed when the user entered no spec text", async () => {
-    const res = await generateDetailPack(sellingShot({ prompt: "核心卖点", specText: "" }));
+  it("overlays a product selling point when spec text is empty, and does not use the shot name", async () => {
+    storage.enabled = true;
+    const source = await productPng();
+    const before = await sharp(source).metadata();
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "核心卖点", specText: "" }),
+      projectTitle: "磨砂陶瓷杯",
+      baseStyle: "Product in clean style",
+    });
     expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.generated).toHaveLength(1);
+    expect(json.failed ?? []).toEqual([]);
+    expect(fetchImageBuffer).toHaveBeenCalled();
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain(BLANKET_TEXT_BAN);
     expect(prompt).toContain("existing brand name");
     expect(prompt).not.toContain("核心卖点");
-    expect(fetchImageBuffer).not.toHaveBeenCalled();
+    expect(prompt).not.toContain("磨砂陶瓷杯");
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingCaption?: string;
+      sellingCaptionSource?: string;
+    };
+    expect(meta.sellingCaption).toBe("磨砂陶瓷杯");
+    expect(meta.sellingCaptionSource).toBe("info");
+    expect(meta.sellingCaption).not.toMatch(/Product in .+ style|核心卖点|selling_points|clean style/i);
+    const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
+    const after = await sharp(uploaded).metadata();
+    expect(after.width).toBe(before.width);
+    expect(after.height).toBe(before.height);
+    const { data, info } = await sharp(uploaded).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let darkBelow = 0;
+    for (let y = 90; y < info.height; y += 1) {
+      for (let x = 0; x < info.width; x += 2) {
+        const i = (y * info.width + x) * info.channels;
+        if (data[i] < 60 && data[i + 1] < 60 && data[i + 2] < 60) darkBelow += 1;
+      }
+    }
+    expect(darkBelow).toBeGreaterThan(10);
   });
 
-  it("does not overlay style boilerplate and still returns a clean product shot", async () => {
+  it("uses the left-side product description when the spec field is empty", async () => {
+    storage.enabled = true;
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "核心卖点", specText: "" }),
+      productNotes: "轻巧贴耳",
+      projectTitle: "纯白底",
+      baseStyle: "White BG",
+    });
+    expect(res.status).toBe(200);
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingCaption?: string;
+      sellingCaptionSource?: string;
+    };
+    expect(meta.sellingCaption).toBe("轻巧贴耳");
+    expect(meta.sellingCaptionSource).toBe("info");
+    expect(String(fluxCreate.mock.calls[0][0].prompt)).not.toContain("轻巧贴耳");
+  });
+
+  it("draws the user's spec text instead of a generated selling point", async () => {
+    storage.enabled = true;
+    const source = await productPng();
+    const before = await sharp(source).metadata();
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "", specText: "温和保湿" }),
+      projectTitle: "别的名字",
+      productNotes: "轻巧贴耳",
+    });
+    expect(res.status).toBe(200);
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingCaption?: string;
+      sellingCaptionSource?: string;
+    };
+    expect(meta.sellingCaption).toBe("温和保湿");
+    expect(meta.sellingCaptionSource).toBe("spec");
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
+    expect(prompt).not.toContain("温和保湿");
+    expect(prompt).not.toContain("别的名字");
+    const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
+    const after = await sharp(uploaded).metadata();
+    expect(after.width).toBe(before.width);
+    expect(after.height).toBe(before.height);
+  });
+
+  it("does not overlay style boilerplate and still writes a product line", async () => {
+    storage.enabled = true;
+    const source = await productPng();
+    const before = await sharp(source).metadata();
     const res = await generateDetailPack(sellingShot({
       prompt: "",
       specText: "Product in clean style",
@@ -219,7 +296,7 @@ describe("info-shot spec captions", () => {
     const json = await res.json();
     expect(json.generated).toHaveLength(1);
     expect(json.failed ?? []).toEqual([]);
-    expect(fetchImageBuffer).not.toHaveBeenCalled();
+    expect(fetchImageBuffer).toHaveBeenCalled();
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     const cleanStyleBan = 'Never render prompt instructions such as "Product in clean style" as visible text.';
     expect(prompt).toContain(cleanStyleBan);
@@ -230,6 +307,18 @@ describe("info-shot spec captions", () => {
     const storedPrompt = String(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.promptUsed);
     expect(storedPrompt).toContain(cleanStyleBan);
     expect(storedPrompt.split(cleanStyleBan).join("")).not.toContain("Product in clean style");
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingCaption?: string;
+      sellingCaptionSource?: string;
+    };
+    expect(meta.sellingCaptionSource).toBe("image");
+    expect(meta.sellingCaption).toBe("Red look");
+    expect(meta.sellingCaption).not.toMatch(/Product in .+ style|核心卖点|selling point|clean style/i);
+    expect(meta.sellingCaption).not.toMatch(/\d/);
+    const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
+    const after = await sharp(uploaded).metadata();
+    expect(after.width).toBe(before.width);
+    expect(after.height).toBe(before.height);
   });
 
   it("persists the server-side caption on our storage URL", async () => {
