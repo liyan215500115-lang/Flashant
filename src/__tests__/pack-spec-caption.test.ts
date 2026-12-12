@@ -317,6 +317,170 @@ describe("info-shot spec captions", () => {
     expect(prompt).not.toContain("开口直接套入");
   });
 
+  const ENGLISH_LAYERS = {
+    series: "Open slide",
+    title1: "Wide knit strap,",
+    title2: "Step straight in.",
+    dek: "Woven footbed, cord edge.",
+    points: [
+      { main: "Wide strap", sub: "Vertical knit" },
+      { main: "Woven bed", sub: "Fine texture" },
+      { main: "Cord edge", sub: "Around the sole" },
+    ],
+  };
+
+  it("letters a default studio request in the chosen English target language", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async (request: { language?: string; productTitle?: string }) => {
+      expect(request.language).toBe("en");
+      expect(request.productTitle).toBe("棉拖鞋");
+      return ENGLISH_LAYERS;
+    });
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "", specText: "细织鞋床", baseStyle: "棉拖鞋" }),
+      projectTitle: "棉拖鞋",
+      poster: { enabled: false },
+      targetLanguage: "en",
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(200);
+    expect(writer).toHaveBeenCalledTimes(1);
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingPointLayers: typeof ENGLISH_LAYERS;
+    };
+    expect(meta.sellingPointLayers).toEqual(ENGLISH_LAYERS);
+    const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
+    const { data, info } = await sharp(uploaded).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let light = 0;
+    for (let i = 0; i < data.length; i += info.channels) {
+      if (data[i] > 200 && data[i + 1] > 190 && data[i + 2] > 180) light += 1;
+    }
+    expect(light).toBeGreaterThan(30);
+    expect(String(fluxCreate.mock.calls[0][0].prompt)).not.toContain("Wide knit strap");
+  });
+
+  it("follows German, French, Spanish, Japanese, Korean, and Arabic", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const copies = {
+      de: { series: "Offen", title1: "Breites Band,", title2: "Direkt hinein.", dek: "Gewebtes Bett.", main: "Band", sub: "Gewebe" },
+      fr: { series: "Ouvert", title1: "Bride large,", title2: "Entrée directe.", dek: "Lit tissé.", main: "Bride", sub: "Tissu" },
+      es: { series: "Abierta", title1: "Tira ancha,", title2: "Entrada directa.", dek: "Lecho tejido.", main: "Tira", sub: "Tejido" },
+      ja: { series: "開口", title1: "幅広の紐、", title2: "そのまま入る。", dek: "織りの床。", main: "幅広", sub: "織り" },
+      ko: { series: "개방", title1: "넓은 끈,", title2: "바로 신는다.", dek: "짠 깔창.", main: "끈", sub: "짜임" },
+      ar: { series: "نعل", title1: "شريط عريض", title2: "دخول مباشر", dek: "نسيج ناعم", main: "شريط", sub: "نسيج" },
+    } as const;
+    for (const language of ["de", "fr", "es", "ja", "ko", "ar"] as const) {
+      uploadBuffer.mockClear();
+      vi.mocked(db.generatedImage.create).mockClear();
+      const copy = copies[language];
+      const layers = {
+        series: copy.series,
+        title1: copy.title1,
+        title2: copy.title2,
+        dek: copy.dek,
+        points: [
+          { main: copy.main, sub: copy.sub },
+          { main: copy.series, sub: copy.dek },
+          { main: copy.title2, sub: copy.main },
+        ],
+      };
+      const writer = vi.fn(async (request: { language?: string }) => {
+        expect(request.language).toBe(language);
+        return layers;
+      });
+      const res = await generateDetailPack({
+        ...sellingShot({ prompt: "", specText: "", baseStyle: "棉拖鞋" }),
+        projectTitle: "棉拖鞋",
+        poster: { enabled: false },
+        targetLanguage: language,
+        interfaceLanguage: "zh",
+        sellingPointWriter: writer,
+      });
+      expect(res.status, language).toBe(200);
+      const meta = vi.mocked(db.generatedImage.create).mock.calls.at(-1)?.[0].data.generationMeta as {
+        sellingPointLayers: typeof layers;
+      };
+      expect(meta.sellingPointLayers.title1, language).toBe(copy.title1);
+      expect(uploadBuffer, language).toHaveBeenCalled();
+    }
+  });
+
+  it("defaults to English when no target language and no interface language are selected", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async (request: { language?: string }) => {
+      expect(request.language).toBe("en");
+      return ENGLISH_LAYERS;
+    });
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "核心卖点", specText: "细织鞋床", baseStyle: "棉拖鞋" }),
+      projectTitle: "棉拖鞋",
+      poster: { enabled: false },
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(200);
+    expect(writer).toHaveBeenCalledTimes(1);
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingPointLayers: typeof ENGLISH_LAYERS;
+    };
+    expect(meta.sellingPointLayers.title2).toBe("Step straight in.");
+  });
+
+  it("uses the interface language when the customer did not choose a target language", async () => {
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async (request: { language?: string }) => {
+      expect(request.language).toBe("ja");
+      return null;
+    });
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "" }),
+      interfaceLanguage: "ja",
+      sellingPointWriter: writer,
+    });
+    expect(writer).toHaveBeenCalledTimes(2);
+    expect(res.status).toBe(500);
+  });
+
+  it("keeps poster text the customer already wrote and does not translate it", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async () => ENGLISH_LAYERS);
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "", poster: SELLING_LAYOUT }),
+      targetLanguage: "en",
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(200);
+    expect(writer).not.toHaveBeenCalled();
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      sellingPointLayers: { title1: string; title2: string; series: string };
+    };
+    expect(`${meta.sellingPointLayers.title1}${meta.sellingPointLayers.title2}`).toContain("柔软鞋面");
+    expect(meta.sellingPointLayers.series).toBe("HOME");
+  });
+
+  it("does not deliver a plate when a glyph is missing", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async () => ({
+      ...ENGLISH_LAYERS,
+      title1: "Missing \uE000",
+    }));
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "" }),
+      targetLanguage: "en",
+      poster: { enabled: false },
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.generated).toEqual([]);
+    expect(json.failed[0].reason).toBe("caption_glyphs_missing");
+    expect(uploadBuffer).not.toHaveBeenCalled();
+  });
+
   it("gives spec text to vision as a basis instead of drawing that one line", async () => {
     storage.enabled = true;
     fetchImageBuffer.mockImplementation(async () => quietPlate());

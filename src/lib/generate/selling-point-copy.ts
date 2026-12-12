@@ -21,7 +21,8 @@ export interface SellingPointLayers {
 
 export interface SellingPointWriteRequest {
   image: Buffer;
-  script: "zh" | "en";
+  /** Language of the four layers. Not inferred from the product name or the spec. */
+  language: SellingPointLanguage;
   productTitle?: string;
   /** Spec text or a product description. One basis for the four layers, not the caption itself. */
   basis?: string;
@@ -147,11 +148,95 @@ export function sellingPointBasis(input: {
   return parts.join("\n");
 }
 
-export function sellingPointScript(parts: Array<string | null | undefined>): "zh" | "en" {
-  const blob = parts.filter((part): part is string => typeof part === "string").join("\n");
-  if (/[\u3400-\u9fff]/.test(blob)) return "zh";
-  if (/[A-Za-z]/.test(blob)) return "en";
-  return "zh";
+/** Languages the customer can choose, plus the interface languages. */
+export const SELLING_POINT_LANGUAGES = [
+  "en",
+  "zh",
+  "ja",
+  "de",
+  "fr",
+  "es",
+  "pt-BR",
+  "ko",
+  "it",
+  "ar",
+] as const;
+
+export type SellingPointLanguage = (typeof SELLING_POINT_LANGUAGES)[number];
+
+const LANGUAGE_ALIASES: Record<string, SellingPointLanguage> = {
+  en: "en",
+  "en-us": "en",
+  "en-gb": "en",
+  zh: "zh",
+  "zh-cn": "zh",
+  "zh-hans": "zh",
+  "zh-tw": "zh",
+  "zh-hant": "zh",
+  ja: "ja",
+  jp: "ja",
+  de: "de",
+  fr: "fr",
+  es: "es",
+  pt: "pt-BR",
+  "pt-br": "pt-BR",
+  ko: "ko",
+  kr: "ko",
+  it: "it",
+  ar: "ar",
+};
+
+export const SELLING_POINT_LANGUAGE_NAME: Record<SellingPointLanguage, string> = {
+  en: "English",
+  zh: "Chinese",
+  ja: "Japanese",
+  de: "German",
+  fr: "French",
+  es: "Spanish",
+  "pt-BR": "Brazilian Portuguese",
+  ko: "Korean",
+  it: "Italian",
+  ar: "Arabic",
+};
+
+export function normalizeSellingPointLanguage(value: unknown): SellingPointLanguage | null {
+  if (typeof value !== "string") return null;
+  const key = value.trim().toLowerCase().replace(/_/g, "-");
+  return LANGUAGE_ALIASES[key] ?? null;
+}
+
+/**
+ * 目标语种 wins. With no platform language, use the interface language.
+ * If both are missing, the copy is English.
+ * Spec text and the product name do not choose the language.
+ */
+export function resolveSellingPointLanguage(input: {
+  targetLanguage?: string | null;
+  interfaceLanguage?: string | null;
+}): SellingPointLanguage {
+  return normalizeSellingPointLanguage(input.targetLanguage)
+    ?? normalizeSellingPointLanguage(input.interfaceLanguage)
+    ?? "en";
+}
+
+/** The vision prompt. The product name and the spec do not choose the language. */
+export function sellingPointInstruction(input: {
+  language: SellingPointLanguage;
+  productTitle?: string;
+  basis?: string;
+}): string {
+  const title = input.productTitle?.trim() ?? "";
+  const basis = input.basis?.trim() ?? "";
+  const language = SELLING_POINT_LANGUAGE_NAME[input.language];
+  return [
+    "You can see this product photo. Write four selling-point layers about material, structure, or use that is visible.",
+    `Write every layer in ${language} only.`,
+    "series is a small series name. title1 and title2 are both kept; do not drop the text after a comma. dek is one line under the title. points has three items, each with a bold main word and one smaller sub line.",
+    basis ? `The merchant wrote this note. Use it as one basis, and do not output only that one line: ${basis}` : "There is no merchant note. Do not answer with only the product name.",
+    title ? `Do not answer with only the product name "${title}".` : "Do not answer with only the product name.",
+    "Do not answer with only a color. Do not invent parameters, certifications, efficacy, or any numbers.",
+    "Output only JSON: {\"series\":\"\",\"title1\":\"\",\"title2\":\"\",\"dek\":\"\",\"points\":[{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"}]}",
+  ].join("\n");
 }
 
 /**

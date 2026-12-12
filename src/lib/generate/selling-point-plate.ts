@@ -1,8 +1,6 @@
-import { readFileSync } from "fs";
-import path from "path";
-import { parse as parseFont } from "opentype.js";
 import sharp from "sharp";
-import type { SellingPointLayers } from "@/lib/generate/selling-point-copy";
+import type { SellingPointLanguage, SellingPointLayers } from "@/lib/generate/selling-point-copy";
+import { drawSellingPointLine } from "@/lib/generate/selling-point-font";
 
 /**
  * Fixed 核心卖点 plate from the v3 comp.
@@ -28,26 +26,6 @@ const GAP_T2_D = 22;
 const BOT_MAIN_TOP = 838;
 const BOT_SUB_GAP = 16;
 
-interface Face {
-  getPath(text: string, x: number, y: number, fontSize: number): {
-    toPathData(decimalPlaces?: number): string;
-    getBoundingBox(): { x1: number; y1: number; x2: number; y2: number };
-  };
-  getAdvanceWidth(text: string, fontSize: number): number;
-}
-
-let faces: { regular: Face; bold: Face } | null = null;
-
-function fontFaces(): { regular: Face; bold: Face } {
-  if (faces) return faces;
-  const dir = path.join(process.cwd(), "assets", "fonts", "source-han-serif");
-  faces = {
-    regular: parseFont(readFileSync(path.join(dir, "SourceHanSerifCN-Regular.otf"))) as unknown as Face,
-    bold: parseFont(readFileSync(path.join(dir, "SourceHanSerifCN-Bold.otf"))) as unknown as Face,
-  };
-  return faces;
-}
-
 interface Placed {
   paths: string[];
   box: { x0: number; y0: number; x1: number; y1: number };
@@ -55,55 +33,23 @@ interface Placed {
   role: string;
 }
 
-function trackedPath(
-  face: Face,
-  text: string,
-  size: number,
-  trackingEm: number,
-  x: number,
-  baseline: number,
-): { paths: string[]; box: { x1: number; y1: number; x2: number; y2: number } } {
-  const paths: string[] = [];
-  let cursor = x;
-  let x1 = Infinity;
-  let y1 = Infinity;
-  let x2 = -Infinity;
-  let y2 = -Infinity;
-  const chars = Array.from(text);
-  chars.forEach((ch, index) => {
-    // Fractional origins make opentype.js emit NaN in some Source Han contours
-    // (盖, 横, 缝), and librsvg then drops those strokes.
-    const glyph = face.getPath(ch, Math.round(cursor), Math.round(baseline), size);
-    const box = glyph.getBoundingBox();
-    if (box.x2 > box.x1 && box.y2 > box.y1) {
-      x1 = Math.min(x1, box.x1);
-      y1 = Math.min(y1, box.y1);
-      x2 = Math.max(x2, box.x2);
-      y2 = Math.max(y2, box.y2);
-    }
-    const data = glyph.toPathData(1);
-    if (data.trim() && !data.includes("NaN")) paths.push(data);
-    cursor += face.getAdvanceWidth(ch, size);
-    if (index < chars.length - 1) cursor += trackingEm * size;
-  });
-  return { paths, box: { x1, y1, x2, y2 } };
-}
-
 function placeLine(
-  face: Face,
   text: string,
   size: number,
+  weight: "regular" | "bold",
+  language: SellingPointLanguage,
   trackingEm: number,
-  inkLeft: number,
   inkTop: number,
-  centerX?: number,
+  align: { edge: "left" | "right"; at: number } | { edge: "center"; at: number },
 ): Placed {
-  const probe = trackedPath(face, text, size, trackingEm, 0, size);
-  const width = probe.box.x2 - probe.box.x1;
-  const targetLeft = centerX === undefined ? inkLeft : centerX - width / 2;
-  const dx = targetLeft - probe.box.x1;
+  const probe = drawSellingPointLine(text, size, weight, language, 0, size, trackingEm);
+  const dx = align.edge === "center"
+    ? align.at - (probe.box.x1 + probe.box.x2) / 2
+    : align.edge === "right"
+      ? align.at - probe.box.x2
+      : align.at - probe.box.x1;
   const dy = inkTop - probe.box.y1;
-  const drawn = trackedPath(face, text, size, trackingEm, dx, size + dy);
+  const drawn = drawSellingPointLine(text, size, weight, language, dx, size + dy, trackingEm);
   return {
     paths: drawn.paths,
     text,
@@ -149,52 +95,72 @@ async function regionLuma(
   return samples[Math.floor(samples.length / 2)];
 }
 
-function layout(layers: SellingPointLayers, width: number, height: number, factor = 1): Placed[] {
+function layout(
+  layers: SellingPointLayers,
+  width: number,
+  height: number,
+  language: SellingPointLanguage,
+  factor = 1,
+): Placed[] {
   const s = scaleOf(width, height) * factor;
-  const { regular, bold } = fontFaces();
   const left = LEFT * s;
-  const series = placeLine(regular, layers.series, SERIES_SIZE * s, 0.06, left, SERIES_TOP * s);
+  const rtl = language === "ar";
+  const edge = rtl
+    ? { edge: "right" as const, at: width - left }
+    : { edge: "left" as const, at: left };
+  const series = placeLine(layers.series, SERIES_SIZE * s, "regular", language, 0.06, SERIES_TOP * s, edge);
   series.role = "series";
   const title1 = placeLine(
-    bold,
     layers.title1,
     TITLE_SIZE * s,
+    "bold",
+    language,
     0.02,
-    left,
     series.box.y1 + 1 + GAP_S_T1 * s,
+    edge,
   );
   title1.role = "title1";
   const title2 = placeLine(
-    bold,
     layers.title2,
     TITLE_SIZE * s,
+    "bold",
+    language,
     0.02,
-    left,
     title1.box.y1 + 1 + GAP_T1_T2 * s,
+    edge,
   );
   title2.role = "title2";
   const dek = placeLine(
-    regular,
     layers.dek,
     DEK_SIZE * s,
+    "regular",
+    language,
     0.04,
-    left,
     title2.box.y1 + 1 + GAP_T2_D * s,
+    edge,
   );
   dek.role = "dek";
   const colW = (width - 2 * left) / 3;
   const points = layers.points.map((point, index) => {
     const cx = left + colW * (index + 0.5);
-    const main = placeLine(bold, point.main, BOT_SIZE * s, 0.04, left, height - (REF - BOT_MAIN_TOP) * s, cx);
+    const main = placeLine(
+      point.main,
+      BOT_SIZE * s,
+      "bold",
+      language,
+      0.04,
+      height - (REF - BOT_MAIN_TOP) * s,
+      { edge: "center", at: cx },
+    );
     main.role = `point${index}`;
     const sub = placeLine(
-      regular,
       point.sub,
       BOT_SUB_SIZE * s,
+      "regular",
+      language,
       0.06,
-      left,
       main.box.y1 + 1 + BOT_SUB_GAP * s,
-      cx,
+      { edge: "center", at: cx },
     );
     sub.role = `point${index}sub`;
     return [main, sub];
@@ -209,12 +175,13 @@ function layout(layers: SellingPointLayers, width: number, height: number, facto
 export async function renderSellingPointPlate(
   image: Buffer,
   layers: SellingPointLayers,
+  language: SellingPointLanguage = "zh",
 ): Promise<SellingPointPlate> {
   const base = await sharp(image).rotate().png().toBuffer();
   const meta = await sharp(base).metadata();
   const width = meta.width ?? REF;
   const height = meta.height ?? REF;
-  const placed = layout(layers, width, height);
+  const placed = layout(layers, width, height, language);
   const raw = await sharp(base).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const lumas = await Promise.all(placed.map((line) => regionLuma(
     raw.data,

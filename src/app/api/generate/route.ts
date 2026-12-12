@@ -21,11 +21,12 @@ import { composePoster } from "@/lib/poster/compose";
 import {
   layersFromPosterFields,
   sellingPointBasis,
-  sellingPointScript,
+  resolveSellingPointLanguage,
   SELLING_POINT_COPY_UNQUALIFIED,
   type SellingPointLayers,
   type SellingPointWriteRequest,
 } from "@/lib/generate/selling-point-copy";
+import { CAPTION_GLYPHS_MISSING } from "@/lib/generate/selling-point-font";
 import { renderSellingPointPlate } from "@/lib/generate/selling-point-plate";
 import { writeSellingPointLayersFromImage } from "@/lib/generate/selling-point-vision";
 import { parsePosterJob, posterCopyLines, posterFailureCode } from "@/lib/poster/copy";
@@ -472,6 +473,8 @@ function assemblePackPrompt(
     projectTitle?: string;
     /** True when a style reference image will actually be sent with this pack. */
     styleReferenceAttached?: boolean;
+    /** This shot's second image is the uploaded style photo, not a person lock. */
+    referenceIsStyleSetting?: boolean;
   },
 ): string {
   const styleLocked = packStyleLocked(input);
@@ -490,7 +493,7 @@ function assemblePackPrompt(
     return [
       guardedOverride,
       followsStyleEarly && selectedStyleEarly ? sceneStyleHint(selectedStyleEarly) : "",
-      followsStyleEarly && input.styleReferenceAttached ? STYLE_REFERENCE_SETTING : "",
+      input.referenceIsStyleSetting || (followsStyleEarly && input.styleReferenceAttached) ? STYLE_REFERENCE_SETTING : "",
       FIDELITY_EN,
       ...extraPackInstructions({
         detailKey: dt.key,
@@ -529,8 +532,12 @@ function assemblePackPrompt(
   const copy = [input.projectTitle, input.baseStyle, supplied, specText].filter(Boolean).join("\n");
   const tplBase = TYPE_TEMPLATES[dt.key];
   const tpl = tplBase ? { ...tplBase, ...packShotTemplatePatch(dt.key, copy) } : undefined;
-  const selectedStyleHint = followsStyle && selectedStyle ? sceneStyleHint(selectedStyle) : "";
-  const referenceHint = followsStyle && input.styleReferenceAttached ? STYLE_REFERENCE_SETTING : "";
+  const selectedStyleHint = followsStyle && selectedStyle && !input.referenceIsStyleSetting
+    ? sceneStyleHint(selectedStyle)
+    : "";
+  const referenceHint = input.referenceIsStyleSetting || (followsStyle && input.styleReferenceAttached)
+    ? STYLE_REFERENCE_SETTING
+    : "";
   const catProfile = input.category ? CATEGORY_PROFILES[input.category] : null;
   // Category surface hints are a fallback setting. A selected style replaces them for the whole pack.
   const categoryHint = scene && !followsStyle && !plan.omitCategoryHint && catProfile?.compositionHint
@@ -538,7 +545,9 @@ function assemblePackPrompt(
     : "";
   const wantsTextOnImage = !infoShot && /(write|text|label|overlay|render.*word|render.*text|add.*text|写|字|标注|文字|打上|印上|加上字|显示文字)/i.test(userPrompt);
   const usage = usageMode ? usageInsert(usageMode, input.category, "en") : "";
-  const identityReference = plan.referenceImageUrl || input.referenceImageUrl;
+  const identityReference = input.referenceIsStyleSetting
+    ? undefined
+    : (plan.referenceImageUrl || input.referenceImageUrl);
   // "Same face as the reference" with a case photo tells the model not to add a person.
   const blockCaseIdentity = wearOnEars && !input.lockPortrait;
   const identityLock = !blockCaseIdentity && identityReference && !wantsTextOnImage && plan.mode !== "product_macro" && dt.key !== "multi_angle"
@@ -551,13 +560,18 @@ function assemblePackPrompt(
       ? ""
       : ` CRITICAL: ${BLANKET_TEXT_BAN}, numbers, or writing on the image.`;
   const beautySurfaceGuard = input.category === "beauty" && scene && !followsStyle ? BEAUTY_DARK_SURFACE_GUARD : "";
-  const compositionSource = followsStyle
-    ? styledPackComposition(dt.key, tpl?.composition ?? "", selectedStyle?.key ?? null)
+  const followSetting = followsStyle || Boolean(input.referenceIsStyleSetting);
+  const compositionSource = followSetting
+    ? styledPackComposition(
+      dt.key,
+      tpl?.composition ?? "",
+      input.referenceIsStyleSetting ? null : (selectedStyle?.key ?? null),
+    )
     : (tpl?.composition ?? "");
-  const composition = [followsStyle ? packShotRole(dt.key) : "", compositionSource].filter(Boolean).join(" ");
-  const lighting = followsStyle && dt.key !== "compare" ? "" : tpl?.lighting;
-  const mood = followsStyle ? "" : tpl?.mood;
-  const technical = followsStyle ? styledPackTechnical(tpl?.technical) : tpl?.technical;
+  const composition = [followSetting ? packShotRole(dt.key) : "", compositionSource].filter(Boolean).join(" ");
+  const lighting = followSetting && dt.key !== "compare" ? "" : tpl?.lighting;
+  const mood = followSetting ? "" : tpl?.mood;
+  const technical = followSetting ? styledPackTechnical(tpl?.technical) : tpl?.technical;
   const note = wearOnEars
     ? userPrompt
     : (userPrompt || (infoShot ? "" : "Professional product photography"));
@@ -588,7 +602,7 @@ function assemblePackPrompt(
   const guarded = applyPackPromptGuards(withMacro, {
     detailKey: dt.key,
     styleLocked,
-    followSelectedStyle: followsStyle,
+    followSelectedStyle: followsStyle || Boolean(input.referenceIsStyleSetting),
   });
   const withFidelity = [
     guarded,
@@ -623,6 +637,15 @@ export async function generateDetailPack(input: {
   detailTypes: unknown;
   baseStyle?: string;
   referenceImageUrl?: string;
+  /**
+   * Uploaded style photo. Http(s) or image data. Sent to every shot that
+   * follows the selected style. Not the product photo and not the latest result.
+   */
+  styleReferenceUrl?: string;
+  /** 目标语种. Sent when the customer chose a platform language. */
+  targetLanguage?: string;
+  /** Interface language. Used when no target language was chosen. */
+  interfaceLanguage?: string;
   referenceHasPerson?: boolean;
   seed?: number;
   category?: string;
@@ -769,23 +792,24 @@ export async function generateDetailPack(input: {
     }, { status: 400 });
   }
 
+  const resolvePackSource = (url: string) => resolveReferenceSource({
+    referenceUrl: url,
+    lookupGeneratedFile: async (id) => {
+      const image = await db.generatedImage.findUnique({
+        where: { id },
+        select: { s3Key: true, url: true, project: { select: { userId: true } } },
+      });
+      if (!image?.project || image.project.userId !== input.userId) return null;
+      return { s3Key: image.s3Key, url: image.url };
+    },
+    signKey: (s3Key) => getSignedGetUrl(s3Key, 3600),
+  });
   const preparedReference = await preparePackReferenceImage({
     productSourceUrl: rawBatchUrl,
     productImageUrl: sharedImageUrl,
     referenceImageUrl: input.referenceImageUrl,
     prepare: prepareReferenceImage,
-    resolveSource: (url) => resolveReferenceSource({
-      referenceUrl: url,
-      lookupGeneratedFile: async (id) => {
-        const image = await db.generatedImage.findUnique({
-          where: { id },
-          select: { s3Key: true, url: true, project: { select: { userId: true } } },
-        });
-        if (!image?.project || image.project.userId !== input.userId) return null;
-        return { s3Key: image.s3Key, url: image.url };
-      },
-      signKey: (s3Key) => getSignedGetUrl(s3Key, 3600),
-    }),
+    resolveSource: resolvePackSource,
   });
   if (preparedReference.dropped) {
     console.warn(JSON.stringify({
@@ -796,6 +820,24 @@ export async function generateDetailPack(input: {
     }));
   }
   const referenceForPack = preparedReference.referenceImageUrl;
+  const preparedStyle = input.styleReferenceUrl?.trim()
+    ? await preparePackReferenceImage({
+      productSourceUrl: rawBatchUrl,
+      productImageUrl: sharedImageUrl,
+      referenceImageUrl: input.styleReferenceUrl,
+      prepare: prepareReferenceImage,
+      resolveSource: resolvePackSource,
+    })
+    : null;
+  if (preparedStyle?.dropped) {
+    console.warn(JSON.stringify({
+      event: "vega_image_dropped",
+      slot: "images[1]",
+      reason: preparedStyle.dropped,
+      locator: preparedStyle.locator,
+    }));
+  }
+  const styleForPack = preparedStyle?.referenceImageUrl;
 
   try {
     getProvider(packEngine);
@@ -893,6 +935,12 @@ export async function generateDetailPack(input: {
       referenceHasPerson: input.referenceHasPerson,
       contextText: shotContext(shot),
     });
+    // The uploaded style photo is the setting for every styled shot.
+    // It is not replaced by the product, the latest result, or a later portrait.
+    const styleWins = Boolean(styleForPack)
+      && packShotFollowsSelectedStyle(shot.key)
+      && plan.mode !== "beauty_person_closeup";
+    if (styleWins && styleForPack) plan.referenceImageUrl = styleForPack;
     const picked = getEngineForDetailType(packEngine);
     const modelVersion = modelVersionForEngine(picked.engine, picked.provider as { model?: string });
     if (modelVersion) vegaModelVersion = modelVersion;
@@ -900,8 +948,9 @@ export async function generateDetailPack(input: {
       plan,
       prompt: assemblePackPrompt(shot, plan, {
         ...input,
-        lockPortrait: usePortrait,
+        lockPortrait: styleWins ? false : usePortrait,
         styleReferenceAttached: Boolean(referenceForPack),
+        referenceIsStyleSetting: styleWins,
       }),
       engine: picked.engine,
       modelVersion,
@@ -1096,11 +1145,15 @@ export async function generateDetailPack(input: {
         console.error(`Selling-point image read failed: ${error instanceof Error ? error.message : "caption_overlay_failed"}`);
         source = undefined;
       }
+      const sellingLanguage = resolveSellingPointLanguage({
+        targetLanguage: input.targetLanguage,
+        interfaceLanguage: input.interfaceLanguage,
+      });
       if (!sellingLayers) {
         const writer = input.sellingPointWriter ?? writeSellingPointLayersFromImage;
         const request: SellingPointWriteRequest = {
           image: source ?? Buffer.alloc(0),
-          script: sellingPointScript([attempt.specText, input.projectTitle, input.baseStyle]),
+          language: sellingLanguage,
           productTitle: input.projectTitle,
           basis: sellingPointBasis({ specText: attempt.specText, baseStyle: input.baseStyle }),
         };
@@ -1117,7 +1170,7 @@ export async function generateDetailPack(input: {
         return;
       }
       try {
-        const plate = await renderSellingPointPlate(source, sellingLayers);
+        const plate = await renderSellingPointPlate(source, sellingLayers, sellingLanguage);
         const roles = plate.lines.map((line) => line.role);
         if (!roles.includes("title1") || !roles.includes("title2") || roles.filter((role) => role.startsWith("point") && !role.endsWith("sub")).length < 3) {
           await settleFailure(attempt, SELLING_POINT_COPY_UNQUALIFIED);
@@ -1125,8 +1178,9 @@ export async function generateDetailPack(input: {
         }
         captioned = plate.buffer;
       } catch (error) {
-        console.error(`Selling-point plate failed: ${error instanceof Error ? error.message : "poster_overlay_failed"}`);
-        await settleFailure(attempt, "poster_overlay_failed");
+        const message = error instanceof Error ? error.message : "poster_overlay_failed";
+        console.error(`Selling-point plate failed: ${message}`);
+        await settleFailure(attempt, message === CAPTION_GLYPHS_MISSING ? CAPTION_GLYPHS_MISSING : "poster_overlay_failed");
         return;
       }
     } else if (spec || posterJob) {
@@ -1594,6 +1648,9 @@ export async function POST(req: Request) {
     detailTypes, // batch detail types: [{ key, prompt }]
     baseStyle,
     referenceImageUrl,
+    styleReferenceUrl,
+    targetLanguage,
+    interfaceLanguage,
     referenceHasPerson,
     seed,
     category, // product category for template matching
@@ -1617,6 +1674,9 @@ export async function POST(req: Request) {
       detailTypes,
       baseStyle,
       referenceImageUrl,
+      styleReferenceUrl: typeof styleReferenceUrl === "string" ? styleReferenceUrl : undefined,
+      targetLanguage: typeof targetLanguage === "string" ? targetLanguage : undefined,
+      interfaceLanguage: typeof interfaceLanguage === "string" ? interfaceLanguage : undefined,
       sceneStyle: typeof sceneStyle === "string" ? sceneStyle : undefined,
       referenceHasPerson: typeof referenceHasPerson === "boolean" ? referenceHasPerson : undefined,
       seed: typeof seed === "number" ? seed : undefined,

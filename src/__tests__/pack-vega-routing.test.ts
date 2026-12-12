@@ -821,6 +821,108 @@ describe("style-lock reference images", () => {
     }
   });
 
+  it("sends the uploaded style image to every styled shot and not the product or the latest result", async () => {
+    const dataUrl = `data:image/png;base64,${"B".repeat(32)}`;
+    const latest = "https://cdn.example/latest-result.png";
+    const keys = ["lifestyle", "in_use", "detail", "multi_angle", "flatlay", "compare"] as const;
+    const res = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega",
+      sceneStyle: "cosy",
+      referenceImageUrl: latest,
+      styleReferenceUrl: dataUrl,
+      referenceHasPerson: false,
+      detailTypes: keys.map((key) => ({ key, prompt: `${key} shot` })),
+    }));
+    expect(res.status).toBe(200);
+    const inputs = createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      productImageUrl: string;
+      referenceImageUrl?: string;
+    });
+    expect(inputs).toHaveLength(keys.length);
+    for (const input of inputs) {
+      expect(input.productImageUrl).toBe(PRODUCT);
+      expect(input.referenceImageUrl).toBe(dataUrl);
+      expect(input.referenceImageUrl).not.toBe(latest);
+      expect(input.referenceImageUrl).not.toBe(PRODUCT);
+      expect(input.prompt).toContain("Style reference: follow the provided reference image");
+      expect(input.prompt.toLowerCase()).not.toContain("pure white");
+    }
+    const detail = inputs.find((input) => input.prompt.includes("detail shot"));
+    expect(detail?.prompt).toContain("Do not add a person");
+    expect(detail?.prompt).toContain("material close-up");
+    const inUse = inputs.find((input) => input.prompt.includes("in_use shot"));
+    expect(inUse?.referenceImageUrl).toBe(dataUrl);
+    expect(inUse?.referenceImageUrl).not.toBe("https://cdn.example/out.png");
+  });
+
+  it("does not send a blob URL, and still follows the selected style when no style image is uploaded", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const blobPack = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega",
+      sceneStyle: "cosy",
+      styleReferenceUrl: "blob:http://localhost/8c1a",
+      detailTypes: [
+        { key: "lifestyle", prompt: "lifestyle shot" },
+        { key: "detail", prompt: "detail shot" },
+      ],
+    }));
+    expect(blobPack.status).toBe(200);
+    const blobInputs = createPrediction.mock.calls.map((call) => call[0] as {
+      prompt: string;
+      referenceImageUrl?: string;
+      productImageUrl: string;
+    });
+    expect(blobInputs).toHaveLength(2);
+    for (const input of blobInputs) {
+      expect(input.referenceImageUrl).toBeUndefined();
+      expect(input.productImageUrl).toBe(PRODUCT);
+      expect(input.prompt).toContain("温馨家");
+      expect(input.prompt).not.toContain("blob:");
+    }
+    const logged = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+    expect(logged).toContain("illegal_entry");
+    expect(logged).not.toContain("blob:http");
+
+    createPrediction.mockClear();
+    const dataUrl = `data:image/png;base64,${"C".repeat(32)}`;
+    const styledWhite = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega",
+      sceneStyle: "white",
+      styleReferenceUrl: dataUrl,
+      detailTypes: [{ key: "lifestyle", prompt: "lifestyle shot" }, { key: "detail", prompt: "detail shot" }],
+    }));
+    expect(styledWhite.status).toBe(200);
+    const styled = createPrediction.mock.calls.map((call) => call[0] as { prompt: string; referenceImageUrl?: string });
+    expect(styled).toHaveLength(2);
+    for (const input of styled) {
+      expect(input.referenceImageUrl).toBe(dataUrl);
+      expect(input.prompt).toContain("Style reference: follow the provided reference image");
+      expect(input.prompt.toLowerCase()).not.toContain("pure white");
+    }
+
+    createPrediction.mockClear();
+    const whitePack = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega",
+      sceneStyle: "white",
+      detailTypes: [{ key: "lifestyle", prompt: "lifestyle shot" }],
+    }));
+    expect(whitePack.status).toBe(200);
+    const white = createPrediction.mock.calls[0][0] as { prompt: string; referenceImageUrl?: string };
+    expect(white.referenceImageUrl).toBeUndefined();
+    expect(white.prompt.toLowerCase()).toContain("pure white");
+    expect(white.prompt).not.toContain("温馨家");
+    warn.mockRestore();
+  });
+
   it("prepares a legal style reference and sends it on the detail close-up", async () => {
     vi.mocked(prepareReferenceImage).mockImplementation(async (url: string) => (
       url === STYLE ? "https://cdn.example/style-prepared.png" : url

@@ -3,9 +3,12 @@ import sharp from "sharp";
 import {
   layersFromPosterFields,
   qualifySellingPointLayers,
+  resolveSellingPointLanguage,
+  sellingPointInstruction,
   splitSellingTitle,
   SELLING_POINT_COPY_UNQUALIFIED,
 } from "@/lib/generate/selling-point-copy";
+import { CAPTION_GLYPHS_MISSING } from "@/lib/generate/selling-point-font";
 import { renderSellingPointPlate } from "@/lib/generate/selling-point-plate";
 
 const SLIPPERS = {
@@ -47,6 +50,23 @@ describe("selling-point copy", () => {
     expect(qualifySellingPointLayers({ ...SLIPPERS, dek: "浅色外观" }, "")).toBeNull();
     expect(qualifySellingPointLayers({ ...SLIPPERS, title2: "保湿 8 小时" }, "")).toBeNull();
     expect(SELLING_POINT_COPY_UNQUALIFIED).not.toMatch(/poster|叠加海报/);
+  });
+
+  it("uses the chosen target language, then the interface language, then English", () => {
+    expect(resolveSellingPointLanguage({ targetLanguage: "de", interfaceLanguage: "zh" })).toBe("de");
+    expect(resolveSellingPointLanguage({ targetLanguage: "pt-BR" })).toBe("pt-BR");
+    expect(resolveSellingPointLanguage({ targetLanguage: "ja", interfaceLanguage: "en" })).toBe("ja");
+    expect(resolveSellingPointLanguage({ interfaceLanguage: "ar" })).toBe("ar");
+    expect(resolveSellingPointLanguage({ interfaceLanguage: "ko" })).toBe("ko");
+    expect(resolveSellingPointLanguage({})).toBe("en");
+    expect(resolveSellingPointLanguage({ targetLanguage: "棉拖鞋", interfaceLanguage: "" })).toBe("en");
+    const instruction = sellingPointInstruction({
+      language: "de",
+      productTitle: "棉拖鞋",
+      basis: "细织鞋床",
+    });
+    expect(instruction).toContain("German");
+    expect(instruction).not.toContain("Write every layer in Chinese");
   });
 });
 
@@ -114,6 +134,76 @@ describe("selling-point plate", () => {
       for (let x = dek.x0; x < dek.x1; x += 1) dekInk += darkIn(dek, x, y);
     }
     expect(dekInk).toBeGreaterThan(500);
+  });
+
+  it("draws German, French, Spanish, Japanese, Korean, and Arabic", async () => {
+    const image = await sharp({
+      create: { width: 1024, height: 1024, channels: 3, background: { r: 255, g: 255, b: 255 } },
+    }).png().toBuffer();
+    const samples = [
+      ["de", "Breites Band", "Direkt hinein.", "Gewebtes Bett."],
+      ["fr", "Bride large", "Entrée directe.", "Lit tissé."],
+      ["es", "Tira ancha", "Entrada directa.", "Lecho tejido."],
+      ["ja", "幅広の紐", "そのまま入る。", "織りの床。"],
+      ["ko", "넓은 끈", "바로 신는다.", "짠 깔창."],
+    ] as const;
+    for (const [language, title1, title2, dek] of samples) {
+      const plate = await renderSellingPointPlate(image, {
+        series: title1,
+        title1,
+        title2,
+        dek,
+        points: [
+          { main: title1, sub: dek },
+          { main: title2, sub: title1 },
+          { main: dek, sub: title2 },
+        ],
+      }, language);
+      const byRole = Object.fromEntries(plate.lines.map((line) => [line.role, line]));
+      expect(byRole.title1.text, language).toBe(title1);
+      expect(byRole.title1.box.x1, language).toBeGreaterThan(byRole.title1.box.x0 + 20);
+      expect(byRole.title2.box.y0, language).toBeGreaterThan(byRole.title1.box.y1);
+      expect(plate.buffer.length, language).toBeGreaterThan(1000);
+    }
+  }, 30000);
+
+  it("lays Arabic out from the right and shares that edge", async () => {
+    const image = await sharp({
+      create: { width: 1024, height: 1024, channels: 3, background: { r: 255, g: 255, b: 255 } },
+    }).png().toBuffer();
+    const plate = await renderSellingPointPlate(image, {
+      series: "نعل",
+      title1: "شريط عريض",
+      title2: "دخول مباشر",
+      dek: "نسيج ناعم",
+      points: [
+        { main: "شريط", sub: "نسيج" },
+        { main: "نعل", sub: "ناعم" },
+        { main: "حافة", sub: "ملفوف" },
+      ],
+    }, "ar");
+    const byRole = Object.fromEntries(plate.lines.map((line) => [line.role, line]));
+    const rights = ["series", "title1", "title2", "dek"].map((role) => byRole[role].box.x1);
+    expect(Math.max(...rights) - Math.min(...rights)).toBeLessThanOrEqual(2);
+    expect(Math.min(...rights)).toBeGreaterThan(900);
+    expect(byRole.title1.box.x0).toBeLessThan(byRole.title1.box.x1 - 40);
+  });
+
+  it("does not succeed when a glyph is missing", async () => {
+    const image = await sharp({
+      create: { width: 256, height: 256, channels: 3, background: { r: 255, g: 255, b: 255 } },
+    }).png().toBuffer();
+    await expect(renderSellingPointPlate(image, {
+      series: "Wide",
+      title1: "Missing \uE000",
+      title2: "Still missing",
+      dek: "No glyph",
+      points: [
+        { main: "One", sub: "Two" },
+        { main: "Three", sub: "Four" },
+        { main: "Five", sub: "Six" },
+      ],
+    }, "en")).rejects.toThrow(CAPTION_GLYPHS_MISSING);
   });
 
   it("uses light type on a dark ground", async () => {
