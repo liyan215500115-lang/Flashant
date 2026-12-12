@@ -858,6 +858,49 @@ describe("style-lock reference images", () => {
     expect(inUse?.referenceImageUrl).not.toBe("https://cdn.example/out.png");
   });
 
+  it("sends the uploaded style image on the beauty person close-up and keeps that shot's role", async () => {
+    const style = "https://cdn.example/style-room.png";
+    const face = "https://cdn.example/latest-face.png";
+    const locked = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega",
+      category: "beauty",
+      baseStyle: "a model applying cream on her face",
+      referenceImageUrl: face,
+      referenceHasPerson: true,
+      styleReferenceUrl: style,
+      detailTypes: [{ key: "detail", prompt: "serum on the cheek" }],
+    }));
+    expect(locked.status).toBe(200);
+    const styled = createPrediction.mock.calls[0][0] as { prompt: string; productImageUrl: string; referenceImageUrl?: string };
+    expect(styled.productImageUrl).toBe(PRODUCT);
+    expect(styled.referenceImageUrl).toBe(style);
+    expect(styled.referenceImageUrl).not.toBe(face);
+    expect(styled.referenceImageUrl).not.toBe(PRODUCT);
+    expect(styled.prompt).toContain("close-up of the product in use");
+    expect(styled.prompt).toContain("on skin");
+    expect(styled.prompt).toContain("Style reference: follow the provided reference image");
+    expect(styled.prompt).not.toContain("IDENTICAL to the reference image");
+
+    createPrediction.mockClear();
+    const personOnly = await generatePost(post({
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      engineType: "vega",
+      category: "beauty",
+      baseStyle: "a model applying cream on her face",
+      referenceImageUrl: face,
+      referenceHasPerson: true,
+      detailTypes: [{ key: "detail", prompt: "serum on the cheek" }],
+    }));
+    expect(personOnly.status).toBe(200);
+    const faceShot = createPrediction.mock.calls[0][0] as { prompt: string; referenceImageUrl?: string };
+    expect(faceShot.referenceImageUrl).toBe(face);
+    expect(faceShot.prompt).toContain("IDENTICAL to the reference image");
+    expect(faceShot.prompt).not.toContain("Style reference: follow the provided reference image");
+  });
+
   it("does not send a blob URL, and still follows the selected style when no style image is uploaded", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const blobPack = await generatePost(post({

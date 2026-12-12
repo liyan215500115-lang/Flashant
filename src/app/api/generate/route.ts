@@ -45,6 +45,7 @@ import { sharedStaticPromptFragments } from "@/lib/creem/static-fragments";
 import {
   applyPackPromptGuards,
   ATMOSPHERE_DISTINCT_COMPOSITION,
+  BEAUTY_CLOSEUP_ROLE,
   BEAUTY_PERSON_CLOSEUP_PROMPT,
   COMPARE_NAMED_DIFFERENCES,
   COMPARE_ONLY_REAL_ATTRIBUTES,
@@ -408,6 +409,7 @@ function generationStaticFragments(): string[] {
     PRESERVE_PRODUCT_LETTERING,
     "Keep any person visually identical to the reference image — same face, same body, same clothing.",
     BEAUTY_PERSON_CLOSEUP_PROMPT,
+    BEAUTY_CLOSEUP_ROLE,
     PRODUCT_MACRO_LOCK,
     DETAIL_STYLE_REFERENCE_ONLY,
     FIDELITY_EN,
@@ -492,7 +494,7 @@ function assemblePackPrompt(
     const overrideCopy = [input.projectTitle, input.baseStyle, dt.prompt, dt.specText].filter(Boolean).join("\n");
     return [
       guardedOverride,
-      followsStyleEarly && selectedStyleEarly ? sceneStyleHint(selectedStyleEarly) : "",
+      followsStyleEarly && selectedStyleEarly && !input.referenceIsStyleSetting ? sceneStyleHint(selectedStyleEarly) : "",
       input.referenceIsStyleSetting || (followsStyleEarly && input.styleReferenceAttached) ? STYLE_REFERENCE_SETTING : "",
       FIDELITY_EN,
       ...extraPackInstructions({
@@ -935,12 +937,13 @@ export async function generateDetailPack(input: {
       referenceHasPerson: input.referenceHasPerson,
       contextText: shotContext(shot),
     });
-    // The uploaded style photo is the setting for every styled shot.
-    // It is not replaced by the product, the latest result, or a later portrait.
-    const styleWins = Boolean(styleForPack)
-      && packShotFollowsSelectedStyle(shot.key)
-      && plan.mode !== "beauty_person_closeup";
-    if (styleWins && styleForPack) plan.referenceImageUrl = styleForPack;
+    // The uploaded style photo is the setting for every styled shot, including
+    // the beauty person close-up. It is not the product or the latest result.
+    const styleWins = Boolean(styleForPack) && packShotFollowsSelectedStyle(shot.key);
+    if (styleWins && styleForPack) {
+      plan.referenceImageUrl = styleForPack;
+      if (plan.mode === "beauty_person_closeup") plan.promptOverride = BEAUTY_CLOSEUP_ROLE;
+    }
     const picked = getEngineForDetailType(packEngine);
     const modelVersion = modelVersionForEngine(picked.engine, picked.provider as { model?: string });
     if (modelVersion) vegaModelVersion = modelVersion;
@@ -949,7 +952,7 @@ export async function generateDetailPack(input: {
       prompt: assemblePackPrompt(shot, plan, {
         ...input,
         lockPortrait: styleWins ? false : usePortrait,
-        styleReferenceAttached: Boolean(referenceForPack),
+        styleReferenceAttached: styleWins,
         referenceIsStyleSetting: styleWins,
       }),
       engine: picked.engine,

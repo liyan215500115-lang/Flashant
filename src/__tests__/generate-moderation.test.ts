@@ -1440,7 +1440,7 @@ describe("POST /api/generate pack shots", () => {
       expect(call.prompt, key).toContain("温馨家");
       expect(call.prompt.toLowerCase(), key).toContain("linen");
       expect(call.prompt, key).not.toContain(NO_SCENE_STYLE_ON_NON_SCENE);
-      expect(call.prompt, key).toContain(STYLE_REFERENCE_SETTING);
+      expect(call.prompt, key).not.toContain(STYLE_REFERENCE_SETTING);
       expect(call.width, key).toBe(768);
       expect(call.height, key).toBe(1024);
       expect(call.productImageUrl, key).toBe("https://cdn.example/product.jpg");

@@ -20,6 +20,15 @@ const POSTER_AND_CAPTION_FONT_FILES = [
 
 const FONT_TRACE_PATHS = POSTER_AND_CAPTION_FONT_FILES.map((file) => `./assets/fonts/${file}`);
 
+/**
+ * Selling-point plates load these in addition to the poster faces.
+ * faces() reads every file up front, so a missing Arabic face fails every language.
+ */
+const SELLING_POINT_FONT_FILES = [
+  "NotoNaskhArabic-Bold.ttf",
+  "NotoNaskhArabic-Regular.ttf",
+] as const;
+
 const PERSON_MODEL_PATHS = [
   "./assets/models/ssdlite-mobilenet-v2/model.json",
   "./assets/models/ssdlite-mobilenet-v2/group1-shard1of5",
@@ -30,8 +39,12 @@ const PERSON_MODEL_PATHS = [
 ] as const;
 
 const POSTER_TRACE_PATHS = [...FONT_TRACE_PATHS, ...PERSON_MODEL_PATHS];
+const GENERATE_TRACE_PATHS = [
+  ...POSTER_TRACE_PATHS,
+  ...SELLING_POINT_FONT_FILES.map((file) => `./assets/fonts/${file}`),
+];
 
 export const FONT_TRACE_INCLUDES = {
-  "/api/generate": POSTER_TRACE_PATHS,
+  "/api/generate": GENERATE_TRACE_PATHS,
   "/api/generated-images/[id]/poster": POSTER_TRACE_PATHS,
 } as const;

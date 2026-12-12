@@ -24,7 +24,7 @@ interface LoadedFace {
   };
 }
 
-const FACE_FILES: Array<{ id: string; file: string; weight: Weight }> = [
+export const FACE_FILES: Array<{ id: string; file: string; weight: Weight }> = [
   { id: "han", file: "source-han-serif/SourceHanSerifCN-Bold.otf", weight: "bold" },
   { id: "han", file: "source-han-serif/SourceHanSerifCN-Regular.otf", weight: "regular" },
   { id: "sans", file: "NotoSans-Bold.ttf", weight: "bold" },
