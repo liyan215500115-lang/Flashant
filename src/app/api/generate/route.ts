@@ -15,7 +15,8 @@ import { fetchImageBuffer } from "@/lib/overlay-logo";
 import { brandStylePromptSuffix } from "@/lib/logo-overlay";
 import { uploadBuffer, hasS3Config } from "@/lib/s3";
 import { captionSpecText, isInfoShot } from "@/lib/generate/info-shots";
-import { planSellingPointCaption, visibleSellingTrait } from "@/lib/generate/selling-point-caption";
+import { planSellingPointCaption, qualifySellingIntroduction } from "@/lib/generate/selling-point-caption";
+import { describeSellingPointFromImage } from "@/lib/generate/selling-point-vision";
 import { BLANKET_TEXT_BAN, PRESERVE_PRODUCT_LETTERING, shotPreservesProductLettering } from "@/lib/generate/product-lettering";
 import { compositeSpecCaption } from "@/lib/spec-caption";
 import { composePoster } from "@/lib/poster/compose";
@@ -587,9 +588,8 @@ export async function generateDetailPack(input: {
   sceneStyle?: string;
   projectTitle?: string;
   /**
-   * Left-side product description. Used only to write the 核心卖点 caption
-   * when that shot's spec field is empty. It is not a style lock and is not
-   * pasted into the image-model prompt.
+   * Left-side product description. It chooses the caption language only.
+   * An empty 核心卖点 spec is not filled from this text or from the product name.
    */
   productNotes?: string;
   /** Clock for the pack deadline. Tests advance it; production uses Date.now. */
@@ -1085,10 +1085,30 @@ export async function generateDetailPack(input: {
     }
     if (attempt.key === "selling_points" && !sellingText && source) {
       try {
-        sellingText = await visibleSellingTrait(source, attempt.captionScript === "zh" ? "zh" : "en");
+        const described = await describeSellingPointFromImage({
+          image: source,
+          script: attempt.captionScript === "zh" ? "zh" : "en",
+          productTitle: input.projectTitle,
+        });
+        sellingText = qualifySellingIntroduction(described, { productTitle: input.projectTitle });
       } catch (error) {
         const message = error instanceof Error ? error.message : "caption_overlay_failed";
         console.error(`Spec caption overlay failed: ${message}`);
+        await settleFailure(attempt, "caption_overlay_failed");
+        return;
+      }
+      if (!sellingText) {
+        await settleFailure(attempt, "caption_overlay_failed");
+        return;
+      }
+      const captionGate = await screenGenerationPrompts({
+        userId: input.userId,
+        prompts: [sellingText],
+        placeholder: SCREEN_PLACEHOLDERS.generate,
+        combine: true,
+        externalSuffix: `selling-caption-${attempt.key}`,
+      });
+      if (!captionGate.allowed) {
         await settleFailure(attempt, "caption_overlay_failed");
         return;
       }

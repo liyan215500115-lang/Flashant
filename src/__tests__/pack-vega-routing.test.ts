@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 
-const { getProviderMock, createPrediction, getPrediction, storage } = vi.hoisted(() => {
+const { getProviderMock, createPrediction, getPrediction, storage, describeSellingPointFromImage } = vi.hoisted(() => {
   const createPrediction = vi.fn();
   const getPrediction = vi.fn();
   return {
@@ -12,8 +12,10 @@ const { getProviderMock, createPrediction, getPrediction, storage } = vi.hoisted
       return { createPrediction, getPrediction };
     }),
     storage: { enabled: false },
+    describeSellingPointFromImage: vi.fn(async () => "一体成型，单手可握"),
   };
 });
+vi.mock("@/lib/generate/selling-point-vision", () => ({ describeSellingPointFromImage }));
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => ({ user: { id: "user_1" } })) }));
 vi.mock("@/lib/db", () => ({

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
+import { STYLE_PROMPTS } from "@/lib/ai/style-prompts";
 import { BLANKET_TEXT_BAN, PRESERVE_PRODUCT_LETTERING, shotPreservesProductLettering } from "@/lib/generate/product-lettering";
 import { packFailureReasonLabel } from "@/lib/generate/pack-summary";
 
-const { getProviderMock, openaiCreate, fluxCreate, uploadBuffer, fetchImageBuffer, storage } = vi.hoisted(() => {
+const { getProviderMock, openaiCreate, fluxCreate, uploadBuffer, fetchImageBuffer, storage, describeSellingPointFromImage } = vi.hoisted(() => {
   const openaiCreate = vi.fn();
   const fluxCreate = vi.fn();
   return {
@@ -12,6 +13,7 @@ const { getProviderMock, openaiCreate, fluxCreate, uploadBuffer, fetchImageBuffe
     uploadBuffer: vi.fn(),
     fetchImageBuffer: vi.fn(),
     storage: { enabled: false },
+    describeSellingPointFromImage: vi.fn(async () => "一体成型，单手可握"),
     getProviderMock: vi.fn((name?: string) => {
       if (name === "vega") return { createPrediction: fluxCreate, getPrediction: vi.fn() };
       if (name === "openai") return { createPrediction: openaiCreate, getPrediction: vi.fn() };
@@ -20,6 +22,7 @@ const { getProviderMock, openaiCreate, fluxCreate, uploadBuffer, fetchImageBuffe
   };
 });
 
+vi.mock("@/lib/generate/selling-point-vision", () => ({ describeSellingPointFromImage }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => ({ user: { id: "user_1" } })) }));
 vi.mock("@/lib/db", () => ({
   db: {
@@ -140,6 +143,11 @@ beforeEach(() => {
   });
   uploadBuffer.mockResolvedValue({ s3Key: "generated/unit.png", publicUrl: STORED_URL });
   fetchImageBuffer.mockImplementation(async () => productPng());
+  describeSellingPointFromImage.mockImplementation(async (input: { productTitle?: string | null }) => {
+    if (input?.productTitle === "蓝牙耳机") return "入耳短柄，单手可取";
+    if (input?.productTitle === "棉拖鞋") return "软棉鞋面，室内好走";
+    return "一体成型，单手可握";
+  });
 });
 
 describe("product-showing pack shots", () => {
@@ -199,63 +207,64 @@ describe("info-shot spec captions", () => {
     expect(bodies.some((body) => body.includes(SPEC))).toBe(true);
   });
 
-  it("overlays a product selling point when spec text is empty, and does not use the shot name", async () => {
+  it("overlays an image selling point for 棉拖鞋 and 蓝牙耳机 instead of the title or a color phrase", async () => {
     storage.enabled = true;
+    const essay = STYLE_PROMPTS.find((style) => style.key === "white")?.promptFluxZh ?? "";
+    expect(essay.length).toBeGreaterThan(40);
     const source = await productPng();
     const before = await sharp(source).metadata();
-    const res = await generateDetailPack({
-      ...sellingShot({ prompt: "核心卖点", specText: "" }),
-      projectTitle: "磨砂陶瓷杯",
-      baseStyle: "Product in clean style",
-    });
-    expect(res.status).toBe(200);
-    const json = await res.json();
-    expect(json.generated).toHaveLength(1);
-    expect(json.failed ?? []).toEqual([]);
-    expect(fetchImageBuffer).toHaveBeenCalled();
-    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
-    expect(prompt).not.toContain(BLANKET_TEXT_BAN);
-    expect(prompt).toContain("existing brand name");
-    expect(prompt).not.toContain("核心卖点");
-    expect(prompt).not.toContain("磨砂陶瓷杯");
-    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
-      sellingCaption?: string;
-      sellingCaptionSource?: string;
-    };
-    expect(meta.sellingCaption).toBe("磨砂陶瓷杯");
-    expect(meta.sellingCaptionSource).toBe("info");
-    expect(meta.sellingCaption).not.toMatch(/Product in .+ style|核心卖点|selling_points|clean style/i);
-    const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
-    const after = await sharp(uploaded).metadata();
-    expect(after.width).toBe(before.width);
-    expect(after.height).toBe(before.height);
-    const { data, info } = await sharp(uploaded).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    let darkBelow = 0;
-    for (let y = 90; y < info.height; y += 1) {
-      for (let x = 0; x < info.width; x += 2) {
-        const i = (y * info.width + x) * info.channels;
-        if (data[i] < 60 && data[i + 1] < 60 && data[i + 2] < 60) darkBelow += 1;
-      }
+    const colorPhrase = /^(?:浅色|深色|红色|橙色|黄色|绿色|蓝色|紫色|粉色)外观$|^(?:red|light|dark) look$/i;
+
+    for (const title of ["棉拖鞋", "蓝牙耳机"] as const) {
+      describeSellingPointFromImage.mockClear();
+      uploadBuffer.mockClear();
+      const res = await generateDetailPack({
+        ...sellingShot({ prompt: "", specText: "" }),
+        projectTitle: title,
+        productNotes: essay,
+        baseStyle: essay,
+      });
+      expect(res.status).toBe(200);
+      const meta = vi.mocked(db.generatedImage.create).mock.calls.at(-1)?.[0].data.generationMeta as {
+        sellingCaption?: string;
+        sellingCaptionSource?: string;
+      };
+      const expected = title === "棉拖鞋" ? "软棉鞋面，室内好走" : "入耳短柄，单手可取";
+      expect(meta.sellingCaption).toBe(expected);
+      expect(meta.sellingCaptionSource).toBe("image");
+      expect(meta.sellingCaption).not.toBe(title);
+      expect(meta.sellingCaption).not.toMatch(colorPhrase);
+      expect(meta.sellingCaption).not.toMatch(/Product in .+ style|核心卖点|clean style/i);
+      const prompt = String(fluxCreate.mock.calls.at(-1)?.[0].prompt);
+      expect(prompt).not.toContain(expected);
+      expect(prompt).not.toContain(title);
+      const uploaded = uploadBuffer.mock.calls.at(-1)?.[0] as Buffer;
+      const after = await sharp(uploaded).metadata();
+      expect(after.width).toBe(before.width);
+      expect(after.height).toBe(before.height);
+      expect(describeSellingPointFromImage).toHaveBeenCalled();
     }
-    expect(darkBelow).toBeGreaterThan(10);
   });
 
-  it("uses the left-side product description when the spec field is empty", async () => {
+  it("refunds the shot when the image line is only the product name or a color phrase", async () => {
     storage.enabled = true;
-    const res = await generateDetailPack({
-      ...sellingShot({ prompt: "核心卖点", specText: "" }),
-      productNotes: "轻巧贴耳",
-      projectTitle: "纯白底",
-      baseStyle: "White BG",
-    });
-    expect(res.status).toBe(200);
-    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
-      sellingCaption?: string;
-      sellingCaptionSource?: string;
-    };
-    expect(meta.sellingCaption).toBe("轻巧贴耳");
-    expect(meta.sellingCaptionSource).toBe("info");
-    expect(String(fluxCreate.mock.calls[0][0].prompt)).not.toContain("轻巧贴耳");
+    for (const bad of ["棉拖鞋", "浅色外观", "红色外观", "Red look"]) {
+      describeSellingPointFromImage.mockResolvedValueOnce(bad);
+      const res = await generateDetailPack({
+        ...sellingShot({ prompt: "", specText: "" }),
+        projectTitle: "棉拖鞋",
+        productNotes: STYLE_PROMPTS.find((style) => style.key === "cosy")?.promptFluxZh,
+        baseStyle: STYLE_PROMPTS.find((style) => style.key === "cosy")?.promptFluxZh,
+      });
+      expect(res.status).toBe(500);
+      const json = await res.json();
+      expect(json.generated).toEqual([]);
+      expect(json.failed[0].reason).toBe("caption_overlay_failed");
+      expect(json.failed[0].creditsRefunded).toBe(true);
+      expect(uploadBuffer).not.toHaveBeenCalled();
+      uploadBuffer.mockClear();
+    }
+    expect(refundGenerationDebit).toHaveBeenCalled();
   });
 
   it("draws the user's spec text instead of a generated selling point", async () => {
@@ -274,6 +283,7 @@ describe("info-shot spec captions", () => {
     };
     expect(meta.sellingCaption).toBe("温和保湿");
     expect(meta.sellingCaptionSource).toBe("spec");
+    expect(describeSellingPointFromImage).not.toHaveBeenCalled();
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain("温和保湿");
     expect(prompt).not.toContain("别的名字");
@@ -312,8 +322,8 @@ describe("info-shot spec captions", () => {
       sellingCaptionSource?: string;
     };
     expect(meta.sellingCaptionSource).toBe("image");
-    expect(meta.sellingCaption).toBe("Red look");
-    expect(meta.sellingCaption).not.toMatch(/Product in .+ style|核心卖点|selling point|clean style/i);
+    expect(meta.sellingCaption).toBe("一体成型，单手可握");
+    expect(meta.sellingCaption).not.toMatch(/Product in .+ style|核心卖点|selling point|clean style|外观|Red look/i);
     expect(meta.sellingCaption).not.toMatch(/\d/);
     const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
     const after = await sharp(uploaded).metadata();

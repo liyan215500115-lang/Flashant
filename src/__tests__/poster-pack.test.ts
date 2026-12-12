@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 
-const { openaiCreate, fluxCreate, uploadBuffer, fetchImageBuffer, storage } = vi.hoisted(() => ({
+const { openaiCreate, fluxCreate, uploadBuffer, fetchImageBuffer, storage, describeSellingPointFromImage } = vi.hoisted(() => ({
   openaiCreate: vi.fn(),
   fluxCreate: vi.fn(),
   uploadBuffer: vi.fn(),
   fetchImageBuffer: vi.fn(),
   storage: { enabled: false },
+  describeSellingPointFromImage: vi.fn(async () => "软棉鞋面，室内好走"),
 }));
 
+vi.mock("@/lib/generate/selling-point-vision", () => ({ describeSellingPointFromImage }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => ({ user: { id: "user_1" } })) }));
 vi.mock("@/lib/db", () => ({
   db: {
