@@ -48,57 +48,99 @@ beforeEach(() => {
     url: "https://cdn.example/original.png",
     promptUsed: "unlettered",
     aiProvider: "openai",
-    generationMeta: { sourceType: "detail", detailKey: "selling_points", posterRole: "original", unlettered: true },
-    project: { userId: "user_1" },
+    generationMeta: { sourceType: "detail", detailKey: "lifestyle", unlettered: true, cleanKey: "" },
+    project: { userId: "user_1", title: "Amber bottle" },
   } as never);
   vi.mocked(db.generatedImage.findMany).mockResolvedValue([] as never);
 });
 
 describe("poster re-overlay", () => {
-  it("redraws from the stored original and does not run the model", async () => {
+  it("redraws text on the same detail image and does not create a poster", async () => {
     const first = await POST(new Request("http://localhost/api/generated-images/gen_original/poster", {
       method: "POST",
       body: JSON.stringify({
         template: "B",
-        market: "zh",
+        targetLanguage: "zh",
+        market: "en",
         copy: { title: "中文标题", series: "AMBER" },
       }),
     }), { params: Promise.resolve({ id: "gen_original" }) });
     expect(first.status).toBe(200);
     const firstJson = await first.json();
-    expect(firstJson.poster.sourceId).toBe("gen_original");
-    expect(firstJson.poster.market).toBe("zh");
+    expect(firstJson.image.id).toBe("gen_original");
+    expect(firstJson.image.lettered).toBe(true);
+    expect(firstJson.image.market).toBe("zh");
+    expect(firstJson.poster).toBeUndefined();
     expect(getProvider).not.toHaveBeenCalled();
 
-    vi.mocked(db.generatedImage.findMany).mockResolvedValue([{
-      id: "poster_zh",
-      generationMeta: { posterRole: "poster", posterSourceId: "gen_original", market: "zh" },
-    }] as never);
     const second = await POST(new Request("http://localhost/api/generated-images/gen_original/poster", {
       method: "POST",
       body: JSON.stringify({
         template: "B",
-        market: "en",
+        targetLanguage: "en",
+        market: "zh",
         copy: { title: "English title", series: "AMBER" },
       }),
     }), { params: Promise.resolve({ id: "gen_original" }) });
     const secondJson = await second.json();
     expect(second.status).toBe(200);
-    expect(secondJson.poster.market).toBe("en");
-    expect(secondJson.poster.id).toBe("poster_en");
+    expect(secondJson.image.id).toBe("gen_original");
+    expect(secondJson.image.market).toBe("en");
     expect(getProvider).not.toHaveBeenCalled();
+    expect(db.generatedImage.create).not.toHaveBeenCalled();
 
     const updates = vi.mocked(db.generatedImage.update).mock.calls.map((call) => call[0]);
-    expect(updates.every((call) => call.where.id !== "gen_original")).toBe(true);
-    const created = vi.mocked(db.generatedImage.create).mock.calls.map((call) => call[0].data);
-    expect(created.every((row) => row.generationMeta?.posterSourceId === "gen_original")).toBe(true);
-    expect(created.some((row) => row.generationMeta?.market === "en" && row.generationMeta?.copy?.title === "English title")).toBe(true);
+    expect(updates.every((call) => call.where.id === "gen_original")).toBe(true);
+    expect(updates.some((call) => call.data.generationMeta?.market === "en" && call.data.generationMeta?.copy?.title === "English title")).toBe(true);
+    expect(updates.some((call) => call.data.generationMeta?.posterRole === "poster")).toBe(false);
+  });
+
+  it("redraws 核心卖点 on the same image with the four-layer plate", async () => {
+    vi.mocked(db.generatedImage.findUnique).mockResolvedValue({
+      id: "gen_original",
+      imageProjectId: "proj_1",
+      productImageId: "img_1",
+      s3Key: "generated/original.png",
+      url: "https://cdn.example/original.png",
+      promptUsed: "unlettered",
+      aiProvider: "openai",
+      generationMeta: { sourceType: "detail", detailKey: "selling_points", unlettered: true },
+      project: { userId: "user_1", title: "拖鞋" },
+    } as never);
+    const res = await POST(new Request("http://localhost/api/generated-images/gen_original/poster", {
+      method: "POST",
+      body: JSON.stringify({
+        template: "B",
+        targetLanguage: "zh",
+        copy: {
+          series: "HOME",
+          title: "柔软鞋面，室内好走",
+          dek: "轻便不累脚",
+          tags: [
+            { en: "SOFT", cn: "柔软" },
+            { en: "WARM", cn: "保暖" },
+            { en: "LIGHT", cn: "轻便" },
+          ],
+        },
+      }),
+    }), { params: Promise.resolve({ id: "gen_original" }) });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.image.id).toBe("gen_original");
+    expect(json.poster).toBeUndefined();
+    expect(db.generatedImage.create).not.toHaveBeenCalled();
+    const update = vi.mocked(db.generatedImage.update).mock.calls.at(-1)?.[0];
+    expect(update?.where.id).toBe("gen_original");
+    expect(update?.data.generationMeta?.posterRole).toBeUndefined();
+    expect(update?.data.generationMeta?.sellingPointLayers?.title1).toContain("柔软鞋面");
+    expect(update?.data.generationMeta?.sellingPointLayers?.title2).toContain("室内好走");
+    expect(getProvider).not.toHaveBeenCalled();
   });
 
   it("fails closed on a missing glyph and leaves the original untouched", async () => {
     const res = await POST(new Request("http://localhost/api/generated-images/gen_original/poster", {
       method: "POST",
-      body: JSON.stringify({ market: "en", template: "B", copy: { title: "Bottle \uE000" } }),
+      body: JSON.stringify({ targetLanguage: "en", template: "B", copy: { title: "Bottle \uE000" } }),
     }), { params: Promise.resolve({ id: "gen_original" }) });
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ error: "caption_glyphs_missing" });

@@ -23,6 +23,11 @@ export interface PosterJob {
   market: PosterLanguage;
   copy: PosterCopy;
   shotKey?: string;
+  /**
+   * Title and series are both empty. The caller writes selling-point copy
+   * from the product photo before drawing. User copy is used when this is false.
+   */
+  generatedCopy?: boolean;
 }
 
 /**
@@ -79,20 +84,27 @@ export function posterCopyLines(input: unknown): string[] {
 }
 
 /**
- * A poster job exists only when the merchant turned the template on,
- * wrote a title or series, and the shot is allowed to carry type.
+ * A poster job exists when the merchant turned the template on and the shot
+ * may carry type. An empty title and series still returns a job: the caller
+ * writes selling-point copy from the photo instead of skipping the frame.
+ * `market` overrides the retired poster-language field. Callers pass 目标语种.
  */
-export function parsePosterJob(input: unknown, shotKey?: string): PosterJob | null {
+export function parsePosterJob(input: unknown, shotKey?: string, market?: PosterLanguage): PosterJob | null {
   if (!input || typeof input !== "object") return null;
   const rec = input as Record<string, unknown>;
   if (rec.enabled !== true) return null;
-  const copy = normalizePosterCopy(rec.copy);
-  if (!posterHasType(copy)) return null;
   if (!posterShotEligible(shotKey)) return null;
+  const copy = normalizePosterCopy(rec.copy);
   const template: PosterTemplateChoice = rec.template === "A" || rec.template === "B" || rec.template === "C"
     ? rec.template
     : "auto";
-  return { template, market: posterLanguage(rec.market), copy, shotKey };
+  return {
+    template,
+    market: market ?? posterLanguage(rec.market),
+    copy,
+    shotKey,
+    generatedCopy: !posterHasType(copy),
+  };
 }
 
 export function posterFailureCode(error: unknown): string {

@@ -401,9 +401,9 @@
     "poster": {
       "title": "海报模板",
       "toggle": "叠加海报文字",
-      "offHint": "默认关闭。关闭时只保留无字成片。",
-      "onHint": "打开后仍保存无字原图，并另外生成海报版。改文案只重做叠字，不重新生图。",
-      "scope": "仅用于静物、白底棚拍和材质特写。模特和生活场景不加字。",
+      "offHint": "默认关闭。核心卖点仍带卖点文字。其他详情图不加后来叠上的文字。",
+      "onHint": "打开后，文字直接叠在对应的详情图上，不再另存一张海报。使用场景、场景氛围、使用中也会在留白处加字，画幅保持所选比例。",
+      "scope": "字排在画面留白里，不加侧栏或头顶刊头。品牌故事和赠品图不加字。",
       "language": "海报语言",
       "languageHint": "字体按这里选择的语言。切换语言不会改写已填文案，也不会自动翻译。",
       "langZh": "中文",
@@ -413,7 +413,7 @@
       "template": "模板",
       "auto": "自动",
       "templateA": "A 场内封面",
-      "templateB": "B 刊头加边",
+      "templateB": "B 紧凑底边",
       "templateC": "C 材质特写",
       "series": "系列名",
       "seriesPlaceholder": "例如 AMBER STILL",
@@ -426,12 +426,12 @@
       "tagCn": "中文",
       "tagEnPlaceholder": "例如 GLAZE",
       "tagCnPlaceholder": "例如 开片釉",
-      "emptyHint": "留空的一层不画。标题和系列名都空则不加海报字。",
-      "reapply": "只重做海报文字",
-      "reapplying": "正在重做海报…",
+      "emptyHint": "标题和系列名都空时，按目标语种根据商品图写出卖点文字。你填了完整文案就用你填的。",
+      "reapply": "只重做详情图上的文字",
+      "reapplying": "正在重做叠字…",
       "badge": "海报",
-      "failed": "海报没有叠加上去，无字原图仍在。",
-      "missingGlyph": "海报缺字，没有叠加上去。无字原图仍在。"
+      "failed": "文字没有叠到详情图上。",
+      "missingGlyph": "缺字，文字没有叠上去。"
     }
   },
   "onboarding": {

@@ -46,6 +46,7 @@ export interface PackRunView {
     label: string;
     id?: string;
     unlettered?: boolean;
+    lettered?: boolean;
     poster?: boolean;
     sourceId?: string;
     market?: string;
@@ -72,6 +73,7 @@ export function packRunViewFromImages(
       label: key,
       ...(image.id ? { id: image.id } : {}),
       ...(record.unlettered === true ? { unlettered: true } : {}),
+      ...(record.lettered === true ? { lettered: true } : {}),
       ...(poster ? { poster: true } : {}),
       ...(typeof record.posterSourceId === "string" ? { sourceId: record.posterSourceId } : {}),
       ...(typeof record.market === "string" ? { market: record.market } : {}),

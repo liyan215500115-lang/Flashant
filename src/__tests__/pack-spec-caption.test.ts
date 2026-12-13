@@ -559,10 +559,11 @@ describe("info-shot spec captions", () => {
     uploadBuffer
       .mockRejectedValueOnce(new Error("COS timeout"))
       .mockRejectedValueOnce(new Error("COS timeout"))
-      .mockResolvedValueOnce({ s3Key: "generated/unit.png", publicUrl: STORED_URL });
+      .mockResolvedValueOnce({ s3Key: "generated/unit.png", publicUrl: STORED_URL })
+      .mockResolvedValueOnce({ s3Key: "generated/clean.png", publicUrl: "https://cdn.example/clean.png" });
     const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
     const json = await res.json();
-    expect(uploadBuffer).toHaveBeenCalledTimes(3);
+    expect(uploadBuffer).toHaveBeenCalledTimes(4);
     expect(json.generated[0].url).toBe(STORED_URL);
     expect(json.failed ?? []).toEqual([]);
   });
