@@ -149,12 +149,12 @@ export function packLockCopy(locale: PackCopyLocale): { label: string; help: str
   if (locale === "zh") {
     return {
       label: "锁定产品与人物一致（套图）",
-      help: "锁的是同一件商品和同一个人，不是把同一张静物场景复制多遍。各张仍按镜头职责变化（使用中、场景、特写、多角度）。",
+      help: "默认锁定同一件商品和同一个人，不是把同一张静物场景复制多遍。各张仍按镜头职责变化（使用中、场景、特写、多角度）。取消勾选后，各张人物可以不同。",
     };
   }
   return {
     label: "Lock product & person across the pack",
-    help: "Locks the same product and the same person — not the same still life copied into every slot. Each shot still follows its role (in-use, lifestyle, detail, angles).",
+    help: "On by default. Locks the same product and the same person — not the same still life copied into every slot. Each shot still follows its role (in-use, lifestyle, detail, angles). Uncheck to allow a different person in each shot.",
   };
 }
 

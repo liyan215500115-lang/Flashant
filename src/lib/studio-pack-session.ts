@@ -2,6 +2,14 @@ export const GENERAL_PACK = ["selling_points", "detail", "multi_angle", "lifesty
 
 const STORAGE_PREFIX = "flashant.studioPack.v1";
 
+/**
+ * Drafts saved before person lock defaulted on stored `lockStyle: false`
+ * whenever the panel wrote localStorage, including when the user never touched
+ * the checkbox. That bare false is not an opt-out. A save from this version
+ * stamps `personLockVersion` so a later explicit clear stays off.
+ */
+export const PERSON_LOCK_VERSION = 1;
+
 export interface PackPosterDraft {
   enabled: boolean;
   language: "zh" | "en" | "ja" | "ko";
@@ -15,7 +23,12 @@ export interface PackPosterDraft {
 export interface PackDraft {
   selected: string[];
   category: string;
+  /** Product style reference: base style, seed, and style image. */
   lockStyle: boolean;
+  /** Same person across the pack. Defaults on. */
+  lockPerson: boolean;
+  /** Present once this client has recorded the person-lock choice. */
+  personLockVersion?: number;
   perTypeDesc: Record<string, string>;
   open: boolean;
   poster?: PackPosterDraft;
@@ -65,10 +78,13 @@ export function readPackDraft(projectId: string, storage?: Storage): PackDraft |
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PackDraft>;
     if (!parsed || !Array.isArray(parsed.selected)) return null;
+    const recorded = parsed.personLockVersion === PERSON_LOCK_VERSION;
     return {
       selected: parsed.selected.filter((key) => typeof key === "string"),
       category: typeof parsed.category === "string" ? parsed.category : "",
       lockStyle: parsed.lockStyle === true,
+      lockPerson: recorded ? parsed.lockPerson !== false : true,
+      ...(recorded ? { personLockVersion: PERSON_LOCK_VERSION } : {}),
       perTypeDesc: parsed.perTypeDesc && typeof parsed.perTypeDesc === "object" ? parsed.perTypeDesc : {},
       open: parsed.open !== false,
       ...(posterDraft(parsed.poster) ? { poster: posterDraft(parsed.poster) } : {}),
@@ -82,7 +98,13 @@ export function writePackDraft(projectId: string, draft: PackDraft, storage?: St
   const target = storage ?? (typeof window === "undefined" ? null : window.localStorage);
   if (!target) return;
   try {
-    target.setItem(packStorageKey(projectId), JSON.stringify(draft));
+    const payload: PackDraft = {
+      ...draft,
+      personLockVersion: PERSON_LOCK_VERSION,
+      lockPerson: draft.lockPerson !== false,
+      lockStyle: draft.lockStyle === true,
+    };
+    target.setItem(packStorageKey(projectId), JSON.stringify(payload));
   } catch {
     // A full localStorage must not block generation.
   }

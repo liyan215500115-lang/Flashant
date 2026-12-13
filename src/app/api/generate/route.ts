@@ -64,7 +64,10 @@ import {
   NO_UNSEEN_STRUCTURE,
   DETAIL_STYLE_REFERENCE_ONLY,
   packShotTemplatePatch,
+  FEET_PORTRAIT_LOCK,
+  SEPARATE_STYLE_AND_PORTRAIT,
   packStyleLocked,
+  personLockEnabled,
   planPackShot,
   PORTRAIT_REFERENCE_LOCK,
   PRODUCT_MACRO_LOCK,
@@ -87,8 +90,10 @@ import {
   stripStyleEssays,
 } from "@/lib/generate/scene-style";
 import { styledPackComposition, styledPackTechnical } from "@/lib/generate/pack-style";
+import { frameContainsPerson } from "@/lib/generate/portrait-frame";
 import {
   classifyUsageMode,
+  lifestyleUsageInsert,
   stripInUseWearOnEarsBlockers,
   usageInsert,
   usageInsertFragments,
@@ -432,6 +437,7 @@ function generationStaticFragments(): string[] {
     LIFESTYLE_DISTINCT_COMPOSITION,
     ATMOSPHERE_DISTINCT_COMPOSITION,
     PORTRAIT_REFERENCE_LOCK,
+    FEET_PORTRAIT_LOCK,
     ...sceneStyleStaticFragments(),
   );
   return fragments;
@@ -477,6 +483,8 @@ function assemblePackPrompt(
     styleReferenceAttached?: boolean;
     /** This shot's second image is the uploaded style photo, not a person lock. */
     referenceIsStyleSetting?: boolean;
+    /** The person is a third image. The second image stays the style photo. */
+    portraitAttached?: boolean;
   },
 ): string {
   const styleLocked = packStyleLocked(input);
@@ -496,6 +504,7 @@ function assemblePackPrompt(
       guardedOverride,
       followsStyleEarly && selectedStyleEarly && !input.referenceIsStyleSetting ? sceneStyleHint(selectedStyleEarly) : "",
       input.referenceIsStyleSetting || (followsStyleEarly && input.styleReferenceAttached) ? STYLE_REFERENCE_SETTING : "",
+      input.portraitAttached ? SEPARATE_STYLE_AND_PORTRAIT : "",
       FIDELITY_EN,
       ...extraPackInstructions({
         detailKey: dt.key,
@@ -517,18 +526,22 @@ function assemblePackPrompt(
   const followsStyle = Boolean(selectedStyle) && packShotFollowsSelectedStyle(dt.key);
   // Info shots are a clean product photo. Spec text is composited afterwards.
   // A selected style sets one shared ground for every pack shot. The style essay itself is not pasted in.
-  const usageMode = dt.key === "in_use"
+  // in_use and lifestyle both classify usage, so the wider scene keeps the same wearer.
+  const usageMode = dt.key === "in_use" || dt.key === "lifestyle"
     ? classifyUsageMode({
       category: input.category,
       texts: [input.projectTitle, input.baseStyle, supplied, specText],
     })
     : null;
-  const wearOnEars = usageMode === "wear_on_ears";
+  const earsInUse = dt.key === "in_use" && usageMode === "wear_on_ears";
+  const earsLifestyle = dt.key === "lifestyle" && usageMode === "wear_on_ears";
+  const feetShot = (dt.key === "in_use" || dt.key === "lifestyle") && usageMode === "wear_on_feet";
+  const wearOnEars = earsInUse;
   // The left prompt often says the case must stay identical and only the setting may change.
-  // That sentence is what makes a manual in-use shot match scene_atmosphere.
+  // That sentence is what makes an earbuds shot match a charging-case still life.
   const userPrompt = infoShot
     ? ""
-    : wearOnEars
+    : earsInUse || earsLifestyle
       ? stripInUseWearOnEarsBlockers(supplied)
       : stripStyleEssays(supplied);
   const copy = [input.projectTitle, input.baseStyle, supplied, specText].filter(Boolean).join("\n");
@@ -546,13 +559,16 @@ function assemblePackPrompt(
     ? ` ${catProfile.compositionHint}.`
     : "";
   const wantsTextOnImage = !infoShot && /(write|text|label|overlay|render.*word|render.*text|add.*text|写|字|标注|文字|打上|印上|加上字|显示文字)/i.test(userPrompt);
-  const usage = usageMode ? usageInsert(usageMode, input.category, "en") : "";
+  const usage = dt.key === "lifestyle"
+    ? (usageMode ? lifestyleUsageInsert(usageMode) : "")
+    : (usageMode ? usageInsert(usageMode, input.category, "en") : "");
+  // "Same face as the reference" would point at the style photo when that photo is the second image.
   const identityReference = input.referenceIsStyleSetting
     ? undefined
     : (plan.referenceImageUrl || input.referenceImageUrl);
   // "Same face as the reference" with a case photo tells the model not to add a person.
-  const blockCaseIdentity = wearOnEars && !input.lockPortrait;
-  const identityLock = !blockCaseIdentity && identityReference && !wantsTextOnImage && plan.mode !== "product_macro" && dt.key !== "multi_angle"
+  const blockCaseIdentity = (earsInUse || earsLifestyle) && !input.lockPortrait;
+  const identityLock = !blockCaseIdentity && !(feetShot && input.lockPortrait) && identityReference && !wantsTextOnImage && plan.mode !== "product_macro" && dt.key !== "multi_angle"
     ? " Keep any person visually identical to the reference image — same face, same body, same clothing."
     : "";
   const preserveLettering = infoShot || shotPreservesProductLettering(dt.key);
@@ -592,6 +608,7 @@ function assemblePackPrompt(
     identityLock,
     wearOnEars ? "" : note,
     wearOnEars ? "" : usage,
+    input.portraitAttached ? SEPARATE_STYLE_AND_PORTRAIT : "",
     FIDELITY_EN,
     wearOnEars ? note : "",
   ].filter(Boolean).join(". ").trim();
@@ -649,6 +666,8 @@ export async function generateDetailPack(input: {
   /** Interface language. Used when no target language was chosen. */
   interfaceLanguage?: string;
   referenceHasPerson?: boolean;
+  /** Omitted or true keeps one person across the pack. Only false opts out. */
+  lockPerson?: boolean;
   seed?: number;
   category?: string;
   /** Left-side style key. Does not turn style lock on. */
@@ -894,15 +913,12 @@ export async function generateDetailPack(input: {
   const unsettled = new Map<string, DebitHold>();
   const packRows: Array<{ id: string; generationMeta: Record<string, unknown> }> = [];
   let vegaModelVersion: string | undefined;
-  const styleLocked = packStyleLocked({
-    baseStyle: input.baseStyle,
-    referenceImageUrl: input.referenceImageUrl,
-  });
-  /** Face already known from style lock, or filled when the portrait anchor image lands. */
-  let portraitUrl = styleLocked && input.referenceHasPerson
+  const personLocked = personLockEnabled(input.lockPerson);
+  /** A supplied face, or the first generated frame in this pack that actually contains a person. */
+  let portraitUrl = personLocked && input.referenceHasPerson
     ? referenceForPack
     : undefined;
-  /** First people shot that can establish the face for later shots in this pack. */
+  /** Candidate shot whose result may become the portrait. Cleared when that frame has no person. */
   let anchorKey: string | undefined;
 
   function shotContext(shot: { prompt: string }) {
@@ -927,7 +943,7 @@ export async function generateDetailPack(input: {
 
   function planShot(shot: { key: string; prompt: string; specText: string }) {
     const people = shotPeople(shot);
-    const usePortrait = Boolean(styleLocked && people && portraitUrl);
+    const usePortrait = Boolean(personLocked && people && portraitUrl);
     const plan = planPackShot({
       detailKey: shot.key,
       category: input.category,
@@ -940,7 +956,23 @@ export async function generateDetailPack(input: {
     // The uploaded style photo is the setting for every styled shot, including
     // the beauty person close-up. It is not the product or the latest result.
     const styleWins = Boolean(styleForPack) && packShotFollowsSelectedStyle(shot.key);
+    // The style photo occupies the second image. A person shot keeps its
+    // portrait as a third image instead of dropping the face.
+    let portraitImageUrl: string | undefined;
     if (styleWins && styleForPack) {
+      const personImage = usePortrait
+        ? portraitUrl
+        : plan.mode === "beauty_person_closeup"
+          ? (portraitUrl || plan.referenceImageUrl)
+          : undefined;
+      if (
+        personImage
+        && isVegaImageEntry(personImage)
+        && !sameVegaAsset(personImage, styleForPack)
+        && !sameVegaAsset(personImage, sharedImageUrl)
+      ) {
+        portraitImageUrl = personImage;
+      }
       plan.referenceImageUrl = styleForPack;
       if (plan.mode === "beauty_person_closeup") plan.promptOverride = BEAUTY_CLOSEUP_ROLE;
     }
@@ -949,11 +981,13 @@ export async function generateDetailPack(input: {
     if (modelVersion) vegaModelVersion = modelVersion;
     return {
       plan,
+      portraitImageUrl,
       prompt: assemblePackPrompt(shot, plan, {
         ...input,
-        lockPortrait: styleWins ? false : usePortrait,
+        lockPortrait: portraitImageUrl ? true : (styleWins ? false : usePortrait),
         styleReferenceAttached: styleWins,
         referenceIsStyleSetting: styleWins,
+        portraitAttached: Boolean(portraitImageUrl),
       }),
       engine: picked.engine,
       modelVersion,
@@ -1129,10 +1163,19 @@ export async function generateDetailPack(input: {
     }
   }
 
-  async function storeSuccess(attempt: Attempt, providerUrl: string) {
-    if (!portraitUrl && anchorKey && attempt.key === anchorKey && providerUrl) {
+  async function rememberPortrait(attempt: Attempt, providerUrl: string) {
+    if (!personLocked || portraitUrl || !anchorKey || attempt.key !== anchorKey || !providerUrl) return;
+    const hasPerson = await frameContainsPerson(providerUrl);
+    if (hasPerson) {
       portraitUrl = providerUrl;
+      return;
     }
+    // A case or empty frame is not a face. The next person shot may establish one.
+    anchorKey = undefined;
+  }
+
+  async function storeSuccess(attempt: Attempt, providerUrl: string) {
+    await rememberPortrait(attempt, providerUrl);
     const posterJob = attempt.key === "selling_points" ? null : parsePosterJob(input.poster, attempt.key);
     const spec = posterJob ? "" : (isInfoShot(attempt.key) && attempt.key !== "selling_points"
       ? captionSpecText(attempt.specText)
@@ -1379,10 +1422,10 @@ export async function generateDetailPack(input: {
     for (let index = 0; index < shots.length; index += 1) {
       const shot = shots[index];
       const people = shotPeople(shot);
-      if (styleLocked && people && shot.key !== anchorKey && !portraitUrl && anchorInflight) {
+      if (personLocked && people && shot.key !== anchorKey && !portraitUrl && anchorInflight) {
         await waitForAnchorPortrait();
       }
-      if (styleLocked && !portraitUrl && !anchorKey && people && isPortraitAnchor(shot.key)) {
+      if (personLocked && !portraitUrl && !anchorKey && people && isPortraitAnchor(shot.key)) {
         anchorKey = shot.key;
       }
       const planned = planShot(shot);
@@ -1452,6 +1495,7 @@ export async function generateDetailPack(input: {
           prompt: planned.prompt,
           productImageUrl: planned.plan.productImageUrl,
           referenceImageUrl,
+          portraitImageUrl: planned.portraitImageUrl,
           numOutputs: 1,
           width: sized.width,
           height: sized.height,
@@ -1655,6 +1699,7 @@ export async function POST(req: Request) {
     targetLanguage,
     interfaceLanguage,
     referenceHasPerson,
+    lockPerson,
     seed,
     category, // product category for template matching
     sceneStyle,
@@ -1682,6 +1727,7 @@ export async function POST(req: Request) {
       interfaceLanguage: typeof interfaceLanguage === "string" ? interfaceLanguage : undefined,
       sceneStyle: typeof sceneStyle === "string" ? sceneStyle : undefined,
       referenceHasPerson: typeof referenceHasPerson === "boolean" ? referenceHasPerson : undefined,
+      lockPerson: typeof lockPerson === "boolean" ? lockPerson : undefined,
       seed: typeof seed === "number" ? seed : undefined,
       category: typeof category === "string" ? category : undefined,
       projectTitle,

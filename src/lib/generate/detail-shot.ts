@@ -1,5 +1,5 @@
 import { allowSceneStyleLighting } from "@/lib/generate/scene-style";
-import { classifyUsageMode, usageRequiresPerson } from "@/lib/generate/usage-mode";
+import { classifyUsageMode, lifestyleShowsPerson, usageRequiresPerson } from "@/lib/generate/usage-mode";
 
 /**
  * How a pack shot is sent to the model.
@@ -86,6 +86,23 @@ export const ATMOSPHERE_DISTINCT_COMPOSITION =
 
 export const PORTRAIT_REFERENCE_LOCK =
   "Use the portrait reference for any person in this image: the same person, the same face, the same features, and the same skin tone. Do not substitute a different model.";
+
+/**
+ * Vega's reference list can hold the product, the style photo, and the person
+ * as separate input images. The style photo stays the second image. The person
+ * is the third image, so a style upload does not replace the pack's face.
+ */
+export const SEPARATE_STYLE_AND_PORTRAIT =
+  "Image roles: the first image is the product. The second image is the style reference only: background, tabletop, lighting, and color tone. Do not take the person from the second image. The third image is the portrait reference: keep that same person.";
+
+/** Footwear frames often crop the face. Lock the visible body instead. */
+export const FEET_PORTRAIT_LOCK =
+  "Use the portrait reference for the visible person: the same feet, the same skin tone, and the same pants or cuffs. Do not switch to another person. A face may be out of frame; do not invent a different model.";
+
+/** Missing or true locks the person. Only an explicit false opts out. */
+export function personLockEnabled(lockPerson: boolean | null | undefined): boolean {
+  return lockPerson !== false;
+}
 
 /** Generator marks, and watermarks already printed on the source photo, must not appear in the result. */
 export const NO_SOURCE_WATERMARK =
@@ -220,12 +237,27 @@ export function extraPackInstructions(input: {
   } else if (!copyDescribesElectronics(input.category, copy)) {
     lines.push(NO_ELECTRONICS_ON_NONELECTRONIC);
   }
-  if (input.lockPortrait) lines.push(PORTRAIT_REFERENCE_LOCK);
+  if (input.lockPortrait) {
+    const mode = classifyUsageMode({ category: input.category, texts: [copy] });
+    lines.push(mode === "wear_on_feet" ? FEET_PORTRAIT_LOCK : PORTRAIT_REFERENCE_LOCK);
+  }
   return lines;
 }
 
 const PERSON_SIGNAL =
   /person|people|model|face|facial|\bhands?\b|skin|wearing|worn|applying|smear|模特|人物|人脸|面部|手部|皮肤|佩戴|穿着|涂抹|上脸/i;
+
+/** Product plates stay product-only even when the pack has a model. */
+const PRODUCT_STILL_KEYS = new Set([
+  "detail",
+  "multi_angle",
+  "flatlay",
+  "selling_points",
+  "compare",
+  "material",
+  "size",
+  "craft",
+]);
 
 export function referenceContainsPerson(
   parts: Array<string | null | undefined>,
@@ -237,18 +269,17 @@ export function referenceContainsPerson(
 }
 
 /**
- * Shots that can show a person and therefore must receive the pack portrait
- * when style lock is on. Product-only frames stay off this list so a face
- * reference cannot pull them into a different scene.
+ * Shots that can show a person and therefore receive the pack portrait when
+ * person lock is on. Product still lifes stay off this list so a face
+ * reference cannot pull them into a different scene. Atmosphere includes a
+ * person only when the context already asks for one.
  */
 export function shotIncludesPerson(input: {
   detailKey: string;
   category?: string | null;
   contextText?: string | null;
 }): boolean {
-  if (input.detailKey === "detail" || input.detailKey === "multi_angle" || input.detailKey === "flatlay") {
-    return false;
-  }
+  if (PRODUCT_STILL_KEYS.has(input.detailKey)) return false;
   if (input.detailKey === "in_use") {
     const mode = classifyUsageMode({
       category: input.category,
@@ -259,11 +290,15 @@ export function shotIncludesPerson(input: {
   if (input.category === "fashion" && (input.detailKey === "lifestyle" || input.detailKey === "color_variants")) {
     return true;
   }
-  if (
-    input.detailKey === "lifestyle"
-    || input.detailKey === "scene_atmosphere"
-    || input.detailKey === "color_variants"
-  ) {
+  if (input.detailKey === "lifestyle") {
+    const mode = classifyUsageMode({
+      category: input.category,
+      texts: [input.contextText],
+    });
+    if (lifestyleShowsPerson(mode)) return true;
+    return referenceContainsPerson([input.contextText]);
+  }
+  if (input.detailKey === "scene_atmosphere" || input.detailKey === "color_variants") {
     return referenceContainsPerson([input.contextText]);
   }
   return false;
@@ -311,11 +346,13 @@ export function planPackShot(input: {
     category: input.category,
     contextText: input.contextText,
   });
-  const wearOnEars = input.detailKey === "in_use" && classifyUsageMode({
+  const usageMode = classifyUsageMode({
     category: input.category,
     texts: [input.contextText],
-  }) === "wear_on_ears";
-  // A case still is not a face lock. Sending it again makes in-use copy scene_atmosphere.
+  });
+  const wearOnEars = (input.detailKey === "in_use" || input.detailKey === "lifestyle")
+    && usageMode === "wear_on_ears";
+  // A case still is not a face lock. Sending it again makes earbuds shots copy the case.
   const reference = people && portrait
     ? portrait
     : wearOnEars

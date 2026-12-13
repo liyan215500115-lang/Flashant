@@ -75,6 +75,9 @@ vi.mock("@/lib/overlay-logo", () => ({
   overlayLogo: vi.fn(),
   fetchImageBuffer: vi.fn(),
 }));
+vi.mock("@/lib/generate/portrait-frame", () => ({
+  frameContainsPerson: vi.fn(async () => true),
+}));
 vi.mock("@/lib/server-t", () => ({ serverT: vi.fn(async (key: string) => key) }));
 
 import { generateDetailPack, POST as generatePost } from "@/app/api/generate/route";
@@ -873,14 +876,22 @@ describe("style-lock reference images", () => {
       detailTypes: [{ key: "detail", prompt: "serum on the cheek" }],
     }));
     expect(locked.status).toBe(200);
-    const styled = createPrediction.mock.calls[0][0] as { prompt: string; productImageUrl: string; referenceImageUrl?: string };
+    const styled = createPrediction.mock.calls[0][0] as {
+      prompt: string;
+      productImageUrl: string;
+      referenceImageUrl?: string;
+      portraitImageUrl?: string;
+    };
     expect(styled.productImageUrl).toBe(PRODUCT);
     expect(styled.referenceImageUrl).toBe(style);
     expect(styled.referenceImageUrl).not.toBe(face);
     expect(styled.referenceImageUrl).not.toBe(PRODUCT);
+    expect(styled.portraitImageUrl).toBe(face);
     expect(styled.prompt).toContain("close-up of the product in use");
     expect(styled.prompt).toContain("on skin");
     expect(styled.prompt).toContain("Style reference: follow the provided reference image");
+    expect(styled.prompt).toContain("The third image is the portrait reference");
+    expect(styled.prompt).toContain("Do not take the person from the second image");
     expect(styled.prompt).not.toContain("IDENTICAL to the reference image");
 
     createPrediction.mockClear();
@@ -895,8 +906,13 @@ describe("style-lock reference images", () => {
       detailTypes: [{ key: "detail", prompt: "serum on the cheek" }],
     }));
     expect(personOnly.status).toBe(200);
-    const faceShot = createPrediction.mock.calls[0][0] as { prompt: string; referenceImageUrl?: string };
+    const faceShot = createPrediction.mock.calls[0][0] as {
+      prompt: string;
+      referenceImageUrl?: string;
+      portraitImageUrl?: string;
+    };
     expect(faceShot.referenceImageUrl).toBe(face);
+    expect(faceShot.portraitImageUrl).toBeUndefined();
     expect(faceShot.prompt).toContain("IDENTICAL to the reference image");
     expect(faceShot.prompt).not.toContain("Style reference: follow the provided reference image");
   });

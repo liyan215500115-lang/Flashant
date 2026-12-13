@@ -3,6 +3,11 @@ export interface ImageGenerationInput {
   productImageUrl: string;
   /** Optional reference image for style/person consistency */
   referenceImageUrl?: string;
+  /**
+   * Person reference sent after referenceImageUrl.
+   * Used when the second image is already the style photo.
+   */
+  portraitImageUrl?: string;
   width?: number;
   height?: number;
   numOutputs?: number;
