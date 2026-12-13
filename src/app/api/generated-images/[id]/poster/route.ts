@@ -11,7 +11,15 @@ import {
   posterShotEligible,
   type PosterTemplateChoice,
 } from "@/lib/poster/copy";
-import { posterLanguage } from "@/lib/poster/options";
+import { posterMarketFromLanguage } from "@/lib/poster/options";
+import {
+  layersFromPosterFields,
+  posterCopyFromSellingLayers,
+  resolveSellingPointLanguage,
+  type SellingPointLayers,
+} from "@/lib/generate/selling-point-copy";
+import { renderSellingPointPlate } from "@/lib/generate/selling-point-plate";
+import { writeSellingPointLayersFromImage } from "@/lib/generate/selling-point-vision";
 import type { Prisma } from "@prisma/client";
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -19,9 +27,9 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 /**
- * Redraw poster type from the stored unlettered original.
- * Does not call the image model and does not replace that original.
- * A second market is a separate poster row for the same source.
+ * Redraw type on the stored detail image.
+ * Starts from the unlettered source kept on that same row.
+ * Does not call the image model and does not create a second poster.
  */
 export async function POST(
   req: Request,
@@ -35,18 +43,19 @@ export async function POST(
 
     const { id } = await params;
     const body = asRecord(await req.json().catch(() => null));
-    const copy = normalizePosterCopy(body.copy);
-    if (!posterHasType(copy)) {
-      return NextResponse.json({ error: "poster_empty" }, { status: 400 });
-    }
+    let copy = normalizePosterCopy(body.copy);
     const template: PosterTemplateChoice = body.template === "A" || body.template === "B" || body.template === "C"
       ? body.template
       : "auto";
-    const market = posterLanguage(body.market);
+    const sellingLanguage = resolveSellingPointLanguage({
+      targetLanguage: typeof body.targetLanguage === "string" ? body.targetLanguage : null,
+      interfaceLanguage: typeof body.interfaceLanguage === "string" ? body.interfaceLanguage : null,
+    });
+    const market = posterMarketFromLanguage(sellingLanguage);
 
     const image = await db.generatedImage.findUnique({
       where: { id },
-      include: { project: { select: { userId: true } } },
+      include: { project: { select: { userId: true, title: true } } },
     });
     if (!image?.project || image.project.userId !== session.user.id) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -55,10 +64,7 @@ export async function POST(
     let source: {
       id: string;
       imageProjectId: string;
-      productImageId: string | null;
       s3Key: string;
-      promptUsed: string | null;
-      aiProvider: string | null;
       generationMeta: unknown;
     } = image;
     const ownMeta = asRecord(image.generationMeta);
@@ -75,88 +81,110 @@ export async function POST(
     if (!posterShotEligible(shotKey)) {
       return NextResponse.json({ error: "poster_ineligible" }, { status: 400 });
     }
-    if (!isOwnedStorageKey(source.s3Key) || !hasS3Config()) {
+    const cleanKey = typeof sourceMeta.cleanKey === "string" ? sourceMeta.cleanKey : "";
+    const readableKey = isOwnedStorageKey(cleanKey)
+      ? cleanKey
+      : (sourceMeta.unlettered === true && isOwnedStorageKey(source.s3Key) ? source.s3Key : "");
+    if (!readableKey || !hasS3Config()) {
       return NextResponse.json({ error: "poster_source_unavailable" }, { status: 409 });
     }
 
-    let rendered: Awaited<ReturnType<typeof composePoster>>;
+    const file = await readObjectBuffer(readableKey);
+    let generatedCopy = false;
+    let sellingLayers: SellingPointLayers | null = null;
+    if (shotKey === "selling_points") {
+      sellingLayers = layersFromPosterFields({ copy });
+      if (!sellingLayers && !posterHasType(copy)) {
+        generatedCopy = true;
+        sellingLayers = await writeSellingPointLayersFromImage({
+          image: file.buffer,
+          language: sellingLanguage,
+          productTitle: image.project.title ?? "",
+        });
+        if (!sellingLayers) {
+          sellingLayers = await writeSellingPointLayersFromImage({
+            image: file.buffer,
+            language: sellingLanguage,
+            productTitle: image.project.title ?? "",
+          });
+        }
+      }
+      if (!sellingLayers) {
+        return NextResponse.json({ error: "selling_point_copy_unqualified" }, { status: 422 });
+      }
+    } else if (!posterHasType(copy)) {
+      generatedCopy = true;
+      const layers = await writeSellingPointLayersFromImage({
+        image: file.buffer,
+        language: sellingLanguage,
+        productTitle: image.project.title ?? "",
+      }) ?? await writeSellingPointLayersFromImage({
+        image: file.buffer,
+        language: sellingLanguage,
+        productTitle: image.project.title ?? "",
+      });
+      if (!layers) {
+        return NextResponse.json({ error: "selling_point_copy_unqualified" }, { status: 422 });
+      }
+      copy = posterCopyFromSellingLayers(layers);
+    }
+
+    let renderedBuffer: Buffer;
+    let renderedTemplate = template === "auto" ? "A" : template;
+    let renderedFallback: string | null = null;
     try {
-      const file = await readObjectBuffer(source.s3Key);
-      rendered = await composePoster(file.buffer, { template, market, copy, shotKey });
+      if (shotKey === "selling_points" && sellingLayers) {
+        const plate = await renderSellingPointPlate(file.buffer, sellingLayers, sellingLanguage);
+        renderedBuffer = plate.buffer;
+        renderedTemplate = "A";
+      } else {
+        const rendered = await composePoster(file.buffer, { template, market, copy, shotKey });
+        if (!rendered) {
+          return NextResponse.json({ error: "poster_overlay_failed" }, { status: 422 });
+        }
+        renderedBuffer = rendered.buffer;
+        renderedTemplate = rendered.template;
+        renderedFallback = rendered.fallback;
+      }
     } catch (error) {
       return NextResponse.json({ error: posterFailureCode(error) }, { status: 422 });
     }
-    if (!rendered) {
-      return NextResponse.json({ error: "poster_empty" }, { status: 400 });
-    }
 
-    const siblings = await db.generatedImage.findMany({
-      where: { imageProjectId: source.imageProjectId },
-      select: { id: true, generationMeta: true },
-    });
-    const existing = siblings.find((row) => {
-      const rowMeta = asRecord(row.generationMeta);
-      return rowMeta.posterRole === "poster" && rowMeta.posterSourceId === source.id && rowMeta.market === market;
-    });
-
-    const posterMeta = {
-      sourceType: sourceMeta.sourceType ?? "detail",
-      detailKey: shotKey,
-      posterRole: "poster",
-      posterSourceId: source.id,
+    const uploaded = await uploadBuffer(renderedBuffer, "image/png", "generated/");
+    const nextMeta: Record<string, unknown> = {
+      ...sourceMeta,
+      lettered: true,
       unlettered: false,
       market,
-      template: rendered.template,
+      template: renderedTemplate,
       requestedTemplate: template,
-      fallback: rendered.fallback,
+      fallback: renderedFallback,
       copy,
+      generatedCopy,
+      cleanKey: readableKey,
     };
-    const uploaded = await uploadBuffer(rendered.buffer, "image/png", "generated/");
-    if (existing) {
-      await db.generatedImage.update({
-        where: { id: existing.id },
-        data: {
-          url: uploaded.publicUrl,
-          s3Key: uploaded.s3Key,
-          status: "SUCCEEDED",
-          errorMessage: null,
-          completedAt: new Date(),
-          generationMeta: posterMeta as unknown as Prisma.InputJsonValue,
-        },
-      });
-      return NextResponse.json({
-        poster: {
-          id: existing.id,
-          url: uploaded.publicUrl,
-          sourceId: source.id,
-          market,
-          template: rendered.template,
-          fallback: rendered.fallback,
-        },
-      });
-    }
-
-    const created = await db.generatedImage.create({
+    delete nextMeta.posterRole;
+    delete nextMeta.posterSourceId;
+    if (sellingLayers) nextMeta.sellingPointLayers = sellingLayers;
+    await db.generatedImage.update({
+      where: { id: source.id },
       data: {
-        imageProjectId: source.imageProjectId,
-        productImageId: source.productImageId,
-        s3Key: uploaded.s3Key,
         url: uploaded.publicUrl,
-        promptUsed: source.promptUsed,
-        aiProvider: source.aiProvider,
+        s3Key: uploaded.s3Key,
         status: "SUCCEEDED",
+        errorMessage: null,
         completedAt: new Date(),
-        generationMeta: posterMeta as unknown as Prisma.InputJsonValue,
+        generationMeta: nextMeta as unknown as Prisma.InputJsonValue,
       },
     });
     return NextResponse.json({
-      poster: {
-        id: created.id,
+      image: {
+        id: source.id,
         url: uploaded.publicUrl,
-        sourceId: source.id,
+        lettered: true,
         market,
-        template: rendered.template,
-        fallback: rendered.fallback,
+        template: renderedTemplate,
+        fallback: renderedFallback,
       },
     });
   } catch (error) {

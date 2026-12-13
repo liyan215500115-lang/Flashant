@@ -22,13 +22,12 @@ describe("poster workbench fields", () => {
       const url = String(input);
       if (url.includes("/api/generated-images/") && url.endsWith("/poster")) {
         return new Response(JSON.stringify({
-          poster: { id: "poster_1", url: "https://cdn.example/poster.png", sourceId: "gen_1", market: "en", template: "B" },
+          image: { id: "gen_1", url: "https://cdn.example/lettered.png", lettered: true },
         }), { status: 200, headers: { "content-type": "application/json" } });
       }
       if (url.includes("/api/generate")) {
         return new Response(JSON.stringify({
-          generated: [{ key: "selling_points", url: "https://cdn.example/original.png", id: "gen_1", unlettered: true }],
-          posters: [],
+          generated: [{ key: "lifestyle", url: "https://cdn.example/lettered.png", id: "gen_1", lettered: true }],
           posterFailed: [],
           failed: [],
           requested: 1,
@@ -65,7 +64,7 @@ describe("poster workbench fields", () => {
     return node;
   }
 
-  it("starts empty, keeps typed copy when the language changes, and sends that copy", async () => {
+  it("starts empty, sends the typed copy, and does not offer a poster language", async () => {
     await render(
       <I18nProvider locale="zh" messages={zh}>
         <StudioDetailPanel projectId="proj-poster" productImageId="img-1" basePrompt="soft light" />
@@ -90,13 +89,7 @@ describe("poster workbench fields", () => {
     });
     expect(input("poster-title").value).toBe(typed);
 
-    const language = container?.querySelector("[data-testid='poster-language']");
-    if (!(language instanceof HTMLSelectElement)) throw new Error("language select missing");
-    expect([...language.options].map((option) => option.value)).toEqual(["zh", "en", "ja", "ko"]);
-    await act(async () => {
-      language.value = "en";
-      language.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    expect(container?.querySelector("[data-testid='poster-language']")).toBeNull();
     expect(input("poster-title").value).toBe(typed);
     expect(input("poster-series").value).toBe("");
 
@@ -109,9 +102,10 @@ describe("poster workbench fields", () => {
     const body = JSON.parse(String(generateCall?.[1]?.body));
     expect(body.poster).toMatchObject({
       enabled: true,
-      market: "en",
       copy: { title: typed, series: "", dek: "" },
     });
+    expect(body.poster.market).toBeUndefined();
+    expect(container?.textContent).not.toContain("海报语言");
     expect(JSON.stringify(body.detailTypes)).not.toContain(typed);
     expect(JSON.stringify(body)).not.toContain("磨砂圆柱瓶身");
     expect(en.studio.poster.fieldTitle).toBe("Title");

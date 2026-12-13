@@ -1,6 +1,6 @@
 import { isStyleBoilerplateCaption, captionSpecText } from "@/lib/generate/info-shots";
 import { matchSelectedStyle } from "@/lib/generate/scene-style";
-import { normalizePosterCopy } from "@/lib/poster/copy";
+import { normalizePosterCopy, type PosterCopy } from "@/lib/poster/copy";
 
 /**
  * Four layers for the 核心卖点 plate.
@@ -117,6 +117,19 @@ export function splitSellingTitle(title: string): [string, string] | null {
   if (chars.length < 2) return null;
   const mid = Math.ceil(chars.length / 2);
   return [chars.slice(0, mid).join(""), chars.slice(mid).join("")];
+}
+
+/**
+ * Four selling-point layers, drawn as in-scene poster lines.
+ * Both title lines are kept. Each point keeps its main word and its smaller line.
+ */
+export function posterCopyFromSellingLayers(layers: SellingPointLayers): PosterCopy {
+  return {
+    series: layers.series.trim(),
+    title: `${layers.title1.trim()}\n${layers.title2.trim()}`,
+    dek: layers.dek.trim(),
+    tags: layers.points.map((point) => ({ en: point.main.trim(), cn: point.sub.trim() })),
+  };
 }
 
 /** Poster fields the merchant already filled. Incomplete copy is not a layout. */

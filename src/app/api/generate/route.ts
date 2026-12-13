@@ -20,6 +20,7 @@ import { compositeSpecCaption } from "@/lib/spec-caption";
 import { composePoster } from "@/lib/poster/compose";
 import {
   layersFromPosterFields,
+  posterCopyFromSellingLayers,
   sellingPointBasis,
   resolveSellingPointLanguage,
   SELLING_POINT_COPY_UNQUALIFIED,
@@ -29,7 +30,8 @@ import {
 import { CAPTION_GLYPHS_MISSING } from "@/lib/generate/selling-point-font";
 import { renderSellingPointPlate } from "@/lib/generate/selling-point-plate";
 import { writeSellingPointLayersFromImage } from "@/lib/generate/selling-point-vision";
-import { parsePosterJob, posterCopyLines, posterFailureCode } from "@/lib/poster/copy";
+import { parsePosterJob, posterCopyLines, posterFailureCode, type PosterCopy, type PosterJob } from "@/lib/poster/copy";
+import { posterMarketFromLanguage } from "@/lib/poster/options";
 import { prepareReferenceImage } from "@/lib/reference-image";
 import { ASYNC_ENGINES, BRIA_SCENE_TYPES, BEAUTY_DARK_SURFACE_GUARD } from "@/lib/ai/constants";
 import { chargeScreenedGeneration, localPlanTier, refundGenerationDebit, type DebitHold } from "@/lib/creem/credits-runtime";
@@ -894,18 +896,8 @@ export async function generateDetailPack(input: {
     error?: string;
   };
 
-  const generated: Array<{ key: string; url: string; label: string; id: string; unlettered?: boolean }> = [];
+  const generated: Array<{ key: string; url: string; label: string; id: string; unlettered?: boolean; lettered?: boolean }> = [];
   const failed: Array<{ key: string; reason: string; creditsRefunded: boolean; charged: boolean }> = [];
-  const posters: Array<{
-    key: string;
-    url: string;
-    label: string;
-    id: string;
-    sourceId: string;
-    market: string;
-    template: string;
-    fallback: string | null;
-  }> = [];
   const posterFailed: Array<{ key: string; sourceId: string; reason: string; market: string }> = [];
   let creditsRefunded = 0;
   let creditsCharged = 0;
@@ -1051,115 +1043,34 @@ export async function generateDetailPack(input: {
     failed.push({ key: attempt.key, reason: message, creditsRefunded: refunded, charged });
   }
 
-  async function storePosterVersion(
+  async function resolveOverlayCopy(
     attempt: Attempt,
-    sourceId: string,
-    source: Buffer | undefined,
-    sourceStored: boolean,
-    posterJob: NonNullable<ReturnType<typeof parsePosterJob>>,
-  ) {
-    const fail = async (reason: string, existingId?: string) => {
-      posterFailed.push({ key: attempt.key, sourceId, reason, market: posterJob.market });
-      const data = {
-        status: "FAILED" as const,
-        errorMessage: reason,
-        url: "",
-        s3Key: "failed",
-        completedAt: new Date(),
+    source: Buffer,
+    posterJob: PosterJob,
+    sellingLanguage: ReturnType<typeof resolveSellingPointLanguage>,
+  ): Promise<{ copy: PosterCopy; rendered: NonNullable<Awaited<ReturnType<typeof composePoster>>> } | { error: string } | { skipped: true }> {
+    let copy = posterJob.copy;
+    if (posterJob.generatedCopy) {
+      const writer = input.sellingPointWriter ?? writeSellingPointLayersFromImage;
+      const request: SellingPointWriteRequest = {
+        image: source,
+        language: sellingLanguage,
+        productTitle: input.projectTitle,
+        basis: sellingPointBasis({ specText: attempt.specText, baseStyle: input.baseStyle }),
       };
-      try {
-        if (existingId) {
-          await db.generatedImage.update({ where: { id: existingId }, data });
-          return;
-        }
-        await db.generatedImage.create({
-          data: {
-            ...data,
-            imageProjectId: input.imageProjectId,
-            productImageId: input.productImageId,
-            promptUsed: attempt.prompt,
-            aiProvider: attempt.engine,
-            ...(attempt.modelVersion ? { modelVersion: attempt.modelVersion } : {}),
-            generationMeta: {
-              ...shotMeta(attempt),
-              posterRole: "poster",
-              posterSourceId: sourceId,
-              unlettered: false,
-              market: posterJob.market,
-              copy: posterJob.copy,
-            } as unknown as Prisma.InputJsonValue,
-          },
-        });
-      } catch (error) {
-        console.error("Failed to record poster overlay failure", error);
-      }
-    };
-
-    if (!source || !sourceStored || !sourceId) {
-      await fail("poster_source_unavailable");
-      return;
+      // Same one-retry rule as 核心卖点. A miss leaves this detail image without added type.
+      let layers = await writer(request);
+      if (!layers) layers = await writer(request);
+      if (!layers) return { error: SELLING_POINT_COPY_UNQUALIFIED };
+      copy = posterCopyFromSellingLayers(layers);
     }
-
-    let rendered: Awaited<ReturnType<typeof composePoster>>;
     try {
-      rendered = await composePoster(source, posterJob);
+      const rendered = await composePoster(source, { ...posterJob, copy });
+      if (!rendered) return { skipped: true };
+      return { copy, rendered };
     } catch (error) {
-      console.error(`Poster overlay failed: ${error instanceof Error ? error.message : "poster_overlay_failed"}`);
-      await fail(posterFailureCode(error));
-      return;
-    }
-    if (!rendered) return;
-
-    const posterMeta = {
-      ...shotMeta(attempt),
-      posterRole: "poster",
-      posterSourceId: sourceId,
-      unlettered: false,
-      market: posterJob.market,
-      template: rendered.template,
-      requestedTemplate: posterJob.template,
-      fallback: rendered.fallback,
-      copy: posterJob.copy,
-    };
-    let posterId = "";
-    try {
-      const created = await db.generatedImage.create({
-        data: {
-          imageProjectId: input.imageProjectId,
-          productImageId: input.productImageId,
-          s3Key: "pending",
-          url: "",
-          promptUsed: attempt.prompt,
-          aiProvider: attempt.engine,
-          ...(attempt.modelVersion ? { modelVersion: attempt.modelVersion } : {}),
-          status: "SUCCEEDED",
-          completedAt: new Date(),
-          generationMeta: posterMeta as unknown as Prisma.InputJsonValue,
-        },
-      });
-      posterId = created?.id ? String(created.id) : "";
-      if (!posterId || !hasS3Config()) {
-        await fail("poster_not_persisted", posterId || undefined);
-        return;
-      }
-      const uploaded = await uploadBuffer(rendered.buffer, "image/png", "generated/");
-      await db.generatedImage.update({
-        where: { id: posterId },
-        data: { url: uploaded.publicUrl, s3Key: uploaded.s3Key, status: "SUCCEEDED" },
-      });
-      posters.push({
-        key: attempt.key,
-        url: uploaded.publicUrl,
-        label: attempt.key,
-        id: posterId,
-        sourceId,
-        market: posterJob.market,
-        template: rendered.template,
-        fallback: rendered.fallback,
-      });
-    } catch (error) {
-      console.error("Failed to store poster version", error);
-      await fail("poster_not_persisted", posterId || undefined);
+      console.error(`Detail-image text overlay failed: ${error instanceof Error ? error.message : "poster_overlay_failed"}`);
+      return { error: posterFailureCode(error) };
     }
   }
 
@@ -1176,13 +1087,24 @@ export async function generateDetailPack(input: {
 
   async function storeSuccess(attempt: Attempt, providerUrl: string) {
     await rememberPortrait(attempt, providerUrl);
-    const posterJob = attempt.key === "selling_points" ? null : parsePosterJob(input.poster, attempt.key);
+    const sellingLanguage = resolveSellingPointLanguage({
+      targetLanguage: input.targetLanguage,
+      interfaceLanguage: input.interfaceLanguage,
+    });
+    const posterJob = attempt.key === "selling_points"
+      ? null
+      : parsePosterJob(input.poster, attempt.key, posterMarketFromLanguage(sellingLanguage));
     const spec = posterJob ? "" : (isInfoShot(attempt.key) && attempt.key !== "selling_points"
       ? captionSpecText(attempt.specText)
       : "");
     let sellingLayers: SellingPointLayers | null = null;
     let captioned: Buffer | undefined;
     let source: Buffer | undefined;
+    let lettered = false;
+    let overlayFailure: string | null = null;
+    let overlayCopy: PosterCopy | null = null;
+    let overlayTemplate: string | undefined;
+    let overlayFallback: string | null = null;
     if (attempt.key === "selling_points") {
       sellingLayers = layersFromPosterFields(input.poster);
       try {
@@ -1191,10 +1113,6 @@ export async function generateDetailPack(input: {
         console.error(`Selling-point image read failed: ${error instanceof Error ? error.message : "caption_overlay_failed"}`);
         source = undefined;
       }
-      const sellingLanguage = resolveSellingPointLanguage({
-        targetLanguage: input.targetLanguage,
-        interfaceLanguage: input.interfaceLanguage,
-      });
       if (!sellingLayers) {
         const writer = input.sellingPointWriter ?? writeSellingPointLayersFromImage;
         const request: SellingPointWriteRequest = {
@@ -1252,10 +1170,34 @@ export async function generateDetailPack(input: {
         return;
       }
     }
+    if (posterJob && source) {
+      const overlay = await resolveOverlayCopy(attempt, source, posterJob, sellingLanguage);
+      if ("error" in overlay) {
+        overlayFailure = overlay.error;
+      } else if ("rendered" in overlay) {
+        captioned = overlay.rendered.buffer;
+        lettered = true;
+        overlayCopy = overlay.copy;
+        overlayTemplate = overlay.rendered.template;
+        overlayFallback = overlay.rendered.fallback;
+      }
+    } else if (posterJob && !source) {
+      overlayFailure = "poster_source_unavailable";
+    }
 
     const meta = shotMeta(attempt, {
-      ...(posterJob ? { posterRole: "original", unlettered: true, market: posterJob.market } : {}),
-      ...(sellingLayers ? { sellingPointLayers: sellingLayers } : {}),
+      ...(sellingLayers ? { sellingPointLayers: sellingLayers, lettered: true, unlettered: false } : {}),
+      ...(lettered ? {
+        lettered: true,
+        unlettered: false,
+        market: posterJob?.market,
+        template: overlayTemplate,
+        requestedTemplate: posterJob?.template,
+        fallback: overlayFallback,
+        copy: overlayCopy,
+        generatedCopy: posterJob?.generatedCopy === true,
+      } : {}),
+      ...(posterJob && !lettered ? { unlettered: true, market: posterJob.market } : {}),
     });
     const created = await db.generatedImage.create({
       data: {
@@ -1277,12 +1219,22 @@ export async function generateDetailPack(input: {
     let finalUrl = providerUrl;
     if (imageId) {
       try {
-        finalUrl = await postProcessImage(
-          providerUrl,
-          "image/png",
-          imageId,
-          captioned ?? (posterJob && source ? source : undefined),
-        );
+        const primary = lettered
+          ? captioned
+          : (captioned ?? (posterJob && source ? source : undefined));
+        finalUrl = await postProcessImage(providerUrl, "image/png", imageId, primary);
+        if (lettered && finalUrl === providerUrl && source) {
+          finalUrl = await postProcessImage(providerUrl, "image/png", imageId, source);
+          lettered = false;
+          overlayFailure = overlayFailure ?? "poster_not_persisted";
+          meta.lettered = false;
+          meta.unlettered = true;
+          delete meta.template;
+          delete meta.requestedTemplate;
+          delete meta.fallback;
+          delete meta.copy;
+          delete meta.generatedCopy;
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "persist_failed";
         console.error(`Pack image persistence failed: ${message}`);
@@ -1320,6 +1272,22 @@ export async function generateDetailPack(input: {
     }
 
     forgetHold(attempt.hold);
+    if ((lettered || sellingLayers) && source && imageId && finalUrl !== providerUrl && hasS3Config()) {
+      try {
+        const clean = await uploadBuffer(source, "image/png", "generated/");
+        meta.cleanKey = clean.s3Key;
+      } catch (error) {
+        console.error("Failed to keep the unlettered detail image for a later redraw", error);
+      }
+    }
+    if (overlayFailure) {
+      posterFailed.push({
+        key: attempt.key,
+        sourceId: imageId,
+        reason: overlayFailure,
+        market: posterJob?.market ?? sellingLanguage,
+      });
+    }
     if (imageId && finalUrl !== providerUrl) {
       try {
         await db.generatedImage.update({
@@ -1339,11 +1307,9 @@ export async function generateDetailPack(input: {
       url: finalUrl,
       label: attempt.key,
       id: imageId,
-      ...(posterJob && !sellingLayers && finalUrl !== providerUrl ? { unlettered: true } : {}),
+      ...((lettered || sellingLayers) ? { lettered: true } : {}),
+      ...(posterJob && !lettered && finalUrl !== providerUrl ? { unlettered: true } : {}),
     });
-    if (posterJob) {
-      await storePosterVersion(attempt, imageId, source, finalUrl !== providerUrl, posterJob);
-    }
     if (attempt.hold) creditsCharged += attempt.hold.amount;
     try {
       await db.task.create({
@@ -1645,7 +1611,7 @@ export async function generateDetailPack(input: {
       creditsCharged,
       creditsRefunded,
       creditsNotCharged,
-      ...(posterRequested ? { posters, posterFailed } : {}),
+      ...(posterRequested ? { posterFailed } : {}),
       ...engineFields,
     }, { status: chargeBlocked.status });
   }
@@ -1659,7 +1625,7 @@ export async function generateDetailPack(input: {
     creditsCharged,
     creditsRefunded,
     creditsNotCharged,
-    ...(posterRequested ? { posters, posterFailed } : {}),
+    ...(posterRequested ? { posterFailed } : {}),
     ...engineFields,
   };
   if (generated.length === 0) {

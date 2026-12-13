@@ -59,24 +59,31 @@ function wrapTokens(
 ): string[] | null {
   const locale = segmentLocale(language);
   const tokens: string[] = [];
+  let pendingSpace = false;
   for (const part of new Intl.Segmenter(locale, { granularity: "word" }).segment(text.trim())) {
-    if (!part.segment || /^\s+$/u.test(part.segment)) continue;
-    tokens.push(part.segment);
+    if (!part.segment) continue;
+    if (/^\s+$/u.test(part.segment)) {
+      if (tokens.length > 0) pendingSpace = true;
+      continue;
+    }
+    tokens.push(pendingSpace ? ` ${part.segment}` : part.segment);
+    pendingSpace = false;
   }
   if (tokens.length === 0) return [];
   const lines: string[] = [];
   let current = "";
   for (const token of tokens) {
-    const next = current ? current + token : token;
+    const next = current ? current + token : token.trimStart();
     if (measure(next, fontSize, weight, trackingEm, language) <= maxWidth + 0.5) {
       current = next;
       continue;
     }
-    if (!current) return null;
-    lines.push(current);
+    if (!current.trim()) return null;
+    lines.push(current.trimEnd());
     if (lines.length >= maxLines) return null;
-    if (measure(token, fontSize, weight, trackingEm, language) > maxWidth + 0.5) return null;
-    current = token;
+    const word = token.trim();
+    if (measure(word, fontSize, weight, trackingEm, language) > maxWidth + 0.5) return null;
+    current = word;
   }
   if (current) {
     if (lines.length >= maxLines) return null;
@@ -402,5 +409,126 @@ export function fitStack(copy: PosterCopy, limits: StackLimits): FittedStack | n
   const seriesFit = seriesOnly.series ? accept(seriesOnly) : null;
   if (titleFit) return titleFit;
   if (seriesFit) return seriesFit;
+  return null;
+}
+
+function lineFits(
+  text: string,
+  maxWidth: number,
+  fontSize: number,
+  weight: PosterWeight,
+  trackingEm: number,
+  maxLines: number,
+  language: PosterLanguage,
+): string[] | null {
+  const wrapped = wrapWhole(text, maxWidth, fontSize, weight, trackingEm, maxLines, language);
+  if (!wrapped) return null;
+  const painted = wrapped.join("").replace(/\s+/g, "");
+  const source = text.replace(/\s+/g, "");
+  if (painted !== source) return null;
+  return wrapped;
+}
+
+/**
+ * Every layer the merchant or the writer supplied, at a size that fits.
+ * Lines are never shortened and points are never dropped. A newline in the
+ * title is a hard break between the two title lines.
+ */
+export function layoutCompleteStack(
+  copy: PosterCopy,
+  maxWidth: number,
+  maxHeight: number,
+  shortSide: number,
+  language: PosterLanguage,
+): LaidStack | null {
+  if (!(maxWidth > 8) || !(maxHeight > 8)) return null;
+  const titleParts = copy.title.split(/\n/).map((line) => line.trim()).filter(Boolean);
+  const scales = [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.54, 0.48, 0.42, 0.36];
+  // Keep each title line intact before allowing a wrap.
+  for (const titleLines of [1, 2]) {
+  for (const scale of scales) {
+    const seriesSize = Math.max(11, Math.round(px(22, shortSide) * scale));
+    const titleSize = Math.max(13, Math.round(px(40, shortSide) * scale));
+    const dekSize = Math.max(11, Math.round(px(22, shortSide) * scale));
+    const mainSize = Math.max(11, Math.round(px(18, shortSide) * scale));
+    const subSize = Math.max(10, Math.round(px(15, shortSide) * scale));
+    const gap = Math.max(4, Math.round(px(10, shortSide) * scale));
+    const series = copy.series
+      ? lineFits(copy.series, maxWidth, seriesSize, "regular", 0.04, 2, language)
+      : [];
+    if (!series) continue;
+    const titles: string[][] = [];
+    let titlesOk = true;
+    for (const part of titleParts) {
+      const lines = lineFits(part, maxWidth, titleSize, "bold", 0, titleLines, language);
+      if (!lines) {
+        titlesOk = false;
+        break;
+      }
+      titles.push(lines);
+    }
+    if (!titlesOk) continue;
+    const dek = copy.dek
+      ? lineFits(copy.dek, maxWidth, dekSize, "regular", 0, 3, language)
+      : [];
+    if (!dek) continue;
+    const tags: Array<{ en: string[]; cn: string[] }> = [];
+    let tagsOk = true;
+    for (const tag of copy.tags.slice(0, 3)) {
+      const en = tag.en ? lineFits(tag.en, maxWidth, mainSize, "regular", 0.04, 2, language) : [];
+      const cn = tag.cn ? lineFits(tag.cn, maxWidth, subSize, "regular", 0, 2, language) : [];
+      if (!en || !cn) {
+        tagsOk = false;
+        break;
+      }
+      tags.push({ en, cn });
+    }
+    if (!tagsOk) continue;
+    const runs: LaidRun[] = [];
+    let cursor = 0;
+    let lastSize = 0;
+    const pushLines = (
+      lines: string[],
+      role: PosterRole,
+      size: number,
+      weight: PosterWeight,
+      tracking: number,
+      contrast: number,
+      lead: number,
+    ) => {
+      lines.forEach((line, index) => {
+        cursor = pushRun(runs, cursor, role, line, size, weight, tracking, contrast);
+        if (index < lines.length - 1) cursor += lead;
+      });
+      lastSize = size;
+    };
+    if (series.length) {
+      pushLines(series, "series", seriesSize, "regular", 0.04, 3.5, 2);
+      cursor += gap;
+    }
+    if (titles.length) {
+      titles.forEach((lines, index) => {
+        pushLines(lines, "title", titleSize, "bold", 0, 4.5, Math.max(2, Math.round(titleSize * 0.12)));
+        if (index < titles.length - 1) cursor += Math.max(2, Math.round(titleSize * 0.16));
+      });
+      cursor += gap;
+    }
+    if (dek.length) {
+      pushLines(dek, "dek", dekSize, "regular", 0, 3.5, Math.max(2, Math.round(dekSize * 0.2)));
+      cursor += gap;
+    }
+    tags.forEach((tag, index) => {
+      if (tag.en.length) pushLines(tag.en, "tagEn", mainSize, "regular", 0.04, 3.5, 2);
+      if (tag.cn.length) {
+        cursor += Math.max(2, Math.round(subSize * 0.2));
+        pushLines(tag.cn, "tagCn", subSize, "regular", 0, 3.5, 2);
+      }
+      if (index < tags.length - 1) cursor += gap;
+    });
+    if (runs.length === 0) continue;
+    const height = cursor + Math.round(lastSize * 0.15);
+    if (height <= maxHeight + 0.5) return { runs, height };
+  }
+  }
   return null;
 }

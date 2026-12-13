@@ -1,7 +1,6 @@
 "use client";
 
 import { useT } from "@/components/i18n-provider";
-import { POSTER_LANGUAGES, type PosterLanguage } from "@/lib/poster/options";
 
 export type PosterTemplateChoice = "auto" | "A" | "B" | "C";
 
@@ -13,15 +12,13 @@ export interface PosterTagDraft {
 const INPUT = "w-full rounded-md border border-zinc-200 px-2 py-1 text-[10px] placeholder:text-zinc-300 focus:border-brand-500 focus:outline-none";
 
 /**
- * Optional poster controls in the same quiet style as the spec group.
- * Fields start empty. Placeholders are hints only. Changing language
- * does not rewrite or translate the text the merchant already typed.
+ * Optional type controls in the same quiet style as the spec group.
+ * Fields start empty. Placeholders are hints only.
+ * The letters follow 目标语种. There is no second language picker.
  */
 export function PosterFields(props: {
   enabled: boolean;
   onEnabled: (value: boolean) => void;
-  language: PosterLanguage;
-  onLanguage: (value: PosterLanguage) => void;
   template: PosterTemplateChoice;
   onTemplate: (value: PosterTemplateChoice) => void;
   series: string;
@@ -37,12 +34,6 @@ export function PosterFields(props: {
   onReapply: () => void;
 }) {
   const { t } = useT();
-  const languageLabel: Record<PosterLanguage, string> = {
-    zh: t("studio.poster.langZh"),
-    en: t("studio.poster.langEn"),
-    ja: t("studio.poster.langJa"),
-    ko: t("studio.poster.langKo"),
-  };
   const templates: Array<{ id: PosterTemplateChoice; label: string }> = [
     { id: "auto", label: t("studio.poster.auto") },
     { id: "A", label: t("studio.poster.templateA") },
@@ -68,20 +59,6 @@ export function PosterFields(props: {
       {props.enabled && (
         <div className="mt-2 space-y-2">
           <p className="text-[10px] leading-relaxed text-zinc-400">{t("studio.poster.scope")}</p>
-          <label className="block">
-            <span className="mb-1 block text-[10px] font-medium text-zinc-500">{t("studio.poster.language")}</span>
-            <select
-              data-testid="poster-language"
-              value={props.language}
-              onChange={(event) => props.onLanguage(event.target.value as PosterLanguage)}
-              className="w-full rounded-md border border-zinc-200 bg-white px-2 py-1 text-[10px] text-zinc-700"
-            >
-              {POSTER_LANGUAGES.map((code) => (
-                <option key={code} value={code}>{languageLabel[code]}</option>
-              ))}
-            </select>
-            <span className="mt-1 block text-[10px] leading-relaxed text-zinc-400">{t("studio.poster.languageHint")}</span>
-          </label>
           <div>
             <span className="mb-1 block text-[10px] font-medium text-zinc-500">{t("studio.poster.template")}</span>
             <div className="flex flex-wrap gap-1">

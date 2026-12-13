@@ -37,7 +37,6 @@ import {
 import { downloadUrl } from "@/lib/download-image";
 import { canvasImageFromViewedShot, viewedShotFileUrl } from "@/lib/viewed-shot";
 import { PosterFields, type PosterTagDraft, type PosterTemplateChoice } from "@/components/studio/poster-fields";
-import type { PosterLanguage } from "@/lib/poster/options";
 
 const TYPE_GROUPS = [
   {
@@ -148,12 +147,12 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
     rawUrl: string;
     id?: string;
     unlettered?: boolean;
+    lettered?: boolean;
     poster?: boolean;
     sourceId?: string;
     market?: string;
   }>>([]);
   const [posterEnabled, setPosterEnabled] = useState(false);
-  const [posterLanguage, setPosterLanguage] = useState<PosterLanguage>("zh");
   const [posterTemplate, setPosterTemplate] = useState<PosterTemplateChoice>("auto");
   const [posterSeries, setPosterSeries] = useState("");
   const [posterTitle, setPosterTitle] = useState("");
@@ -219,7 +218,6 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
         setOpen(draft.open || !!initialResults?.length);
         if (draft.poster) {
           setPosterEnabled(draft.poster.enabled === true);
-          setPosterLanguage(draft.poster.language === "en" || draft.poster.language === "ja" || draft.poster.language === "ko" ? draft.poster.language : "zh");
           setPosterTemplate(draft.poster.template === "A" || draft.poster.template === "B" || draft.poster.template === "C" ? draft.poster.template : "auto");
           setPosterSeries(draft.poster.series);
           setPosterTitle(draft.poster.title);
@@ -239,7 +237,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
       open,
       poster: {
         enabled: posterEnabled,
-        language: posterLanguage,
+        language: "zh",
         template: posterTemplate,
         series: posterSeries,
         title: posterTitle,
@@ -247,7 +245,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
         tags: posterTags,
       },
     });
-  }, [projectId, selected, category, lockStyle, lockPerson, perTypeDesc, open, initialResults?.length, posterEnabled, posterLanguage, posterTemplate, posterSeries, posterTitle, posterDek, posterTags]);
+  }, [projectId, selected, category, lockStyle, lockPerson, perTypeDesc, open, initialResults?.length, posterEnabled, posterTemplate, posterSeries, posterTitle, posterDek, posterTags]);
 
   // Sync initialResults after async load (e.g. when project is fetched from API)
   useEffect(() => {
@@ -341,6 +339,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
           : (TYPE_LABELS[shot.key] || shot.label || shot.key),
         id: shot.id,
         unlettered: shot.unlettered,
+        lettered: shot.lettered,
         poster: shot.poster,
         sourceId: shot.sourceId,
         market: shot.market,
@@ -437,7 +436,6 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
             poster: {
               enabled: true,
               template: posterTemplate,
-              market: posterLanguage,
               copy: {
                 series: posterSeries,
                 title: posterTitle,
@@ -449,8 +447,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
         }),
       });
       let data: {
-        generated?: Array<{ key: string; url: string; label?: string; id?: string; unlettered?: boolean }>;
-        posters?: Array<{ key: string; url: string; id?: string; sourceId?: string; market?: string; label?: string }>;
+        generated?: Array<{ key: string; url: string; label?: string; id?: string; unlettered?: boolean; lettered?: boolean }>;
         posterFailed?: Array<{ key?: string; reason?: string }>;
         failed?: Array<{ key?: string; reason?: string }>;
         requested?: number;
@@ -508,19 +505,14 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
         const out: typeof results = [];
         for (const g of generated) {
           const label = TYPE_LABELS[g.key] || g.label || g.key;
-          out.push({ key: g.key, url: g.url, rawUrl: g.url, label, id: g.id, unlettered: g.unlettered === true });
-        }
-        for (const poster of data.posters ?? []) {
-          const label = `${TYPE_LABELS[poster.key] || poster.label || poster.key} · ${t("studio.poster.badge")}`;
           out.push({
-            key: poster.key,
-            url: poster.url,
-            rawUrl: poster.url,
+            key: g.key,
+            url: g.url,
+            rawUrl: g.url,
             label,
-            id: poster.id,
-            poster: true,
-            sourceId: poster.sourceId,
-            market: poster.market,
+            id: g.id,
+            unlettered: g.unlettered === true,
+            lettered: g.lettered === true,
           });
         }
         setResults(out);
@@ -548,7 +540,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
   }
 
   async function reapplyPosters() {
-    const sources = results.filter((item) => item.unlettered && item.id);
+    const sources = results.filter((item) => item.id && !item.poster && (item.unlettered || item.lettered));
     if (sources.length === 0 || posterReapplying) return;
     setPosterReapplying(true);
     setPosterNotice("");
@@ -559,31 +551,26 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             template: posterTemplate,
-            market: posterLanguage,
+            targetLanguage: targetLanguage?.trim() || undefined,
+            interfaceLanguage: (interfaceLanguage ?? locale).trim() || undefined,
             copy: { series: posterSeries, title: posterTitle, dek: posterDek, tags: posterTags },
           }),
         });
-        const data = await res.json().catch(() => ({} as { error?: string; poster?: { id?: string; url?: string } }));
-        if (!res.ok || !data.poster?.url) {
+        const data = await res.json().catch(() => ({} as { error?: string; image?: { id?: string; url?: string } }));
+        if (!res.ok || !data.image?.url) {
           setPosterNotice(data.error === "caption_glyphs_missing" ? t("studio.poster.missingGlyph") : t("studio.poster.failed"));
           continue;
         }
-        const url = data.poster.url;
-        const posterId = data.poster.id;
-        setResults((prev) => {
-          const next = prev.filter((item) => !(item.poster && item.sourceId === source.id && item.market === posterLanguage));
-          next.push({
-            key: source.key,
-            url,
-            rawUrl: url,
-            label: `${TYPE_LABELS[source.key] || source.key} · ${t("studio.poster.badge")}`,
-            id: posterId,
-            poster: true,
-            sourceId: source.id,
-            market: posterLanguage,
-          });
-          return next;
-        });
+        const url = data.image.url;
+        setResults((prev) => prev.map((item) => item.id === source.id ? {
+          ...item,
+          url,
+          rawUrl: url,
+          label: TYPE_LABELS[source.key] || source.key,
+          unlettered: false,
+          lettered: true,
+          poster: false,
+        } : item));
       }
     } finally {
       setPosterReapplying(false);
@@ -795,8 +782,6 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
           <PosterFields
             enabled={posterEnabled}
             onEnabled={setPosterEnabled}
-            language={posterLanguage}
-            onLanguage={setPosterLanguage}
             template={posterTemplate}
             onTemplate={setPosterTemplate}
             series={posterSeries}
@@ -809,7 +794,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
             onTag={(index, field, value) => {
               setPosterTags((prev) => prev.map((tag, tagIndex) => tagIndex === index ? { ...tag, [field]: value } : tag));
             }}
-            canReapply={results.some((item) => item.unlettered && item.id)}
+            canReapply={results.some((item) => Boolean(item.id) && !item.poster && (item.unlettered || item.lettered))}
             reapplying={posterReapplying}
             onReapply={() => { void reapplyPosters(); }}
           />
