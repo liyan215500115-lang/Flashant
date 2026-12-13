@@ -272,8 +272,7 @@ describe("poster text is drawn on the detail image", () => {
     expect(created).toHaveLength(1);
     expect(created[0].generationMeta?.market).toBe("ja");
     expect(created[0].generationMeta?.generatedCopy).toBe(true);
-    expect(created[0].generationMeta?.copy?.title).toContain("宽条纹鞋面");
-    expect(created[0].generationMeta?.copy?.title).toContain("开口直接套入");
+    expect(created[0].generationMeta?.copy?.title).toBe("宽条纹鞋面\n开口直接套入");
     expect(created.some((row) => row.generationMeta?.posterRole === "poster")).toBe(false);
   });
 

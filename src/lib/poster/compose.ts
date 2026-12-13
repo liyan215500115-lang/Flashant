@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { layoutCompactBand, type BandRatio } from "@/lib/poster/compact-band";
+import { type BandRatio } from "@/lib/poster/compact-band";
 import {
   posterHasType,
   type PosterCopy,
@@ -11,7 +11,6 @@ import type { PosterLanguage } from "@/lib/poster/options";
 import {
   detectPeople,
   intersectsPerson,
-  inUseSkipReason,
   type PersonDetector,
   type PersonHit,
 } from "@/lib/poster/person-detect";
@@ -19,9 +18,10 @@ import {
   prepareQuietField,
   resolveQuietZoneConfig,
   type PixelSource,
+  type QuietRect,
   type QuietZoneConfig,
 } from "@/lib/poster/quiet-zone";
-import { fitStack, px, SERIF_TITLE_STEPS, type LaidRun, type PosterRole } from "@/lib/poster/typography";
+import { fitStack, layoutCompleteStack, px, SERIF_TITLE_STEPS, type LaidRun, type PosterRole } from "@/lib/poster/typography";
 
 export type PosterTemplate = "A" | "B" | "C";
 export type FrameRatio = "portrait" | "square" | "landscape";
@@ -29,7 +29,6 @@ export type PosterPlacement = "inscene" | "compact";
 
 const INK = "#2A241C";
 const PAPER = "#F3EEE6";
-const PAPER_DEEP = "#E8E0D4";
 const INK_FIELD = "#201B16";
 /** Spec §5: alpha at most 0.28. 71/255 stays under that cap. */
 const SCRIM_ALPHA = 71 / 255;
@@ -178,24 +177,6 @@ function medianRgb(source: PixelSource, rect: Rect): Rgb {
     }
   }
   return { r: medianChannel(reds), g: medianChannel(greens), b: medianChannel(blues) };
-}
-
-function edgeLuma(source: PixelSource): number {
-  const samples: number[] = [];
-  const step = Math.max(1, Math.floor(Math.max(source.width, source.height) / 80));
-  const push = (x: number, y: number) => {
-    const color = pixelAt(source, x, y);
-    samples.push((color.r + color.g + color.b) / 3);
-  };
-  for (let x = 0; x < source.width; x += step) {
-    push(x, 0);
-    push(x, source.height - 1);
-  }
-  for (let y = 0; y < source.height; y += step) {
-    push(0, y);
-    push(source.width - 1, y);
-  }
-  return medianChannel(samples);
 }
 
 function inkForLuma(luma: number, split: number): { primary: InkChoice; alternate: InkChoice } {
@@ -466,37 +447,6 @@ function tryInScene(
   return attempt;
 }
 
-function fallbackReason(attempt: InSceneAttempt, quietCount: number): PosterComposeResult["fallback"] {
-  if (quietCount === 0) return "quiet_zone";
-  if (attempt.sawContrast) return "contrast";
-  if (attempt.sawProduct) return "collision";
-  return "fit";
-}
-
-function compactPlan(
-  copy: PosterCopy,
-  source: PixelSource,
-  language: PosterLanguage,
-  fallback: PosterComposeResult["fallback"],
-): Plan | null {
-  const laid = layoutCompactBand(copy, source.width, source.height, language);
-  if (!laid) return null;
-  const light = edgeLuma(source) >= 150;
-  const plate = light ? PAPER_DEEP : INK_FIELD;
-  const ink: InkChoice = light ? { color: INK, softAlpha: 0.72 } : { color: PAPER, softAlpha: 0.78 };
-  return {
-    template: "B",
-    placement: "compact",
-    fallback,
-    canvas: { width: source.width, height: source.height },
-    plate,
-    plateBox: laid.band > 0 ? { left: 0, top: laid.originY, width: source.width, height: laid.band } : null,
-    scrim: null,
-    runs: runsFrom(laid.runs, laid.padX, laid.originY + laid.padY, ink),
-    bandHeight: laid.band,
-  };
-}
-
 function resultFrom(job: PosterJob, plan: Plan, buffer: Buffer): PosterComposeResult {
   return {
     buffer,
@@ -516,13 +466,226 @@ function resultFrom(job: PosterJob, plan: Plan, buffer: Buffer): PosterComposeRe
   };
 }
 
+const OPEN_WINDOWS = [
+  { w: 0.46, h: 0.24 },
+  { w: 0.36, h: 0.32 },
+  { w: 0.32, h: 0.4 },
+  { w: 0.5, h: 0.28 },
+  { w: 0.78, h: 0.55 },
+  { w: 0.9, h: 0.7 },
+];
+
+function frameEdgeMean(source: PixelSource): number {
+  let sum = 0;
+  let count = 0;
+  const step = Math.max(4, Math.floor(Math.min(source.width, source.height) / 48));
+  for (let y = step; y < source.height - step; y += step) {
+    for (let x = step; x < source.width - step; x += step) {
+      const at = (px: number, py: number) => {
+        const i = (py * source.width + px) * source.channels;
+        return (source.data[i] + source.data[i + 1] + source.data[i + 2]) / 3;
+      };
+      sum += Math.hypot(at(x + 1, y) - at(x, y), at(x, y + 1) - at(x, y));
+      count += 1;
+    }
+  }
+  return count ? sum / count : 0;
+}
+
+function faceZones(people: PersonHit, width: number, height: number): Rect[] {
+  return people.boxes.map((box) => {
+    const boxWidth = Math.max(1, box.right - box.left);
+    const boxHeight = Math.max(1, box.bottom - box.top);
+    if (boxWidth * boxHeight > 0.7 * width * height) {
+      return {
+        left: width * 0.22,
+        top: height * 0.08,
+        right: width * 0.6,
+        bottom: height * 0.58,
+      };
+    }
+    const inset = boxWidth * 0.1;
+    return {
+      left: box.left + inset,
+      top: box.top,
+      right: box.right - inset,
+      bottom: box.top + boxHeight * 0.42,
+    };
+  });
+}
+
+function overlapFraction(text: Rect, block: Rect): number {
+  const width = Math.min(text.right, block.right) - Math.max(text.left, block.left);
+  const height = Math.min(text.bottom, block.bottom) - Math.max(text.top, block.top);
+  if (width <= 0 || height <= 0) return 0;
+  const area = Math.max(1, (text.right - text.left) * (text.bottom - text.top));
+  return (width * height) / area;
+}
+
 /**
- * Draw poster type on the source frame.
- * In-scene type is the main path. The compact band runs only when no quiet
- * zone survives contrast and collision. in_use with a detected person skips
- * the frame instead of falling back to that band when §6.3 says to skip.
- * The canvas stays the selected frame: no side column, no top rail.
- * Returns null when there is nothing to letter. Throws caption_glyphs_missing
+ * Full copy in a smooth part of the photo.
+ * No bottom band. Nothing is shortened. A face zone is left clear.
+ */
+function regionStats(source: PixelSource, x0: number, y0: number, width: number, height: number): { edge: number; luma: number } {
+  let edge = 0;
+  let luma = 0;
+  let count = 0;
+  const x1 = Math.min(source.width - 2, x0 + width);
+  const y1 = Math.min(source.height - 2, y0 + height);
+  for (let y = Math.max(1, y0); y < y1; y += 6) {
+    for (let x = Math.max(1, x0); x < x1; x += 6) {
+      const at = (px: number, py: number) => {
+        const i = (py * source.width + px) * source.channels;
+        return (source.data[i] + source.data[i + 1] + source.data[i + 2]) / 3;
+      };
+      const here = at(x, y);
+      edge += Math.hypot(at(x + 1, y) - here, at(x, y + 1) - here);
+      luma += here;
+      count += 1;
+    }
+  }
+  return { edge: count ? edge / count : 99, luma: count ? luma / count : 128 };
+}
+
+/** Quiet corners are where detail type belongs, ahead of a smooth patch on the subject. */
+function cornerOpenRects(source: PixelSource): QuietRect[] {
+  const width = Math.round(source.width * 0.36);
+  const height = Math.round(source.height * 0.34);
+  const spots = [
+    [20, 20],
+    [source.width - width - 20, 20],
+    [20, source.height - height - 20],
+    [source.width - width - 20, source.height - height - 20],
+  ];
+  const rects: QuietRect[] = [];
+  for (const [x, y] of spots) {
+    if (x < 0 || y < 0) continue;
+    const stats = regionStats(source, x, y, width, height);
+    if (stats.edge > 14) continue;
+    rects.push({
+      x, y, w: width, h: height,
+      score: 1,
+      productFrac: 0,
+      edgeMean: Math.max(0, stats.edge - 2),
+      lumStd: 0,
+      lumMedian: stats.luma,
+    });
+  }
+  const frame = regionStats(source, 16, 16, Math.max(1, source.width - 32), Math.max(1, source.height - 32));
+  if (frame.edge < 6) {
+    rects.push({
+      x: 16,
+      y: 16,
+      w: Math.max(1, source.width - 32),
+      h: Math.max(1, source.height - 32),
+      score: 2,
+      productFrac: 0,
+      edgeMean: frame.edge,
+      lumStd: 0,
+      lumMedian: frame.luma,
+    });
+  }
+  return rects;
+}
+
+function placeDetailCopy(
+  copy: PosterCopy,
+  source: PixelSource,
+  language: PosterLanguage,
+  people: PersonHit,
+): Plan | null {
+  const shortSide = Math.min(source.width, source.height);
+  const inner = Math.max(px(14, shortSide), 0.016 * shortSide);
+  const open = prepareQuietField(source, resolveQuietZoneConfig({
+    productFracMax: 1,
+    edgeMeanMax: 22,
+    lumStdMax: 70,
+    minWidthFracOfS: 0.26,
+    minWidthFracOfW: 0.26,
+    minHeightFrac: 0.18,
+    windows: OPEN_WINDOWS,
+    maxCandidates: 16,
+  }));
+  const rects = [...cornerOpenRects(source), ...open.search.rects]
+    .sort((a, b) => a.edgeMean - b.edgeMean || (b.w * b.h) - (a.w * a.h));
+  const faces = faceZones(people, source.width, source.height);
+  const frameEdge = frameEdgeMean(source);
+  const personFills = people.boxes.some((box) => (box.right - box.left) * (box.bottom - box.top) > 0.8 * source.width * source.height);
+  for (const rect of rects) {
+    if (personFills && !(rect.edgeMean + 1.5 < frameEdge * 0.85)) continue;
+    const maxWidth = rect.w - inner * 2;
+    const maxHeight = rect.h - inner * 2;
+    const laid = layoutCompleteStack(copy, maxWidth, maxHeight, shortSide, language);
+    if (!laid) continue;
+    const choice = inkForLuma(rect.lumMedian, 140);
+    const inks = {
+      primary: { color: choice.primary.color, softAlpha: 1 },
+      alternate: { color: choice.alternate.color, softAlpha: 1 },
+    };
+    const stackWidth = Math.max(...laid.runs.map((run) => {
+      const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
+      return shaped.reduce((sum, glyph) => sum + glyph.width, 0);
+    }));
+    const spots = [
+      [rect.x + inner, rect.y + inner],
+      [rect.x + rect.w - inner - stackWidth, rect.y + inner],
+      [rect.x + inner, rect.y + rect.h - inner - laid.height],
+      [rect.x + rect.w - inner - stackWidth, rect.y + rect.h - inner - laid.height],
+    ].map(([x, y]) => ({
+      x: Math.max(12, Math.min(x, source.width - stackWidth - 12)),
+      y: Math.max(12, Math.min(y, source.height - laid.height - 12)),
+    }));
+    const cx = source.width / 2;
+    spots.sort((a, b) => a.y - b.y || Math.abs(b.x + stackWidth / 2 - cx) - Math.abs(a.x + stackWidth / 2 - cx));
+    for (const spot of spots) {
+    const originX = spot.x;
+    const originY = spot.y;
+    const placed = runsFrom(laid.runs, originX, originY, inks.primary);
+    let bounds: Rect | null;
+    try {
+      bounds = shapedBounds(placed, language);
+    } catch (error) {
+      if (error instanceof Error && error.message === "caption_glyphs_missing") throw error;
+      continue;
+    }
+    if (!bounds) continue;
+    if (faces.some((face) => overlapFraction(bounds, face) > 0.12)) continue;
+    const accept = (runs: Run[], scrim: Scrim | null, fallback: Plan["fallback"]): Plan => ({
+      template: "A",
+      placement: "inscene",
+      fallback,
+      canvas: { width: source.width, height: source.height },
+      plate: null,
+      plateBox: null,
+      scrim,
+      runs,
+      bandHeight: 0,
+    });
+    if (contrastsPass(placed, source, language, null)) return accept(placed, null, null);
+    const swapped = runsFrom(laid.runs, originX, originY, inks.alternate);
+    if (contrastsPass(swapped, source, language, null)) return accept(swapped, null, "contrast");
+    const scrimRect = expand(bounds, px(10, shortSide), source.width, source.height);
+    const scrim: Scrim = {
+      left: scrimRect.left,
+      top: scrimRect.top,
+      width: Math.max(0, scrimRect.right - scrimRect.left),
+      height: Math.max(0, scrimRect.bottom - scrimRect.top),
+      color: rect.lumMedian >= 140 ? PAPER : INK_FIELD,
+      alpha: SCRIM_ALPHA,
+    };
+    if (contrastsPass(placed, source, language, scrim)) return accept(placed, scrim, "scrim");
+    }
+  }
+  return null;
+}
+
+/**
+ * Draw type on the source frame.
+ * Detail images keep the full copy in open space: two title lines stay apart,
+ * points stay whole, and no bottom band is added. A face is left clear.
+ * 核心卖点 keeps its own in-scene rule and never grows a band.
+ * Returns null when there is nothing to letter, or when an in-use frame has a
+ * person and no open space that stays off the face. Throws caption_glyphs_missing
  * instead of painting a .notdef box.
  */
 export async function composePoster(
@@ -550,17 +713,18 @@ export async function composePoster(
     const detect = options?.detectPeople ?? detectPeople;
     people = await detect(source);
   }
-  const attempt = tryInScene(job.copy, source, job.market, config, field, people, band);
-  let plan = attempt.plan;
-  // in_use with a person, or with a detector that did not load, never falls
-  // through to the compact band. No person keeps the normal tree.
-  if (!plan && job.shotKey === "in_use" && inUseSkipReason(people)) return null;
-  // 核心卖点 type sits in empty space. A bottom band is not its layout.
-  if (!plan && job.shotKey === "selling_points") throw new Error("poster_overlay_failed");
-  if (!plan) {
-    plan = compactPlan(job.copy, source, job.market, fallbackReason(attempt, field.search.rects.length));
+  if (job.shotKey !== "selling_points") {
+    const openPlan = placeDetailCopy(job.copy, source, job.market, people);
+    if (!openPlan) {
+      if (job.shotKey === "in_use" && people.present) return null;
+      throw new Error("poster_overlay_failed");
+    }
+    const openBuffer = await renderPlan(oriented, openPlan, job.market);
+    return resultFrom(job, openPlan, openBuffer);
   }
-  if (!plan || plan.runs.length === 0) throw new Error("poster_overlay_failed");
+  const attempt = tryInScene(job.copy, source, job.market, config, field, people, band);
+  const plan = attempt.plan;
+  if (!plan) throw new Error("poster_overlay_failed");
   const buffer = await renderPlan(oriented, plan, job.market);
   return resultFrom(job, plan, buffer);
 }

@@ -126,7 +126,7 @@ export function splitSellingTitle(title: string): [string, string] | null {
 export function posterCopyFromSellingLayers(layers: SellingPointLayers): PosterCopy {
   return {
     series: layers.series.trim(),
-    title: `${layers.title1.trim()}${layers.title2.trim()}`,
+    title: `${layers.title1.trim()}\n${layers.title2.trim()}`,
     dek: layers.dek.trim(),
     tags: layers.points.map((point) => ({ en: point.main.trim(), cn: point.sub.trim() })),
   };

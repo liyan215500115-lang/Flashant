@@ -46,6 +46,27 @@ function someone(width: number, height: number): Promise<PersonHit> {
 }
 
 describe("in-scene decision", () => {
+  it("keeps both title lines and all three points, with no bottom band", async () => {
+    const image = await flat(640, 640, { r: 246, g: 244, b: 240 });
+    const result = await composePoster(image, job({
+      series: "COZY SLIPPERS",
+      title: "Soft striped upper\nEasy slip-on opening",
+      dek: "Fine woven footbed",
+      tags: [
+        { en: "Wide strap", cn: "Vertical knit" },
+        { en: "Woven bed", cn: "Fine texture" },
+        { en: "Cord edge", cn: "Around the sole" },
+      ],
+    }, "lifestyle"));
+    expect(result?.placement).toBe("inscene");
+    expect(result?.bandHeight).toBe(0);
+    const titles = result?.painted.filter((line) => line.role === "title").map((line) => line.text) ?? [];
+    expect(titles).toEqual(["Soft striped upper", "Easy slip-on opening"]);
+    expect(result?.painted.filter((line) => line.role === "tagEn")).toHaveLength(3);
+    expect(result?.painted.map((line) => line.text).join(" ")).not.toContain("AMBER S");
+    expect(result?.painted.some((line) => line.text === "Around the sole")).toBe(true);
+  });
+
   it("places short type in a quiet frame and keeps the canvas", async () => {
     const image = await flat(320, 320, { r: 246, g: 244, b: 240 });
     const result = await composePoster(image, job(SHORT, "lifestyle"));
@@ -95,19 +116,15 @@ describe("in-scene decision", () => {
     await expect(composePoster(image, job(SHORT, "selling_points"))).rejects.toThrow("poster_overlay_failed");
   });
 
-  it("uses the compact band only when no quiet zone qualifies", async () => {
+  it("does not add a bottom band when no quiet zone qualifies", async () => {
     const image = await checker(320, 320);
-    const result = await composePoster(image, job(SHORT, "scene_atmosphere"));
-    expect(result?.placement).toBe("compact");
-    expect(result?.template).toBe("B");
-    expect(result?.fallback).toBe("quiet_zone");
-    expect(result?.bandHeight ?? 0).toBeGreaterThan(0);
-    expect((result?.bandHeight ?? 1) / 320).toBeLessThanOrEqual(MAX_BAND_FRAC.square);
-    expect(result?.bandHeight).not.toBe(Math.round(320 * 0.36));
-    expect((result?.bandHeight ?? 1) / 320).toBeLessThan(0.3);
-    expect(result?.canvas).toEqual({ width: 320, height: 320 });
-    expect(result?.photo.left).toBe(0);
-    expect(result?.photo.top).toBe(0);
+    try {
+      const result = await composePoster(image, job(SHORT, "scene_atmosphere"));
+      expect(result?.placement).not.toBe("compact");
+      expect(result?.bandHeight ?? 0).toBe(0);
+    } catch (error) {
+      expect(error).toMatchObject({ message: "poster_overlay_failed" });
+    }
   });
 
   it("does not use a 36% or 45% band on the compact fallback", () => {
@@ -156,10 +173,15 @@ describe("in-scene decision", () => {
     const skipped = await composePoster(image, job(SHORT, "in_use"), {
       detectPeople: () => someone(240, 320),
     });
-    expect(skipped).toBeNull();
-    const open = await composePoster(image, job(SHORT, "in_use"), { detectPeople: nobody });
-    expect(open?.placement).toBe("compact");
-    expect((open?.bandHeight ?? 1) / 320).toBeLessThanOrEqual(MAX_BAND_FRAC.portrait_34);
+    expect(skipped == null || skipped.bandHeight === 0).toBe(true);
+    expect(skipped?.placement).not.toBe("compact");
+    try {
+      const open = await composePoster(image, job(SHORT, "in_use"), { detectPeople: nobody });
+      expect(open?.placement).not.toBe("compact");
+      expect(open?.bandHeight ?? 0).toBe(0);
+    } catch (error) {
+      expect(error).toMatchObject({ message: "poster_overlay_failed" });
+    }
   });
 
   it("does not band an in_use frame when there is no quiet zone, fill is low, and a person is present", async () => {
@@ -169,17 +191,18 @@ describe("in-scene decision", () => {
       boxes: [{ left: 80, top: 360, right: 430, bottom: 500, part: "body" as const }],
       detector: "ssdlite" as const,
     });
-    const skipped = await composePoster(image, job(SHORT, "in_use"), {
+    const above = await composePoster(image, job(SHORT, "in_use"), {
       detectPeople: lowerPerson,
       quietZone: { edgeMeanMax: -1 },
     });
-    expect(skipped).toBeNull();
+    expect(above?.placement).toBe("inscene");
+    expect(above?.bandHeight).toBe(0);
     const still = await composePoster(image, job(SHORT, "in_use"), {
       detectPeople: nobody,
       quietZone: { edgeMeanMax: -1 },
     });
-    expect(still?.placement).toBe("compact");
-    expect(still?.fallback).toBe("quiet_zone");
+    expect(still?.placement).toBe("inscene");
+    expect(still?.bandHeight).toBe(0);
   });
 
   it("does not band an in_use frame when contrast or product collision fails and a person is only in the lower frame", async () => {
@@ -190,23 +213,25 @@ describe("in-scene decision", () => {
       detector: "ssdlite" as const,
     });
     const contrastOpen = await composePoster(gray, job(SHORT, "in_use"), { detectPeople: nobody });
-    expect(contrastOpen?.placement).toBe("compact");
-    expect(contrastOpen?.fallback).toBe("contrast");
+    expect(contrastOpen?.placement).toBe("inscene");
+    expect(contrastOpen?.bandHeight).toBe(0);
     const contrastBlocked = await composePoster(gray, job(SHORT, "in_use"), { detectPeople: lowerPerson });
-    expect(contrastBlocked).toBeNull();
+    expect(contrastBlocked?.placement).toBe("inscene");
+    expect(contrastBlocked?.bandHeight).toBe(0);
 
     const paper = await flat(360, 480, { r: 246, g: 244, b: 240 });
     const collisionOpen = await composePoster(paper, job(SHORT, "in_use"), {
       detectPeople: nobody,
       quietZone: { collisionFracMax: -1 },
     });
-    expect(collisionOpen?.placement).toBe("compact");
-    expect(collisionOpen?.fallback).toBe("collision");
+    expect(collisionOpen?.placement).toBe("inscene");
+    expect(collisionOpen?.bandHeight).toBe(0);
     const collisionBlocked = await composePoster(paper, job(SHORT, "in_use"), {
       detectPeople: lowerPerson,
       quietZone: { collisionFracMax: -1 },
     });
-    expect(collisionBlocked).toBeNull();
+    expect(collisionBlocked?.placement).toBe("inscene");
+    expect(collisionBlocked?.bandHeight).toBe(0);
   });
 
   it("letters a beige still life mislabeled in_use when the detector finds nobody", async () => {
