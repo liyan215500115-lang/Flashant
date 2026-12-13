@@ -21,5 +21,13 @@ Licensed under the SIL Open Font License, Version 1.1.
 See NotoSans-OFL.txt.
 Source: Noto Sans JP and Noto Sans KR (SIL OFL).
 These faces are selected when the merchant chooses Japanese or Korean.
+
+NotoNaskhArabic-Regular.ttf
+NotoNaskhArabic-Bold.ttf
+Copyright Google Inc.
+Licensed under the SIL Open Font License, Version 1.1.
+See NotoSans-OFL.txt.
+Source: https://github.com/googlefonts/noto-fonts hinted Noto Naskh Arabic.
+Selling-point Arabic is drawn with these faces, right to left.
 Chinese and English posters use Noto Sans Latin plus Droid Sans Fallback
 (or Noto Sans CJK SC when those optional files are added).

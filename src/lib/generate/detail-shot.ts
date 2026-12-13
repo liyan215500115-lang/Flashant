@@ -1,5 +1,5 @@
 import { allowSceneStyleLighting } from "@/lib/generate/scene-style";
-import { classifyUsageMode, usageRequiresPerson } from "@/lib/generate/usage-mode";
+import { classifyUsageMode, lifestyleShowsPerson, usageRequiresPerson } from "@/lib/generate/usage-mode";
 
 /**
  * How a pack shot is sent to the model.
@@ -12,8 +12,16 @@ import { classifyUsageMode, usageRequiresPerson } from "@/lib/generate/usage-mod
 export const BEAUTY_PERSON_CLOSEUP_PROMPT =
   "Extreme close-up of the person from the reference image using or wearing the product. Focus on the face/head/hands where the product is being applied or worn. The product itself should be visible in use (on skin, on head, on body) but do NOT show any product packaging, bottles, boxes, or containers. Keep the person visually IDENTICAL to the reference image — same face, same features, same skin tone. Soft diffused lighting, 100mm macro lens f/2.8, very shallow depth of field, editorial quality. CRITICAL: do NOT render any text or labels on the image.";
 
+/** Same close-up role when the attached image is a style setting, not a face to copy. */
+export const BEAUTY_CLOSEUP_ROLE =
+  "Extreme close-up of this product in use. Focus on the face, head, or hands where the product is being applied or worn. The product itself should be visible in use (on skin, on head, on body) but do NOT show any product packaging, bottles, boxes, or containers. This shot stays a close-up of the product in use. Soft diffused lighting, 100mm macro lens f/2.8, very shallow depth of field, editorial quality. CRITICAL: do NOT render any text or labels on the image.";
+
 export const PRODUCT_MACRO_LOCK =
   "Macro photograph of this exact product's material and structure. The product must stay clearly recognizable: same shape, color, hardware, and construction. Do not replace it with a face, skincare smear, cream on skin, or a different object.";
+
+/** The attached image is a style reference, not a person to copy into the close-up. */
+export const DETAIL_STYLE_REFERENCE_ONLY =
+  "Style reference only: use the attached reference for background, tabletop, lighting, and color tone. This frame stays a material close-up of the product. Do not add a person.";
 
 /** Per-shot fidelity. Color, material, and shape stay; usage state may change. */
 export const FIDELITY_EN =
@@ -50,7 +58,7 @@ export const COMPARE_NAMED_DIFFERENCES =
   "Contrast only the colors or functions actually named in the copy. Do not invent an extra colorway, a logo, brand name, garbled lettering, or a lighting effect that is not in the source. Do not change the product's shape or hardware. Even when the copy names a color contrast, do not use the exact same angle on both sides.";
 
 export const SELLING_POINTS_UNCHANGED_PRODUCT =
-  "Photograph this exact product without changing its appearance. If the source image and the copy have no brand and no printed text, do not invent a logo, brand name, wordmark, or garbled lettering. If the product already has lettering, keep that lettering exactly as in the source — do not melt, redraw, misspell, or replace it. Do not add decorative lighting, colored rims, under-glow, or indicator lights that are not in the source. Do not paint callouts, leader lines, feature labels, slogans, captions, style names, or any marketing typography into the frame, around the product or on it. Leave the bottom caption band empty. Selling-point copy is overlaid later by the system. Never render prompt instructions such as \"Product in clean style\" as visible text.";
+  "Photograph this exact product without changing its appearance. If the source image and the copy have no brand and no printed text, do not invent a logo, brand name, wordmark, or garbled lettering. If the product already has lettering, keep that lettering exactly as in the source — do not melt, redraw, misspell, or replace it. Do not add decorative lighting, colored rims, under-glow, or indicator lights that are not in the source. Do not paint callouts, leader lines, feature labels, slogans, captions, style names, or any marketing typography into the frame, around the product or on it. Leave the overlay space empty. Do not paint a bottom bar. Selling-point copy is overlaid later by the system in real type. Never render prompt instructions such as \"Product in clean style\" as visible text.";
 
 export const SINGLE_COLOR_MERCHANDISING =
   "This SKU has only one color. Do not invent other colorways, metal tones, or a color board. Show this exact SKU only, in several merchandising displays: a clean white background, a material and texture close-up, and a flat lay. Lock the shape. Do not stretch, melt, or open the form into a C-shape or crescent.";
@@ -71,13 +79,30 @@ export const NO_UNSEEN_STRUCTURE =
   "Do not depict structural parts that are not visible in the source photo, such as ports, connectors, cables, or a newly invented back mechanism, as if they were confirmed specifications.";
 
 export const LIFESTYLE_DISTINCT_COMPOSITION =
-  "A real usage setting, wider than in-use. Product in a practical place it belongs. Different camera height, background, and placement from in_use and from atmosphere hero.";
+  "A real usage setting, wider than in-use. Product in a practical place it belongs. Different camera height and placement from in_use and from atmosphere hero. Keep the same background, tabletop, lighting, and color tone as the rest of this pack.";
 
 export const ATMOSPHERE_DISTINCT_COMPOSITION =
-  "Spatial mood, not a usage documentary. Lone product hero, generous negative space, camera distinct from in_use and lifestyle.";
+  "Spatial mood, not a usage documentary. Lone product hero, generous negative space, camera distinct from in_use and lifestyle. Keep the same background, tabletop, lighting, and color tone as the rest of this pack.";
 
 export const PORTRAIT_REFERENCE_LOCK =
   "Use the portrait reference for any person in this image: the same person, the same face, the same features, and the same skin tone. Do not substitute a different model.";
+
+/**
+ * Vega's reference list can hold the product, the style photo, and the person
+ * as separate input images. The style photo stays the second image. The person
+ * is the third image, so a style upload does not replace the pack's face.
+ */
+export const SEPARATE_STYLE_AND_PORTRAIT =
+  "Image roles: the first image is the product. The second image is the style reference only: background, tabletop, lighting, and color tone. Do not take the person from the second image. The third image is the portrait reference: keep that same person.";
+
+/** Footwear frames often crop the face. Lock the visible body instead. */
+export const FEET_PORTRAIT_LOCK =
+  "Use the portrait reference for the visible person: the same feet, the same skin tone, and the same pants or cuffs. Do not switch to another person. A face may be out of frame; do not invent a different model.";
+
+/** Missing or true locks the person. Only an explicit false opts out. */
+export function personLockEnabled(lockPerson: boolean | null | undefined): boolean {
+  return lockPerson !== false;
+}
 
 /** Generator marks, and watermarks already printed on the source photo, must not appear in the result. */
 export const NO_SOURCE_WATERMARK =
@@ -156,14 +181,18 @@ export function copyDescribesElectronics(category: string | null | undefined, co
 
 export function applyPackPromptGuards(
   prompt: string,
-  input: { detailKey: string; styleLocked: boolean },
+  input: { detailKey: string; styleLocked: boolean; followSelectedStyle?: boolean },
 ): string {
   const parts = [prompt.trim()];
   if (input.styleLocked && !prompt.includes(PRODUCT_PERSON_FIDELITY)) parts.push(PRODUCT_PERSON_FIDELITY);
-  if (input.detailKey === "multi_angle" && !prompt.includes(MULTI_ANGLE_SINGLE_FRAME)) {
+  if (input.detailKey === "multi_angle" && !prompt.includes("Single frame only")) {
     parts.push(MULTI_ANGLE_SINGLE_FRAME);
   }
-  if (!allowSceneStyleLighting(input.detailKey) && !prompt.includes(NO_SCENE_STYLE_ON_NON_SCENE)) {
+  if (
+    !input.followSelectedStyle
+    && !allowSceneStyleLighting(input.detailKey)
+    && !prompt.includes(NO_SCENE_STYLE_ON_NON_SCENE)
+  ) {
     parts.push(NO_SCENE_STYLE_ON_NON_SCENE);
   }
   if (!prompt.includes(NO_SOURCE_WATERMARK)) parts.push(NO_SOURCE_WATERMARK);
@@ -208,12 +237,27 @@ export function extraPackInstructions(input: {
   } else if (!copyDescribesElectronics(input.category, copy)) {
     lines.push(NO_ELECTRONICS_ON_NONELECTRONIC);
   }
-  if (input.lockPortrait) lines.push(PORTRAIT_REFERENCE_LOCK);
+  if (input.lockPortrait) {
+    const mode = classifyUsageMode({ category: input.category, texts: [copy] });
+    lines.push(mode === "wear_on_feet" ? FEET_PORTRAIT_LOCK : PORTRAIT_REFERENCE_LOCK);
+  }
   return lines;
 }
 
 const PERSON_SIGNAL =
   /person|people|model|face|facial|\bhands?\b|skin|wearing|worn|applying|smear|模特|人物|人脸|面部|手部|皮肤|佩戴|穿着|涂抹|上脸/i;
+
+/** Product plates stay product-only even when the pack has a model. */
+const PRODUCT_STILL_KEYS = new Set([
+  "detail",
+  "multi_angle",
+  "flatlay",
+  "selling_points",
+  "compare",
+  "material",
+  "size",
+  "craft",
+]);
 
 export function referenceContainsPerson(
   parts: Array<string | null | undefined>,
@@ -225,18 +269,17 @@ export function referenceContainsPerson(
 }
 
 /**
- * Shots that can show a person and therefore must receive the pack portrait
- * when style lock is on. Product-only frames stay off this list so a face
- * reference cannot pull them into a different scene.
+ * Shots that can show a person and therefore receive the pack portrait when
+ * person lock is on. Product still lifes stay off this list so a face
+ * reference cannot pull them into a different scene. Atmosphere includes a
+ * person only when the context already asks for one.
  */
 export function shotIncludesPerson(input: {
   detailKey: string;
   category?: string | null;
   contextText?: string | null;
 }): boolean {
-  if (input.detailKey === "detail" || input.detailKey === "multi_angle" || input.detailKey === "flatlay") {
-    return false;
-  }
+  if (PRODUCT_STILL_KEYS.has(input.detailKey)) return false;
   if (input.detailKey === "in_use") {
     const mode = classifyUsageMode({
       category: input.category,
@@ -247,11 +290,15 @@ export function shotIncludesPerson(input: {
   if (input.category === "fashion" && (input.detailKey === "lifestyle" || input.detailKey === "color_variants")) {
     return true;
   }
-  if (
-    input.detailKey === "lifestyle"
-    || input.detailKey === "scene_atmosphere"
-    || input.detailKey === "color_variants"
-  ) {
+  if (input.detailKey === "lifestyle") {
+    const mode = classifyUsageMode({
+      category: input.category,
+      texts: [input.contextText],
+    });
+    if (lifestyleShowsPerson(mode)) return true;
+    return referenceContainsPerson([input.contextText]);
+  }
+  if (input.detailKey === "scene_atmosphere" || input.detailKey === "color_variants") {
     return referenceContainsPerson([input.contextText]);
   }
   return false;
@@ -299,11 +346,13 @@ export function planPackShot(input: {
     category: input.category,
     contextText: input.contextText,
   });
-  const wearOnEars = input.detailKey === "in_use" && classifyUsageMode({
+  const usageMode = classifyUsageMode({
     category: input.category,
     texts: [input.contextText],
-  }) === "wear_on_ears";
-  // A case still is not a face lock. Sending it again makes in-use copy scene_atmosphere.
+  });
+  const wearOnEars = (input.detailKey === "in_use" || input.detailKey === "lifestyle")
+    && usageMode === "wear_on_ears";
+  // A case still is not a face lock. Sending it again makes earbuds shots copy the case.
   const reference = people && portrait
     ? portrait
     : wearOnEars
@@ -327,7 +376,8 @@ export function planPackShot(input: {
     return {
       mode: "product_macro",
       productImageUrl,
-      referenceImageUrl: undefined,
+      // The pack reference is the style image. The portrait anchor stays off this shot.
+      referenceImageUrl: incoming,
       omitCategoryHint: true,
     };
   }

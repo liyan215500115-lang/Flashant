@@ -226,6 +226,47 @@ describe("Tencent Vega provider", () => {
     );
   });
 
+  it("sends the style photo second and the person third when both are attached", async () => {
+    const images = {
+      prompt: "lifestyle",
+      productImageUrl: "https://cdn.example/product.jpg",
+      referenceImageUrl: "https://cdn.example/style.jpg",
+      portraitImageUrl: "https://cdn.example/person.jpg",
+    };
+    expect(vegaReferenceImages(images)).toEqual([
+      "https://cdn.example/product.jpg",
+      "https://cdn.example/style.jpg",
+      "https://cdn.example/person.jpg",
+    ]);
+    const fetchMock = mockFetch(200, { task_id: "task_three" });
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = createTencentVegaProvider({ apiKey: API_KEY, baseUrl: BASE_URL, model: IMAGE_MODEL });
+    await provider.createPrediction(images);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.input[0].content).toEqual([
+      { type: "input_image", image_url: "https://cdn.example/product.jpg" },
+      { type: "input_image", image_url: "https://cdn.example/style.jpg" },
+      { type: "input_image", image_url: "https://cdn.example/person.jpg" },
+    ]);
+  });
+
+  it("keeps the person when the style entry is not a legal image", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(vegaReferenceImages({
+      prompt: "lifestyle",
+      productImageUrl: "https://cdn.example/product.jpg",
+      referenceImageUrl: "blob:http://localhost/style",
+      portraitImageUrl: "https://cdn.example/person.jpg",
+    })).toEqual([
+      "https://cdn.example/product.jpg",
+      "https://cdn.example/person.jpg",
+    ]);
+    const logged = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+    expect(logged).toContain("images[1]");
+    expect(logged).not.toContain("blob:http");
+    warn.mockRestore();
+  });
+
   it("sends only the product image when there is no style reference", () => {
     expect(vegaReferenceImages({
       prompt: "macro",

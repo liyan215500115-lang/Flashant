@@ -7,6 +7,7 @@ import { useT } from "@/components/i18n-provider";
 import {
   applyCategoryChange,
   GENERAL_PACK,
+  PERSON_LOCK_VERSION,
   readPackDraft,
   writePackDraft,
 } from "@/lib/studio-pack-session";
@@ -96,7 +97,14 @@ interface StudioDetailPanelProps {
   productName?: string;
   /** Left-side style key. Sent even when style lock is off. */
   sceneStyle?: string | null;
+  /** Person-lock image. Sent only when 「锁定产品与人物一致」 is on. Not the style upload. */
   referenceImageUrl?: string;
+  /** Uploaded style reference. Image data, sent whether or not the lock is on. */
+  styleReferenceUrl?: string | null;
+  /** 目标语种. Omitted when the customer did not choose a platform. */
+  targetLanguage?: string | null;
+  /** Interface language, used when no target language was chosen. */
+  interfaceLanguage?: string | null;
   referenceHasPerson?: boolean;
   targetPlatform?: string;
   outputSize?: string;
@@ -119,7 +127,7 @@ function hashString(str: string): number {
   return Math.abs(hash);
 }
 
-export function StudioDetailPanel({ projectId, productImageId, basePrompt, productName, sceneStyle, referenceImageUrl, referenceHasPerson, targetPlatform, outputSize = "1024", engineType = "vega", onDetailGenerated, initialResults, initialFailures, initialSummary, onEngineResolved, onPackSettled, onViewShot }: StudioDetailPanelProps) {
+export function StudioDetailPanel({ projectId, productImageId, basePrompt, productName, sceneStyle, referenceImageUrl, styleReferenceUrl, targetLanguage, interfaceLanguage, referenceHasPerson, targetPlatform, outputSize = "1024", engineType = "vega", onDetailGenerated, initialResults, initialFailures, initialSummary, onEngineResolved, onPackSettled, onViewShot }: StudioDetailPanelProps) {
   const { t, locale } = useT();
   const [open, setOpen] = useState(!!initialResults?.length);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(GENERAL_PACK));
@@ -161,6 +169,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
   const [failures, setFailures] = useState<Array<{ key: string; reason: string }>>([]);
   const [batchSummary, setBatchSummary] = useState("");
   const [lightbox, setLightbox] = useState<{ id?: string; url: string; label: string } | null>(null);
+  const [lockPerson, setLockPerson] = useState(true);
   const [lockStyle, setLockStyle] = useState(false);
   const [category, setCategory] = useState("");
 
@@ -205,6 +214,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
         setSelected(new Set(draft.selected.length > 0 ? draft.selected : GENERAL_PACK));
         setCategory(draft.category);
         setLockStyle(draft.lockStyle);
+        setLockPerson(draft.lockPerson);
         setPerTypeDesc(persistedShotNotes(draft.perTypeDesc));
         setOpen(draft.open || !!initialResults?.length);
         if (draft.poster) {
@@ -223,6 +233,8 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
       selected: [...selected],
       category,
       lockStyle,
+      lockPerson,
+      personLockVersion: PERSON_LOCK_VERSION,
       perTypeDesc,
       open,
       poster: {
@@ -235,7 +247,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
         tags: posterTags,
       },
     });
-  }, [projectId, selected, category, lockStyle, perTypeDesc, open, initialResults?.length, posterEnabled, posterLanguage, posterTemplate, posterSeries, posterTitle, posterDek, posterTags]);
+  }, [projectId, selected, category, lockStyle, lockPerson, perTypeDesc, open, initialResults?.length, posterEnabled, posterLanguage, posterTemplate, posterSeries, posterTitle, posterDek, posterTags]);
 
   // Sync initialResults after async load (e.g. when project is fetched from API)
   useEffect(() => {
@@ -353,7 +365,8 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
     const types = [...selected].map(key => ({ key, zh: TYPE_LABELS[key] || key }));
 
     const styleSeed = lockStyle ? Math.abs(hashString(projectId)) % 100000 : undefined;
-    const styleRef = lockStyle ? (referenceImageUrl ?? undefined) : undefined;
+    const identityRef = lockStyle ? (referenceImageUrl ?? undefined) : undefined;
+    const uploadedStyle = styleReferenceUrl?.trim() || undefined;
     const finish = () => {
       if (requestRef.current !== requestId) return;
       packLock.current = false;
@@ -404,11 +417,15 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
             note: perTypeDesc[t.key] || "",
             info: isInfoShot(t.key),
           })),
-          baseStyle: lockStyle ? basePrompt : undefined,
+          baseStyle: lockStyle && basePrompt.trim() ? basePrompt : undefined,
           sceneStyle: sceneStyle?.trim() || undefined,
           title: productName?.trim() || undefined,
-          referenceImageUrl: styleRef,
+          referenceImageUrl: identityRef,
+          styleReferenceUrl: uploadedStyle,
+          targetLanguage: targetLanguage?.trim() || undefined,
+          interfaceLanguage: (interfaceLanguage ?? locale).trim() || undefined,
           referenceHasPerson: lockStyle ? referenceHasPerson === true : false,
+          lockPerson,
           seed: styleSeed,
           targetPlatform: targetPlatform || undefined,
           outputSize,
@@ -755,7 +772,16 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
 
           <div className="mb-2">
             <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={lockStyle} onChange={(e) => setLockStyle(e.target.checked)} className="w-3.5 h-3.5 rounded accent-brand-600" />
+              <input
+                type="checkbox"
+                checked={lockPerson}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setLockPerson(next);
+                  setLockStyle(next);
+                }}
+                className="w-3.5 h-3.5 rounded accent-brand-600"
+              />
               <span className="text-[11px] text-zinc-500">{lockCopy.label}</span>
             </label>
             <p className="mt-0.5 pl-5 text-[10px] leading-relaxed text-zinc-400" data-testid="pack-lock-help">{lockCopy.help}</p>

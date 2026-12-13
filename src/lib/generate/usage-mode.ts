@@ -157,6 +157,47 @@ export const USAGE_GENERIC_INTERACT_EN =
 export const USAGE_GENERIC_INTERACT_ZH =
   "用法（必选）：一位真人按常理与产品互动。可从外形温和推断用法；除非商品明显是耳机或服装，否则不得默认戴耳或穿戴服装。必须有人。";
 
+/** Wider than in-use. Same wearer, different place. Not a charging-case still life. */
+export const LIFESTYLE_WEAR_ON_EARS_EN =
+  "Usage scene (required): a real person wears these earbuds or headphones on their ears in a wider everyday place that is not the in-use close-up and not the atmosphere hero — for example a street, or a quiet cafe. Show them enjoying the sound in the earbuds. Do not deliver a charging-case still life, and do not copy the in-use frame. Person required.";
+
+/** Feet-only frames still have to be one wearer. */
+export const LIFESTYLE_WEAR_ON_FEET_EN =
+  "Usage scene (required): the footwear is worn on a real person's feet in a wider setting than the in-use shot. Show the same feet, the same skin tone, and the same pants or cuffs. Do not switch to another person, and do not show empty shoes alone. Person (at least feet and lower legs) required. Framing stays wider and different from in-use and from the atmosphere hero.";
+
+export const LIFESTYLE_WEAR_ON_BODY_EN =
+  "Usage scene (required): the garment is worn by a real person in a wider setting than the in-use shot. Keep the same person. Do not show the garment folded or on a hanger as the only subject. Framing stays different from in-use and from the atmosphere hero.";
+
+export const LIFESTYLE_WEAR_ACCESSORY_EN =
+  "Usage scene (required): the accessory is worn or carried by a real person in a wider setting than the in-use shot. Keep the same person. Do not show an unworn tabletop still life as the only subject. Framing stays different from in-use and from the atmosphere hero.";
+
+const LIFESTYLE_PERSON_MODES = new Set<UsageMode>([
+  "wear_on_ears",
+  "wear_on_feet",
+  "wear_on_body",
+  "wear_accessory",
+]);
+
+/** Display/use scenes for worn products show a person. Atmosphere and still lifes do not. */
+export function lifestyleShowsPerson(mode: UsageMode): boolean {
+  return LIFESTYLE_PERSON_MODES.has(mode);
+}
+
+export function lifestyleUsageInsert(mode: UsageMode): string {
+  switch (mode) {
+    case "wear_on_ears":
+      return LIFESTYLE_WEAR_ON_EARS_EN;
+    case "wear_on_feet":
+      return LIFESTYLE_WEAR_ON_FEET_EN;
+    case "wear_on_body":
+      return LIFESTYLE_WEAR_ON_BODY_EN;
+    case "wear_accessory":
+      return LIFESTYLE_WEAR_ACCESSORY_EN;
+    default:
+      return "";
+  }
+}
+
 export function usageInsertFragments(): string[] {
   return [
     USAGE_APPLY_ON_SKIN_EN,
@@ -185,6 +226,10 @@ export function usageInsertFragments(): string[] {
     USAGE_HOLD_OR_PLACE_ZH,
     USAGE_GENERIC_INTERACT_EN,
     USAGE_GENERIC_INTERACT_ZH,
+    LIFESTYLE_WEAR_ON_EARS_EN,
+    LIFESTYLE_WEAR_ON_FEET_EN,
+    LIFESTYLE_WEAR_ON_BODY_EN,
+    LIFESTYLE_WEAR_ACCESSORY_EN,
   ];
 }
 

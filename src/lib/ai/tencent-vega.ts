@@ -171,7 +171,7 @@ function toOutputs(
   }));
 }
 
-function noteDroppedVegaImage(slot: "images[0]" | "images[1]", value: string): void {
+function noteDroppedVegaImage(slot: "images[0]" | "images[1]" | "images[2]", value: string): void {
   console.warn(JSON.stringify({
     event: "vega_image_dropped",
     slot,
@@ -181,9 +181,12 @@ function noteDroppedVegaImage(slot: "images[0]" | "images[1]", value: string): v
 }
 
 /**
- * Reference images for TokenHub: the original product first, then the
- * style-lock image. Vega has one reference list, so both travel as
- * `input[].content[]` entries of type `input_image`.
+ * Reference images for TokenHub. Vega has one reference list, so every
+ * image travels as an `input[].content[]` entry of type `input_image`.
+ * Order: the product, then the style or other reference, then the person
+ * when the second image is already the style photo. The list accepts more
+ * than two images (the current guide allows up to 10; Lite's older cap is 3).
+ * Product + style + person stays inside that cap.
  * An entry that is not http(s) or base64 is left out. The same asset is
  * not sent twice when only the signature or the host spelling differs.
  */
@@ -191,15 +194,27 @@ export function vegaReferenceImages(input: ImageGenerationInput): string[] {
   const images: string[] = [];
   const product = input.productImageUrl?.trim() ?? "";
   const reference = input.referenceImageUrl?.trim() ?? "";
+  const portrait = input.portraitImageUrl?.trim() ?? "";
   if (product && isVegaImageEntry(product)) images.push(product);
   else if (product) noteDroppedVegaImage("images[0]", product);
-  if (!reference || images.length === 0) return images;
-  if (sameVegaAsset(reference, product)) return images;
-  if (!isVegaImageEntry(reference)) {
-    noteDroppedVegaImage("images[1]", reference);
-    return images;
+  if (images.length === 0) return images;
+
+  const pushLater = (value: string, slot: "images[1]" | "images[2]"): boolean => {
+    if (!value) return false;
+    if (images.some((existing) => sameVegaAsset(value, existing))) return false;
+    if (!isVegaImageEntry(value)) {
+      noteDroppedVegaImage(slot, value);
+      return false;
+    }
+    images.push(value);
+    return true;
+  };
+
+  const sentReference = pushLater(reference, "images[1]");
+  if (portrait) {
+    // Keep the person even when the style entry was dropped.
+    pushLater(portrait, sentReference ? "images[2]" : "images[1]");
   }
-  images.push(reference);
   return images;
 }
 

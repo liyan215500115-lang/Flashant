@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import picomatch from "next/dist/compiled/picomatch";
 import nextConfig from "../../next.config";
 import { FONT_TRACE_INCLUDES } from "@/lib/font-trace-includes";
+import { FACE_FILES } from "@/lib/generate/selling-point-font";
 import { POSTER_FONT_FACES } from "@/lib/poster/fonts";
 
 function resolvedConfig(): { outputFileTracingIncludes?: Record<string, readonly string[]> } {
@@ -29,6 +30,9 @@ describe("font file tracing", () => {
       "./assets/fonts/DroidSansFallbackFull.ttf",
     ]));
     expect(reoverlay.join("\n")).not.toContain("NotoSansCJKsc");
+    for (const face of FACE_FILES) {
+      expect(generate, face.file).toContain(`./assets/fonts/${face.file}`);
+    }
 
     const match = (pattern: string, route: string) => picomatch(pattern, { dot: true, contains: true })(route);
     expect(match("/api/generate", "/api/generate")).toBe(true);

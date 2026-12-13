@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCategoryChange, readPackDraft, studioPackBasePrompt, writePackDraft } from "@/lib/studio-pack-session";
+import { applyCategoryChange, packStorageKey, PERSON_LOCK_VERSION, readPackDraft, studioPackBasePrompt, writePackDraft } from "@/lib/studio-pack-session";
 
 describe("studio pack selection", () => {
   it("changing category keeps selling points and the left-side style", () => {
@@ -37,9 +37,56 @@ describe("studio pack selection", () => {
       selected: ["detail", "flatlay"],
       category: "fashion",
       lockStyle: true,
+      lockPerson: true,
       open: true,
     });
     expect(readPackDraft("other", memory)).toBeNull();
+
+    memory.setItem(packStorageKey("proj_default"), JSON.stringify({
+      selected: ["detail"],
+      category: "",
+      perTypeDesc: {},
+      open: true,
+    }));
+    expect(readPackDraft("proj_default", memory)).toMatchObject({
+      lockStyle: false,
+      lockPerson: true,
+    });
+  });
+
+  it("treats an old unchecked lockStyle as the previous default and keeps an explicit opt-out off", () => {
+    const storage = new Map<string, string>();
+    const memory = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, value); },
+    } as Storage;
+    memory.setItem(packStorageKey("proj_old"), JSON.stringify({
+      selected: ["lifestyle", "detail"],
+      category: "electronics",
+      lockStyle: false,
+      perTypeDesc: {},
+      open: true,
+    }));
+    expect(readPackDraft("proj_old", memory)).toMatchObject({
+      lockStyle: false,
+      lockPerson: true,
+    });
+    expect(readPackDraft("proj_old", memory)?.personLockVersion).toBeUndefined();
+
+    writePackDraft("proj_opt_out", {
+      selected: ["lifestyle"],
+      category: "electronics",
+      lockStyle: false,
+      lockPerson: false,
+      personLockVersion: PERSON_LOCK_VERSION,
+      perTypeDesc: {},
+      open: true,
+    }, memory);
+    expect(readPackDraft("proj_opt_out", memory)).toMatchObject({
+      lockStyle: false,
+      lockPerson: false,
+      personLockVersion: PERSON_LOCK_VERSION,
+    });
   });
 
   it("leaves an empty studio prompt empty instead of filling Product in clean style", () => {
