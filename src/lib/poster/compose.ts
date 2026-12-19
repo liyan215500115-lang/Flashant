@@ -650,7 +650,8 @@ function placeDetailCopy(
   const wantsTitle = Boolean(copy.title || copy.dek);
   const wantsPoints = copy.tags.some((tag) => tag.en || tag.cn);
 
-  const placeBlock = (block: PosterCopy, prefer: "top" | "bottom", avoid: Rect | null) => {
+  const stackGap = Math.max(12, Math.round(px(16, shortSide)));
+  const placeBlock = (block: PosterCopy, prefer: "top" | "bottom", avoid: Rect | null, keepAbove: Rect | null = null) => {
     const ordered = [...rects].sort((a, b) => prefer === "bottom" ? (b.y + b.h) - (a.y + a.h) : a.y - b.y);
     for (const rect of ordered) {
       if (personFills && !(rect.edgeMean + 1.5 < frameEdge * 0.85)) continue;
@@ -688,6 +689,7 @@ function placeDetailCopy(
         }
         if (!bounds) continue;
         if (avoid && (overlapFraction(bounds, avoid) > 0.02 || overlapFraction(avoid, bounds) > 0.02)) continue;
+        if (keepAbove && bounds.bottom + stackGap > keepAbove.top) continue;
         if (faces.some((face) => overlapFraction(bounds, face) > 0.12)) continue;
         if (contrastsPass(placed, source, language, null)) {
           return { runs: placed, bounds, scrim: null as Scrim | null, fallback: null as Plan["fallback"] };
@@ -702,10 +704,15 @@ function placeDetailCopy(
     return null;
   };
 
-  const titlePlace = wantsTitle ? placeBlock(titleCopy, "top", null) : null;
-  if (wantsTitle && !titlePlace) return null;
-  const pointPlace = wantsPoints ? placeBlock(pointCopy, "bottom", titlePlace?.bounds ?? null) : null;
+  // Points stay on the bottom row. The title stack sits above them, including
+  // when a face forces that stack down from the top of an in-use frame.
+  const pointPlace = wantsPoints ? placeBlock(pointCopy, "bottom", null) : null;
   if (wantsPoints && !pointPlace) return null;
+  const titlePlace = wantsTitle
+    ? placeBlock(titleCopy, "top", pointPlace?.bounds ?? null, pointPlace?.bounds ?? null)
+    : null;
+  if (wantsTitle && !titlePlace) return null;
+  if (titlePlace && pointPlace && titlePlace.bounds.bottom + stackGap > pointPlace.bounds.top) return null;
   const runs = [...(titlePlace?.runs ?? []), ...(pointPlace?.runs ?? [])];
   if (runs.length === 0) return null;
   const scrims = [titlePlace?.scrim, pointPlace?.scrim].filter((item): item is Scrim => Boolean(item));

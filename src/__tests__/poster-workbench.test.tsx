@@ -77,6 +77,8 @@ describe("poster workbench fields", () => {
     const title = input("poster-title");
     expect(title.value).toBe("");
     expect(container?.querySelector("[data-testid='poster-series']")).toBeNull();
+    expect(container?.querySelector("[data-testid='poster-template']")).toBeNull();
+    expect([...(container?.querySelectorAll("button") ?? [])].some((item) => item.textContent === "留白")).toBe(false);
     expect(container?.textContent).toContain("详情图加文字");
     expect(container?.textContent).not.toContain("海报");
     expect(container?.textContent).not.toContain("系列名");

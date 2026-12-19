@@ -153,6 +153,35 @@ describe("in-scene decision", () => {
     expect(square?.originY).toBe(1024 - (square?.band ?? 0));
   });
 
+  it("keeps the title stack above the bottom points when a face pushes type down", async () => {
+    const image = await checker(640, 640);
+    const open = await flat(640, 220, { r: 236, g: 226, b: 210 });
+    const framed = await sharp(image).composite([{ input: open, left: 0, top: 420 }]).png().toBuffer();
+    const result = await composePoster(framed, job({
+      series: "",
+      title: "金色细圈耳饰\n光面弧线清楚",
+      dek: "贴耳佩戴，轮廓干净",
+      tags: [
+        { en: "金色圈面", cn: "光面反光" },
+        { en: "细圈轮廓", cn: "弧线清楚" },
+        { en: "轻巧耳饰", cn: "贴耳佩戴" },
+      ],
+    }, "in_use"), {
+      detectPeople: () => Promise.resolve({
+        present: true,
+        boxes: [{ left: 20, top: 16, right: 580, bottom: 546, part: "body" }],
+        detector: "ssdlite",
+      }),
+    });
+    expect(result?.placement).toBe("inscene");
+    expect(result?.bandHeight).toBe(0);
+    expect(result?.stack.titleTop ?? 0).toBeGreaterThan(400);
+    expect(result?.stack.titleTop ?? 0).toBeLessThan(result?.stack.dekTop ?? 0);
+    expect(result?.stack.dekTop ?? 0).toBeLessThan(result?.stack.tagTop ?? 0);
+    expect(result?.painted.filter((line) => line.role === "title")).toHaveLength(2);
+    expect(result?.painted.filter((line) => line.role === "tagEn")).toHaveLength(3);
+  });
+
   it("letters above a person when the quiet zone does not meet them", async () => {
     const image = await flat(320, 480, { r: 246, g: 244, b: 240 });
     const result = await composePoster(image, job(SHORT, "in_use"), {
