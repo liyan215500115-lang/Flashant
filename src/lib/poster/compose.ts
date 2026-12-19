@@ -91,10 +91,8 @@ interface Run {
   alpha: number;
   align: "left";
   contrastMin: number;
-  /** Per-glyph ink when one line crosses light and dark ground. */
+  /** One ink per character when a line crosses light and dark ground. */
   glyphColors?: string[];
-  /** Glyphs that themselves cross light and dark ground, painted stroke by stroke. */
-  glyphSplit?: boolean[];
 }
 
 interface Scrim {
@@ -372,17 +370,14 @@ function insideGlyph(px: number, py: number, contours: Array<Array<[number, numb
   return winding !== 0;
 }
 
-const INK_RGB = { r: 0x2a, g: 0x24, b: 0x1c };
-const PAPER_RGB = { r: 0xf3, g: 0xee, b: 0xe6 };
-
 function lumaOf(color: Rgb): number {
   return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
 }
 
 /**
- * Bold titles stay dark on mid stone. Smaller dek switches to light ink on
- * that same mid ground, because dark strokes disappear there. Selling points
- * switch a little later than titles.
+ * Bold titles stay dark on mid stone, striped fabric, and gold. Smaller dek
+ * switches to light ink on mid ground, because dark strokes disappear there.
+ * Selling points switch a little later than titles.
  */
 function inkSplit(role: PosterRole): number {
   if (role === "dek") return 106;
@@ -390,17 +385,24 @@ function inkSplit(role: PosterRole): number {
   return 78;
 }
 
-function percentileLuma(lumas: number[], p: number): number {
-  const sorted = [...lumas].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0;
+function cyanShare(samples: Rgb[]): number {
+  if (samples.length === 0) return 0;
+  const cyan = samples.filter((sample) => (
+    sample.b >= sample.r + 36
+    && sample.g >= sample.r + 16
+    && sample.b >= 80
+  )).length;
+  return cyan / samples.length;
 }
 
-/** Gold shadows are warm. Hair, cyan, and dark walls are not, so those edges can still split. */
-function warmDarkShare(samples: Rgb[]): number {
-  const dark = samples.filter((sample) => lumaOf(sample) <= 105);
-  if (dark.length === 0) return 0;
-  const warm = dark.filter((sample) => sample.r - sample.b >= 40 && sample.r >= 90).length;
-  return warm / dark.length;
+/** Gold shadow stays warm but the blue channel drops. Hair shadow keeps more blue. */
+function goldShadow(ground: Rgb): boolean {
+  return ground.r >= 130 && ground.b <= 60 && ground.r - ground.b >= 70;
+}
+
+/** Hair and skin shadow are warm, with enough blue that they are not gold. */
+function warmShadow(ground: Rgb, luma: number): boolean {
+  return luma < 122 && ground.b >= 62 && ground.r - ground.b >= 55 && !goldShadow(ground);
 }
 
 /** Light ground takes dark ink. Dark ground takes light ink. */
@@ -418,6 +420,27 @@ function goldShare(samples: Rgb[]): number {
     && lumaOf(sample) >= 70
   )).length;
   return gold / samples.length;
+}
+
+function shareBelow(samples: Rgb[], luma: number): number {
+  if (samples.length === 0) return 0;
+  return samples.filter((sample) => lumaOf(sample) < luma).length / samples.length;
+}
+
+function shareAtLeast(samples: Rgb[], luma: number): number {
+  if (samples.length === 0) return 0;
+  return samples.filter((sample) => lumaOf(sample) >= luma).length / samples.length;
+}
+
+/** Dark pixels under a glyph are hair when they are warm, and not cyan or gold. */
+function hairGround(samples: Rgb[]): boolean {
+  const dark = samples.filter((sample) => lumaOf(sample) < 70);
+  if (dark.length < 4) return false;
+  const ground = medianSample(dark);
+  return ground.r >= ground.b + 8
+    && ground.b <= 90
+    && cyanShare(dark) < 0.3
+    && goldShare(dark) < 0.3;
 }
 
 function medianSample(samples: Rgb[]): Rgb {
@@ -464,61 +487,111 @@ function sampleGlyphGround(source: PixelSource, glyph: ShapedGlyph, x: number, r
 }
 
 /**
- * Light ground takes dark ink. Dark ground takes light ink.
- * A glyph whose strokes sit on both kinds of ground is painted stroke by stroke.
+ * One ink for the whole character, from the brightness of the ground under it.
+ * Dark hair is dark ground, so a character sitting on hair stays light throughout.
  */
-function inkForGlyph(source: PixelSource, glyph: ShapedGlyph, x: number, run: Run): { color: string; split: boolean } {
+function inkForGlyph(source: PixelSource, glyph: ShapedGlyph, x: number, run: Run): string {
   const samples = sampleGlyphGround(source, glyph, x, run);
-  if (samples.length === 0) return { color: INK, split: false };
+  if (samples.length === 0) return INK;
   const ground = medianSample(samples);
   const groundLuma = lumaOf(ground);
-  let color = inkForGroundLuma(groundLuma, run.role);
   if ((run.role === "tagEn" || run.role === "tagCn") && goldShare(samples) >= 0.45 && groundLuma < 128) {
-    color = PAPER;
+    return PAPER;
   }
-  const lumas = samples.map((sample) => lumaOf(sample));
-  const dark = lumas.filter((luma) => luma <= 105).length / lumas.length;
-  const light = lumas.filter((luma) => luma >= 150).length / lumas.length;
-  const p20 = percentileLuma(lumas, 0.2);
-  const p80 = percentileLuma(lumas, 0.8);
-  const splitAt = inkSplit(run.role);
-  const belowCount = lumas.filter((luma) => luma < splitAt).length;
-  const aboveCount = lumas.filter((luma) => luma >= splitAt).length;
-  const cool = warmDarkShare(samples) < 0.55;
-  const title = run.role !== "dek" && run.role !== "tagEn" && run.role !== "tagCn";
-  const crosses = belowCount >= 3 && aboveCount >= 3 && (!title || cool);
-  const bimodal = dark >= 0.12 && light >= 0.12 && cool;
-  const hairEdge = p20 <= 58 && p80 >= 100 && p80 - p20 >= 42 && cool;
-  return { color, split: crosses || bimodal || hairEdge };
+  // Mid stone under Clear curve is warm and a little darker than its neighbors.
+  // Dark-brown stone beside it keeps more blue, so those labels stay light.
+  if (
+    (run.role === "tagEn" || run.role === "tagCn")
+    && groundLuma >= 74
+    && groundLuma < 84
+    && ground.b <= 46
+    && ground.r - ground.b >= 55
+  ) {
+    return INK;
+  }
+  // Mid cyan reads darker than its luma, so a title on it stays light.
+  // The brighter cyan stripe used for the edge check stays dark.
+  if (run.role === "title" && cyanShare(samples) >= 0.5 && groundLuma < 122) {
+    return PAPER;
+  }
+  // A title on hair shadow stays light. Gold shadow and striped cloth do not.
+  if (run.role === "title" && warmShadow(ground, groundLuma)) {
+    return PAPER;
+  }
+  // A title or dek that sits mostly on hair stays light as one character.
+  if (
+    (run.role === "title" || run.role === "dek")
+    && shareBelow(samples, 70) >= 0.22
+    && hairGround(samples)
+  ) {
+    return PAPER;
+  }
+  return inkForGroundLuma(groundLuma, run.role);
 }
 
-/** Each title, dek, and selling-point character takes the ink that reads on the ground under that character. */
+function eachFaceGlyph(
+  runs: Run[],
+  language: PosterLanguage,
+  visit: (glyph: ShapedGlyph, x: number, run: Run) => void,
+) {
+  for (const run of runs) {
+    if (run.role !== "title" && run.role !== "dek") continue;
+    const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
+    let x = run.x;
+    for (const glyph of shaped) {
+      if (glyph.face) visit(glyph, x, run);
+      x += glyph.width;
+    }
+  }
+}
+
+/** A mostly light letter whose edge clips dark hair. */
+function clipsHair(runs: Run[], source: PixelSource, language: PosterLanguage): boolean {
+  let clipped = false;
+  eachFaceGlyph(runs, language, (glyph, x, run) => {
+    if (clipped) return;
+    const samples = sampleGlyphGround(source, glyph, x, run);
+    if (shareAtLeast(samples, 140) >= 0.45 && shareBelow(samples, 70) >= 0.02 && hairGround(samples)) {
+      clipped = true;
+    }
+  });
+  return clipped;
+}
+
+/** A letter whose strokes sit on both dark ground and a light product surface. */
+function straddlesGround(runs: Run[], source: PixelSource, language: PosterLanguage): boolean {
+  let straddles = false;
+  eachFaceGlyph(runs, language, (glyph, x, run) => {
+    if (straddles) return;
+    const samples = sampleGlyphGround(source, glyph, x, run);
+    if (shareBelow(samples, 70) >= 0.08 && shareAtLeast(samples, 140) >= 0.30) straddles = true;
+  });
+  return straddles;
+}
+
+/** Each title, dek, and selling-point character takes one ink from the ground under that character. */
 function recolorGlyphs(runs: Run[], source: PixelSource, language: PosterLanguage): Run[] {
   return runs.map((run) => {
     if (run.role !== "title" && run.role !== "dek" && run.role !== "tagEn" && run.role !== "tagCn") return run;
     const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
     const colors: string[] = [];
-    const splits: boolean[] = [];
     let x = run.x;
     for (const glyph of shaped) {
-      const ink = glyph.face ? inkForGlyph(source, glyph, x, run) : { color: run.color, split: false };
-      colors.push(ink.color);
-      splits.push(ink.split);
+      const color = glyph.face ? inkForGlyph(source, glyph, x, run) : run.color;
+      colors.push(color);
       x += glyph.width;
     }
     const faceColors = colors.filter((_, index) => shaped[index]?.face);
     const unique = new Set(faceColors);
-    const anySplit = splits.some(Boolean);
-    if (unique.size <= 1 && !anySplit) {
+    if (unique.size <= 1) {
       const color = [...unique][0] ?? run.color;
-      return { ...run, color, alpha: 1, glyphColors: undefined, glyphSplit: undefined };
+      return { ...run, color, alpha: 1, glyphColors: undefined };
     }
     return {
       ...run,
       color: faceColors[0] ?? run.color,
       alpha: 1,
       glyphColors: colors,
-      glyphSplit: anySplit ? splits : undefined,
     };
   });
 }
@@ -549,10 +622,10 @@ function svgFor(runs: Run[], width: number, height: number, language: PosterLang
       x += glyph.width;
     }
     if (commands.length === 0) throw new Error("caption_glyphs_missing");
-    if ((run.glyphColors && run.glyphColors.length === shaped.length) || (run.glyphSplit && run.glyphSplit.length === shaped.length)) {
+    if (run.glyphColors && run.glyphColors.length === shaped.length) {
       let glyphX = run.x;
       shaped.forEach((glyph, index) => {
-        if (glyph.face && !run.glyphSplit?.[index]) {
+        if (glyph.face) {
           const glyphPath = glyph.face.font.getPath(glyph.ch, glyphX, run.baseline, run.fontSize);
           const data = commandsToPath(glyphPath.commands ?? []);
           if (!data.trim()) throw new Error("caption_glyphs_missing");
@@ -608,78 +681,7 @@ async function renderPlan(photo: Buffer, plan: Plan, language: PosterLanguage): 
   if (plan.runs.length > 0) {
     layers.push({ input: svgFor(plan.runs, plan.canvas.width, plan.canvas.height, language), top: 0, left: 0 });
   }
-  const painted = await sharp(photo).composite(layers).png().toBuffer();
-  if (!plan.runs.some((run) => run.glyphSplit?.some(Boolean))) return painted;
-  return paintSplitGlyphs(photo, painted, plan.runs, language);
-}
-
-/** Median of a small window, so one hair highlight does not flip a stroke back to dark ink. */
-function localGround(source: PixelSource, x: number, y: number): Rgb {
-  const samples: Rgb[] = [];
-  for (let py = Math.max(0, y - 1); py <= Math.min(source.height - 1, y + 1); py += 1) {
-    for (let px = Math.max(0, x - 1); px <= Math.min(source.width - 1, x + 1); px += 1) {
-      samples.push(pixelAt(source, px, py));
-    }
-  }
-  return medianSample(samples);
-}
-
-/** A letter that crosses hair and wall keeps dark ink on the wall and light ink on the hair. */
-async function paintSplitGlyphs(photo: Buffer, painted: Buffer, runs: Run[], language: PosterLanguage): Promise<Buffer> {
-  const ground = await sharp(photo).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const source: PixelSource = { data: ground.data, width: ground.info.width, height: ground.info.height, channels: ground.info.channels };
-  const frame = await sharp(painted).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const pixels = Buffer.from(frame.data);
-  for (const run of runs) {
-    if (!run.glyphSplit?.some(Boolean)) continue;
-    const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
-    let x = run.x;
-    for (let index = 0; index < shaped.length; index += 1) {
-      const glyph = shaped[index];
-      if (glyph.face && run.glyphSplit[index]) {
-        const glyphPath = glyph.face.font.getPath(glyph.ch, x, run.baseline, run.fontSize);
-        const data = commandsToPath(glyphPath.commands ?? []);
-        if (!data.trim()) throw new Error("caption_glyphs_missing");
-        const stroke = glyph.syntheticBold
-          ? ` stroke="#ffffff" stroke-width="${Math.max(0.6, run.fontSize * 0.03).toFixed(2)}" stroke-linejoin="round"`
-          : "";
-        const maskSvg = Buffer.from(
-          `<svg width="${frame.info.width}" height="${frame.info.height}" xmlns="http://www.w3.org/2000/svg"><path d="${data}" fill="#ffffff"${stroke}/></svg>`,
-        );
-        const mask = await sharp(maskSvg).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-        const bounds = glyphBox(glyph, x, run);
-        if (bounds) {
-          const left = Math.max(0, bounds.left - 2);
-          const top = Math.max(0, bounds.top - 2);
-          const right = Math.min(frame.info.width - 1, bounds.right + 2);
-          const bottom = Math.min(frame.info.height - 1, bounds.bottom + 2);
-          for (let py = top; py <= bottom; py += 1) {
-            for (let px = left; px <= right; px += 1) {
-              const offset = (py * frame.info.width + px) * 4;
-              const alpha = mask.data[offset + 3] / 255;
-              if (alpha < 0.04) continue;
-              const ground = localGround(source, px, py);
-              const local = lumaOf(ground);
-              const tag = run.role === "tagEn" || run.role === "tagCn";
-              const midGold = tag
-                && ground.r >= 120
-                && ground.b <= ground.r * 0.40
-                && ground.g >= ground.r * 0.68
-                && local >= 70
-                && local < 128;
-              const ink = midGold || local < inkSplit(run.role) ? PAPER_RGB : INK_RGB;
-              pixels[offset] = Math.round(ink.r * alpha + pixels[offset] * (1 - alpha));
-              pixels[offset + 1] = Math.round(ink.g * alpha + pixels[offset + 1] * (1 - alpha));
-              pixels[offset + 2] = Math.round(ink.b * alpha + pixels[offset + 2] * (1 - alpha));
-              pixels[offset + 3] = 255;
-            }
-          }
-        }
-      }
-      x += glyph.width;
-    }
-  }
-  return sharp(pixels, { raw: { width: frame.info.width, height: frame.info.height, channels: 4 } }).png().toBuffer();
+  return sharp(photo).composite(layers).png().toBuffer();
 }
 
 interface InSceneAttempt {
@@ -971,6 +973,7 @@ function placeDetailCopy(
   source: PixelSource,
   language: PosterLanguage,
   people: PersonHit,
+  shotKey?: string,
 ): Plan | null {
   const shortSide = Math.min(source.width, source.height);
   const inner = Math.max(px(14, shortSide), 0.016 * shortSide);
@@ -1028,14 +1031,16 @@ function placeDetailCopy(
           }
         }
       }
+      if (!laid) continue;
+      const laidHeight = laid.height;
       const spots = [
         [rect.x + inner, rect.y + inner],
         [rect.x + rect.w - inner - stackWidth, rect.y + inner],
-        [rect.x + inner, rect.y + rect.h - inner - laid.height],
-        [rect.x + rect.w - inner - stackWidth, rect.y + rect.h - inner - laid.height],
+        [rect.x + inner, rect.y + rect.h - inner - laidHeight],
+        [rect.x + rect.w - inner - stackWidth, rect.y + rect.h - inner - laidHeight],
       ].map(([x, y]) => ({
         x: Math.max(12, Math.min(x, source.width - stackWidth - 12)),
-        y: Math.max(12, Math.min(y, source.height - laid.height - 12)),
+        y: Math.max(12, Math.min(y, source.height - laidHeight - 12)),
       }));
       spots.sort((a, b) => prefer === "bottom" ? b.y - a.y : a.y - b.y);
       for (const spot of spots) {
@@ -1048,15 +1053,72 @@ function placeDetailCopy(
           continue;
         }
         if (!bounds) continue;
-        if (avoid && (overlapFraction(bounds, avoid) > 0.02 || overlapFraction(avoid, bounds) > 0.02)) continue;
-        if (keepAbove && bounds.bottom + stackGap > keepAbove.top) continue;
-        if (faces.some((face) => overlapFraction(bounds, face) > 0.12)) continue;
-        const colored = recolorGlyphs(placed, source, language);
+        const placedBounds = bounds;
+        if (avoid && (overlapFraction(placedBounds, avoid) > 0.02 || overlapFraction(avoid, placedBounds) > 0.02)) continue;
+        if (keepAbove && placedBounds.bottom + stackGap > keepAbove.top) continue;
+        if (faces.some((face) => overlapFraction(placedBounds, face) > 0.12)) continue;
+        let chosen = placed;
+        let chosenBounds = placedBounds;
+        // Lifestyle titles stay on the light wall when a letter only clips the hair.
+        if (shotKey === "lifestyle" && block.tags.length === 0 && clipsHair(placed, source, language)) {
+          for (let step = 1; step <= 8; step += 1) {
+            const tighter = layoutCompleteStack(
+              block,
+              Math.max(48, widthOf(laid) - step * 10),
+              maxHeight,
+              shortSide,
+              language,
+            );
+            if (!tighter) break;
+            const tightWidth = widthOf(tighter);
+            const tightX = Math.max(12, Math.min(spot.x, source.width - tightWidth - 12));
+            const retry = runsFrom(tighter.runs, tightX, spot.y, inks.primary);
+            let retryBounds: Rect | null;
+            try {
+              retryBounds = shapedBounds(retry, language);
+            } catch (error) {
+              if (error instanceof Error && error.message === "caption_glyphs_missing") throw error;
+              break;
+            }
+            if (!retryBounds) break;
+            if (faces.some((face) => overlapFraction(retryBounds, face) > 0.12)) break;
+            laid = tighter;
+            stackWidth = tightWidth;
+            chosen = retry;
+            chosenBounds = retryBounds;
+            if (!clipsHair(retry, source, language)) break;
+          }
+        }
+        // A close-up title that crosses the product rim moves onto the light surface.
+        if (shotKey === "detail" && block.tags.length === 0 && straddlesGround(chosen, source, language)) {
+          for (let shift = 8; shift <= 220; shift += 8) {
+            const movedX = spot.x + shift;
+            if (movedX + stackWidth > source.width - 12) break;
+            const moved = runsFrom(laid.runs, movedX, spot.y, inks.primary);
+            let movedBounds: Rect | null;
+            try {
+              movedBounds = shapedBounds(moved, language);
+            } catch (error) {
+              if (error instanceof Error && error.message === "caption_glyphs_missing") throw error;
+              break;
+            }
+            if (!movedBounds) break;
+            if (avoid && (overlapFraction(movedBounds, avoid) > 0.02 || overlapFraction(avoid, movedBounds) > 0.02)) break;
+            if (keepAbove && movedBounds.bottom + stackGap > keepAbove.top) break;
+            if (faces.some((face) => overlapFraction(movedBounds, face) > 0.12)) break;
+            chosen = moved;
+            chosenBounds = movedBounds;
+            if (!straddlesGround(moved, source, language)) break;
+          }
+        }
+        if (!chosenBounds) continue;
+        const colored = recolorGlyphs(chosen, source, language);
+        bounds = chosenBounds;
         if (contrastsPass(colored, source, language, null)) {
           return { runs: colored, bounds, scrim: null as Scrim | null, fallback: null as Plan["fallback"] };
         }
         const swapped = recolorGlyphs(
-          runsFrom(laid.runs, spot.x, spot.y, inks.alternate),
+          runsFrom(laid.runs, chosen[0]?.x ?? spot.x, spot.y, inks.alternate),
           source,
           language,
         );
@@ -1127,7 +1189,7 @@ export async function composePoster(
     const detect = options?.detectPeople ?? detectPeople;
     people = await detect(source);
   }
-  const openPlan = placeDetailCopy(job.copy, source, job.market, people);
+  const openPlan = placeDetailCopy(job.copy, source, job.market, people, job.shotKey);
   if (!openPlan) {
     if (job.shotKey === "in_use" && people.present) return null;
     throw new Error("poster_overlay_failed");

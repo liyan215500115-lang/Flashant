@@ -457,6 +457,88 @@ describe("in-scene decision", () => {
     expect(lightOnDarkEdge).toBeGreaterThan(12);
   });
 
+  it("keeps one ink on a whole character sitting on dark hair or a light case", async () => {
+    const hair = await flat(640, 640, { r: 28, g: 22, b: 18 });
+    const highlight = await sharp({
+      create: { width: 8, height: 80, channels: 3, background: { r: 168, g: 132, b: 104 } },
+    }).png().toBuffer();
+    const hairWithHighlight = await sharp(hair).composite([
+      { input: highlight, left: 46, top: 16 },
+    ]).png().toBuffer();
+    const onHair = await composePoster(hairWithHighlight, {
+      template: "auto",
+      market: "en",
+      copy: {
+        series: "",
+        title: "Gold thin hoop\nClear polished curve",
+        dek: "Sits close, clean outline",
+        tags: [
+          { en: "Gold face", cn: "Polished shine" },
+          { en: "Thin hoop", cn: "Clear curve" },
+          { en: "Light jewel", cn: "Close fit" },
+        ],
+      },
+      shotKey: "in_use",
+    }, { detectPeople: nobody });
+    expect(onHair?.placement).toBe("inscene");
+    const hairRaw = await sharp(onHair!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const hairSource = await sharp(hairWithHighlight).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const hairTop = Math.floor(onHair?.stack.titleTop ?? 20);
+    let lightOnHair = 0;
+    let darkOnHair = 0;
+    for (let y = hairTop; y < hairTop + 36; y += 1) {
+      for (let x = 16; x < 220; x += 1) {
+        const i = (y * hairRaw.info.width + x) * hairRaw.info.channels;
+        const changed = Math.abs(hairRaw.data[i] - hairSource.data[i])
+          + Math.abs(hairRaw.data[i + 1] - hairSource.data[i + 1])
+          + Math.abs(hairRaw.data[i + 2] - hairSource.data[i + 2]);
+        if (changed < 40) continue;
+        const luma = 0.2126 * hairRaw.data[i] + 0.7152 * hairRaw.data[i + 1] + 0.0722 * hairRaw.data[i + 2];
+        if (luma > 180) lightOnHair += 1;
+        if (luma < 50) darkOnHair += 1;
+      }
+    }
+    expect(lightOnHair).toBeGreaterThan(20);
+    expect(darkOnHair).toBeLessThan(lightOnHair);
+
+    const lightCase = await flat(640, 640, { r: 214, g: 220, b: 226 });
+    const onCase = await composePoster(lightCase, {
+      template: "auto",
+      market: "zh",
+      copy: {
+        series: "",
+        title: "哑光充电盒\n耳机稳妥收纳",
+        dek: "开盖即可取出使用",
+        tags: [
+          { en: "哑光盒身", cn: "细腻表面" },
+          { en: "稳妥卡位", cn: "合盖收纳" },
+          { en: "轻巧机身", cn: "便于携带" },
+        ],
+      },
+      shotKey: "detail",
+    });
+    expect(onCase?.placement).toBe("inscene");
+    const caseRaw = await sharp(onCase!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const caseSource = await sharp(lightCase).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const caseTop = Math.floor(onCase?.stack.titleTop ?? 20);
+    let darkOnCase = 0;
+    let lightOnCase = 0;
+    for (let y = caseTop; y < caseTop + 40; y += 1) {
+      for (let x = 16; x < 240; x += 1) {
+        const i = (y * caseRaw.info.width + x) * caseRaw.info.channels;
+        const changed = Math.abs(caseRaw.data[i] - caseSource.data[i])
+          + Math.abs(caseRaw.data[i + 1] - caseSource.data[i + 1])
+          + Math.abs(caseRaw.data[i + 2] - caseSource.data[i + 2]);
+        if (changed < 40) continue;
+        const luma = 0.2126 * caseRaw.data[i] + 0.7152 * caseRaw.data[i + 1] + 0.0722 * caseRaw.data[i + 2];
+        if (luma < 50) darkOnCase += 1;
+        if (luma > 200) lightOnCase += 1;
+      }
+    }
+    expect(darkOnCase).toBeGreaterThan(20);
+    expect(lightOnCase).toBeLessThan(darkOnCase);
+  });
+
   it("keeps a long English title off the face on an in-use frame", async () => {
     const busy = await checker(1024, 1024);
     const strip = await flat(280, 420, { r: 214, g: 176, b: 148 });
