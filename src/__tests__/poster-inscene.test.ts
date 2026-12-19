@@ -153,6 +153,45 @@ describe("in-scene decision", () => {
     expect(square?.originY).toBe(1024 - (square?.band ?? 0));
   });
 
+  it("keeps every title character readable when the line crosses skin and hair", async () => {
+    const skin = await flat(640, 640, { r: 214, g: 176, b: 148 });
+    const hair = await sharp({
+      create: { width: 90, height: 140, channels: 3, background: { r: 28, g: 22, b: 18 } },
+    }).png().toBuffer();
+    const image = await sharp(skin).composite([{ input: hair, left: 130, top: 0 }]).png().toBuffer();
+    const result = await composePoster(image, job({
+      series: "",
+      title: "金色细圈耳饰\n光面弧线清楚",
+      dek: "贴耳佩戴，轮廓干净",
+      tags: [
+        { en: "金色圈面", cn: "光面反光" },
+        { en: "细圈轮廓", cn: "弧线清楚" },
+        { en: "轻巧耳饰", cn: "贴耳佩戴" },
+      ],
+    }, "in_use"), { detectPeople: nobody });
+    expect(result?.placement).toBe("inscene");
+    expect(result?.bandHeight).toBe(0);
+    expect(result?.painted.filter((line) => line.role === "title").map((line) => line.text)).toEqual([
+      "金色细圈耳饰",
+      "光面弧线清楚",
+    ]);
+    const { data, info } = await sharp(result!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const titleTop = Math.floor(result?.stack?.titleTop ?? 20);
+    let lightOnHair = 0;
+    let darkOnSkin = 0;
+    for (let y = titleTop; y < titleTop + 42; y += 1) {
+      for (let x = 16; x < 280; x += 1) {
+        const i = (y * info.width + x) * info.channels;
+        const luma = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+        const onHair = x >= 130 && x < 220;
+        if (onHair && luma > 180) lightOnHair += 1;
+        if (!onHair && luma < 50) darkOnSkin += 1;
+      }
+    }
+    expect(lightOnHair).toBeGreaterThan(8);
+    expect(darkOnSkin).toBeGreaterThan(8);
+  });
+
   it("inks each bottom point from the ground under that point", async () => {
     const light = await flat(640, 640, { r: 214, g: 196, b: 168 });
     const dark = await sharp({
@@ -192,6 +231,39 @@ describe("in-scene decision", () => {
     expect(left.darkInk).toBeLessThan(left.lightInk);
     expect(right.darkInk).toBeGreaterThan(20);
     expect(right.lightInk).toBeLessThan(right.darkInk);
+  });
+
+  it("keeps a long English title off the face on an in-use frame", async () => {
+    const busy = await checker(1024, 1024);
+    const strip = await flat(280, 420, { r: 214, g: 176, b: 148 });
+    const foot = await flat(1024, 180, { r: 236, g: 226, b: 210 });
+    const image = await sharp(busy).composite([
+      { input: strip, left: 744, top: 520 },
+      { input: foot, left: 0, top: 844 },
+    ]).png().toBuffer();
+    const result = await composePoster(image, {
+      template: "auto",
+      market: "en",
+      copy: {
+        series: "",
+        title: "Gold thin hoop\nClear polished curve",
+        dek: "Sits close, clean outline",
+        tags: [
+          { en: "Gold face", cn: "Polished shine" },
+          { en: "Thin hoop", cn: "Clear curve" },
+          { en: "Light jewel", cn: "Close fit" },
+        ],
+      },
+      shotKey: "in_use",
+    }, { detectPeople: () => someone(1024, 1024) });
+    expect(result?.placement).toBe("inscene");
+    expect(result?.bandHeight).toBe(0);
+    expect(result?.painted.filter((line) => line.role === "title").map((line) => line.text)).toEqual([
+      "Gold thin hoop",
+      "Clear polished curve",
+    ]);
+    expect(result?.stack.titleTop ?? 0).toBeLessThan(result?.stack.tagTop ?? 0);
+    expect(result?.painted.filter((line) => line.role === "tagEn")).toHaveLength(3);
   });
 
   it("keeps the title stack above the bottom points when a face pushes type down", async () => {

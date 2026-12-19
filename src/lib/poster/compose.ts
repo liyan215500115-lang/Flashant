@@ -91,6 +91,8 @@ interface Run {
   alpha: number;
   align: "left";
   contrastMin: number;
+  /** Per-glyph ink when one line crosses light and dark ground. */
+  glyphColors?: string[];
 }
 
 interface Scrim {
@@ -256,9 +258,32 @@ function expand(rect: Rect, pad: number, width: number, height: number): Rect {
   };
 }
 
+function glyphBox(glyph: ShapedGlyph, x: number, run: Run): Rect | null {
+  if (!glyph.face) return null;
+  const box = glyph.face.font.getPath(glyph.ch, x, run.baseline, run.fontSize).getBoundingBox();
+  if (!Number.isFinite(box.x1) || box.x2 <= box.x1) return null;
+  return { left: Math.floor(box.x1), top: Math.floor(box.y1), right: Math.ceil(box.x2), bottom: Math.ceil(box.y2) };
+}
+
+function inkContrast(color: string, alpha: number, bg: Rgb): number {
+  return contrastRatio(blend(hexToRgb(color), bg, alpha), bg);
+}
+
 function contrastsPass(runs: Run[], source: PixelSource, language: PosterLanguage, scrim: Scrim | null): boolean {
   for (const run of runs) {
     const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
+    if (run.glyphColors && run.glyphColors.length === shaped.length) {
+      let x = run.x;
+      for (let index = 0; index < shaped.length; index += 1) {
+        const bounds = glyphBox(shaped[index], x, run);
+        x += shaped[index].width;
+        if (!bounds) continue;
+        const sampled = medianRgb(source, bounds);
+        const bg = scrim ? blend(hexToRgb(scrim.color), sampled, scrim.alpha) : sampled;
+        if (inkContrast(run.glyphColors[index], run.alpha, bg) < run.contrastMin) return false;
+      }
+      continue;
+    }
     const bounds = runBounds(run, shaped);
     if (!bounds) throw new Error("caption_glyphs_missing");
     const sampled = medianRgb(source, bounds);
@@ -326,6 +351,35 @@ function recolorPointColumns(runs: Run[], source: PixelSource, language: PosterL
   });
 }
 
+function inkForGround(bg: Rgb, contrastMin: number): string {
+  const dark = inkContrast(INK, 1, bg);
+  const light = inkContrast(PAPER, 1, bg);
+  if (dark >= contrastMin && dark >= light) return INK;
+  if (light >= contrastMin) return PAPER;
+  return dark >= light ? INK : PAPER;
+}
+
+/** A title line that crosses skin and hair takes ink from the ground under each character. */
+function recolorTitleGlyphs(runs: Run[], source: PixelSource, language: PosterLanguage): Run[] {
+  return runs.map((run) => {
+    if (run.role !== "title" && run.role !== "dek") return run;
+    const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
+    const colors: string[] = [];
+    let x = run.x;
+    for (const glyph of shaped) {
+      const bounds = glyphBox(glyph, x, run);
+      x += glyph.width;
+      colors.push(bounds ? inkForGround(medianRgb(source, bounds), run.contrastMin) : run.color);
+    }
+    const unique = new Set(colors.filter((_, index) => shaped[index]?.face));
+    if (unique.size <= 1) {
+      const color = [...unique][0] ?? run.color;
+      return { ...run, color, alpha: 1, glyphColors: undefined };
+    }
+    return { ...run, color: colors.find((color, index) => shaped[index]?.face) ?? run.color, alpha: 1, glyphColors: colors };
+  });
+}
+
 function stackMetrics(runs: Run[]): PosterComposeResult["stack"] {
   const top = (role: PosterRole) => {
     const run = runs.find((item) => item.role === role);
@@ -352,6 +406,25 @@ function svgFor(runs: Run[], width: number, height: number, language: PosterLang
       x += glyph.width;
     }
     if (commands.length === 0) throw new Error("caption_glyphs_missing");
+    if (run.glyphColors && run.glyphColors.length === shaped.length) {
+      let glyphX = run.x;
+      shaped.forEach((glyph, index) => {
+        if (glyph.face) {
+          const glyphPath = glyph.face.font.getPath(glyph.ch, glyphX, run.baseline, run.fontSize);
+          const data = commandsToPath(glyphPath.commands ?? []);
+          if (!data.trim()) throw new Error("caption_glyphs_missing");
+          const color = run.glyphColors?.[index] ?? run.color;
+          const rgb = hexToRgb(color);
+          const fill = run.alpha >= 0.999 ? color : `rgba(${rgb.r},${rgb.g},${rgb.b},${run.alpha})`;
+          const stroke = glyph.syntheticBold
+            ? ` stroke="${fill}" stroke-width="${Math.max(0.6, run.fontSize * 0.03).toFixed(2)}" stroke-linejoin="round"`
+            : "";
+          paths.push(`<path d="${data}" fill="${fill}"${stroke}/>`);
+        }
+        glyphX += glyph.width;
+      });
+      continue;
+    }
     const rgb = hexToRgb(run.color);
     const fill = run.alpha >= 0.999 ? run.color : `rgba(${rgb.r},${rgb.g},${rgb.b},${run.alpha})`;
     const stroke = synthetic
@@ -714,17 +787,33 @@ function placeDetailCopy(
       if (personFills && !(rect.edgeMean + 1.5 < frameEdge * 0.85)) continue;
       const maxWidth = rect.w - inner * 2;
       const maxHeight = rect.h - inner * 2;
-      const laid = layoutCompleteStack(block, maxWidth, maxHeight, shortSide, language);
+      let laid = layoutCompleteStack(block, maxWidth, maxHeight, shortSide, language);
       if (!laid) continue;
       const choice = inkForLuma(rect.lumMedian, 140);
       const inks = {
         primary: { color: choice.primary.color, softAlpha: 1 },
         alternate: { color: choice.alternate.color, softAlpha: 1 },
       };
-      const stackWidth = Math.max(...laid.runs.map((run) => {
+      const widthOf = (stack: NonNullable<typeof laid>) => Math.max(...stack.runs.map((run) => {
         const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
         return (run.dx ?? 0) + shaped.reduce((sum, glyph) => sum + glyph.width, 0);
       }));
+      let stackWidth = widthOf(laid);
+      // A close-up face leaves a side strip. Shrink a long title to that strip
+      // instead of dropping the line or covering the face.
+      if (faces.length > 0 && block.tags.length === 0) {
+        const beside = Math.max(
+          0,
+          ...faces.map((face) => Math.max(face.left - 12, source.width - 12 - face.right)),
+        );
+        if (beside > 48 && stackWidth > beside) {
+          const tighter = layoutCompleteStack(block, Math.min(maxWidth, beside), maxHeight, shortSide, language);
+          if (tighter) {
+            laid = tighter;
+            stackWidth = widthOf(laid);
+          }
+        }
+      }
       const spots = [
         [rect.x + inner, rect.y + inner],
         [rect.x + rect.w - inner - stackWidth, rect.y + inner],
@@ -748,11 +837,15 @@ function placeDetailCopy(
         if (avoid && (overlapFraction(bounds, avoid) > 0.02 || overlapFraction(avoid, bounds) > 0.02)) continue;
         if (keepAbove && bounds.bottom + stackGap > keepAbove.top) continue;
         if (faces.some((face) => overlapFraction(bounds, face) > 0.12)) continue;
-        const colored = recolorPointColumns(placed, source, language);
+        const colored = recolorTitleGlyphs(recolorPointColumns(placed, source, language), source, language);
         if (contrastsPass(colored, source, language, null)) {
           return { runs: colored, bounds, scrim: null as Scrim | null, fallback: null as Plan["fallback"] };
         }
-        const swapped = recolorPointColumns(runsFrom(laid.runs, spot.x, spot.y, inks.alternate), source, language);
+        const swapped = recolorTitleGlyphs(
+          recolorPointColumns(runsFrom(laid.runs, spot.x, spot.y, inks.alternate), source, language),
+          source,
+          language,
+        );
         if (contrastsPass(swapped, source, language, null)) {
           return { runs: swapped, bounds, scrim: null as Scrim | null, fallback: "contrast" as Plan["fallback"] };
         }

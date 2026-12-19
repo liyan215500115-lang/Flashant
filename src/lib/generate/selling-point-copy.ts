@@ -1,6 +1,6 @@
 import { isStyleBoilerplateCaption, captionSpecText } from "@/lib/generate/info-shots";
 import { matchSelectedStyle } from "@/lib/generate/scene-style";
-import { normalizePosterCopy, type PosterCopy } from "@/lib/poster/copy";
+import { normalizePosterCopy, posterCopyLines, type PosterCopy } from "@/lib/poster/copy";
 
 /**
  * Four layers for the 核心卖点 plate.
@@ -45,14 +45,56 @@ function fieldOk(value: string, productTitle: string): boolean {
   return true;
 }
 
+const HAN = /\p{Script=Han}/u;
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HANGUL = /\p{Script=Hangul}/u;
+const ARABIC = /\p{Script=Arabic}/u;
+const LATIN = /\p{Script=Latin}/u;
+
+/**
+ * Overlay copy matches 目标语种 only when its script belongs to that language.
+ * A Latin target rejects Chinese. A Chinese target rejects Latin. Mixed lines fail.
+ */
+export function textMatchesSellingLanguage(text: string, language: SellingPointLanguage): boolean {
+  const value = text.trim();
+  if (!value) return true;
+  const hasHan = HAN.test(value);
+  const hasKana = KANA.test(value);
+  const hasHangul = HANGUL.test(value);
+  const hasArabic = ARABIC.test(value);
+  const hasLatin = LATIN.test(value);
+  if (language === "zh") return hasHan && !hasLatin && !hasKana && !hasHangul && !hasArabic;
+  if (language === "ja") return (hasHan || hasKana) && !hasLatin && !hasHangul && !hasArabic;
+  if (language === "ko") return hasHangul && !hasLatin && !hasHan && !hasKana && !hasArabic;
+  if (language === "ar") return hasArabic && !hasLatin && !hasHan && !hasKana && !hasHangul;
+  return hasLatin && !hasHan && !hasKana && !hasHangul && !hasArabic;
+}
+
+export function layersMatchSellingLanguage(layers: SellingPointLayers, language: SellingPointLanguage): boolean {
+  const fields = [
+    layers.title1,
+    layers.title2,
+    layers.dek,
+    ...layers.points.flatMap((point) => [point.main, point.sub]),
+  ];
+  return fields.every((field) => textMatchesSellingLanguage(field, language));
+}
+
+export function posterCopyMatchesLanguage(copy: PosterCopy, language: SellingPointLanguage): boolean {
+  const lines = posterCopyLines(copy);
+  return lines.length > 0 && lines.every((line) => textMatchesSellingLanguage(line, language));
+}
+
 /**
  * Vision output is qualified only when every layer is present and each line
  * describes something other than a bare name, a bare color, a number, or a claim
- * the photo cannot show. User-typed poster copy does not pass through this.
+ * the photo cannot show. When a language is given, every line must be that language.
+ * User-typed poster copy does not pass through this.
  */
 export function qualifySellingPointLayers(
   raw: unknown,
   productTitle = "",
+  language?: SellingPointLanguage,
 ): SellingPointLayers | null {
   const parsed = parseSellingPointLayers(raw);
   if (!parsed) return null;
@@ -63,6 +105,7 @@ export function qualifySellingPointLayers(
     ...parsed.points.flatMap((point) => [point.main, point.sub]),
   ];
   if (fields.some((field) => !fieldOk(field, productTitle))) return null;
+  if (language && !layersMatchSellingLanguage(parsed, language)) return null;
   return parsed;
 }
 

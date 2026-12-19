@@ -13,7 +13,9 @@ import {
 } from "@/lib/poster/copy";
 import { posterMarketFromLanguage } from "@/lib/poster/options";
 import {
+  layersMatchSellingLanguage,
   posterCopyFromSellingLayers,
+  posterCopyMatchesLanguage,
   resolveSellingPointLanguage,
 } from "@/lib/generate/selling-point-copy";
 import { writeSellingPointLayersFromImage } from "@/lib/generate/selling-point-vision";
@@ -90,19 +92,24 @@ export async function POST(
     let generatedCopy = false;
     if (!posterHasType(copy)) {
       generatedCopy = true;
-      const layers = await writeSellingPointLayersFromImage({
-        image: file.buffer,
-        language: sellingLanguage,
-        productTitle: image.project.title ?? "",
-      }) ?? await writeSellingPointLayersFromImage({
+      const written = await writeSellingPointLayersFromImage({
         image: file.buffer,
         language: sellingLanguage,
         productTitle: image.project.title ?? "",
       });
-      if (!layers) {
+      const layers = written && layersMatchSellingLanguage(written, sellingLanguage)
+        ? written
+        : await writeSellingPointLayersFromImage({
+          image: file.buffer,
+          language: sellingLanguage,
+          productTitle: image.project.title ?? "",
+        });
+      if (!layers || !layersMatchSellingLanguage(layers, sellingLanguage)) {
         return NextResponse.json({ error: "selling_point_copy_unqualified" }, { status: 422 });
       }
       copy = posterCopyFromSellingLayers(layers);
+    } else if (!posterCopyMatchesLanguage(copy, sellingLanguage)) {
+      return NextResponse.json({ error: "poster_copy_language_mismatch" }, { status: 422 });
     }
 
     let renderedBuffer: Buffer;

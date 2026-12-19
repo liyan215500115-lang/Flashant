@@ -19,7 +19,9 @@ import { BLANKET_TEXT_BAN, PRESERVE_PRODUCT_LETTERING, shotPreservesProductLette
 import { compositeSpecCaption } from "@/lib/spec-caption";
 import { composePoster } from "@/lib/poster/compose";
 import {
+  layersMatchSellingLanguage,
   posterCopyFromSellingLayers,
+  posterCopyMatchesLanguage,
   sellingPointBasis,
   resolveSellingPointLanguage,
   SELLING_POINT_COPY_UNQUALIFIED,
@@ -1056,10 +1058,17 @@ export async function generateDetailPack(input: {
         basis: sellingPointBasis({ specText: attempt.specText, baseStyle: input.baseStyle }),
       };
       // Same one-retry rule as 核心卖点. A miss leaves this detail image without added type.
-      let layers = await writer(request);
-      if (!layers) layers = await writer(request);
+      // Copy that is not the target language is a miss. It is not drawn and not translated.
+      const accept = (layers: SellingPointLayers | null) => (
+        layers && layersMatchSellingLanguage(layers, sellingLanguage) ? layers : null
+      );
+      let layers = accept(await writer(request));
+      if (!layers) layers = accept(await writer(request));
       if (!layers) return { error: SELLING_POINT_COPY_UNQUALIFIED };
       copy = posterCopyFromSellingLayers(layers);
+    } else if (!posterCopyMatchesLanguage(copy, sellingLanguage)) {
+      // User copy in another language stays off the image. Do not translate it.
+      return { skipped: true };
     }
     try {
       const rendered = await composePoster(source, { ...posterJob, copy });

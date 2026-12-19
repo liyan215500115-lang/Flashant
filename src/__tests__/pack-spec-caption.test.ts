@@ -98,9 +98,9 @@ const SELLING_LAYOUT = {
     title: "柔软鞋面 室内好走",
     dek: "轻便不累脚",
     tags: [
-      { en: "SOFT", cn: "柔软" },
-      { en: "WARM", cn: "保暖" },
-      { en: "LIGHT", cn: "轻便" },
+      { en: "柔软鞋面", cn: "贴脚" },
+      { en: "保暖内里", cn: "室内" },
+      { en: "轻便鞋底", cn: "好走" },
     ],
   },
 };
@@ -360,6 +360,29 @@ describe("info-shot spec captions", () => {
       { main: "Cord edge", sub: "Around the sole" },
     ],
   };
+
+  it("does not draw 核心卖点 copy that is not the English target language", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async () => VISION_LAYERS);
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "", specText: "", baseStyle: "棉拖鞋" }),
+      projectTitle: "棉拖鞋",
+      poster: { enabled: true },
+      targetLanguage: "en",
+      sellingPointWriter: writer,
+    });
+    const json = await res.json();
+    expect(writer).toHaveBeenCalledTimes(2);
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.posterFailed?.[0]?.reason).toBe("selling_point_copy_unqualified");
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      copy?: { title?: string };
+    };
+    expect(meta.copy).toBeUndefined();
+    expect(JSON.stringify(meta)).not.toContain("宽条纹鞋面");
+  });
 
   it("letters a default studio request in the chosen English target language", async () => {
     storage.enabled = true;

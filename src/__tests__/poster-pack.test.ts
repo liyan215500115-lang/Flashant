@@ -68,7 +68,7 @@ import { db } from "@/lib/db";
 const PROVIDER_URL = "https://provider.example/unlettered.png";
 const LETTERED_URL = "https://cdn.example/lettered.png";
 const CLEAN_URL = "https://cdn.example/clean.png";
-const TITLE = "磨砂圆柱瓶身 AMBER";
+const TITLE = "磨砂圆柱瓶身";
 const GENERATED_LAYERS = {
   series: "开口拖鞋",
   title1: "宽条纹鞋面",
@@ -126,7 +126,7 @@ function posterInput(shotKey: string, copy?: Record<string, unknown>) {
       enabled: true,
       template: "B",
       market: "en",
-      copy: copy ?? { series: "AMBER", title: TITLE, dek: "开盖可用", tags: [{ en: "GLASS", cn: "玻璃" }] },
+      copy: copy ?? { series: "AMBER", title: TITLE, dek: "开盖可用", tags: [{ en: "玻璃瓶身", cn: "厚壁" }] },
     },
   };
 }
@@ -159,7 +159,8 @@ describe("poster text is drawn on the detail image", () => {
     expect(prompt).not.toContain(TITLE);
     expect(prompt).not.toContain("AMBER");
     expect(prompt).not.toContain("开盖可用");
-    expect(prompt).not.toContain("玻璃");
+    expect(prompt).not.toContain("玻璃瓶身");
+    expect(prompt).not.toContain("厚壁");
     expect(prompt).not.toContain("不要写进海报");
 
     expect(json.generated).toHaveLength(1);
@@ -249,7 +250,18 @@ describe("poster text is drawn on the detail image", () => {
   }, 30_000);
 
   it("writes selling-point text in the target language when the title and series are empty", async () => {
-    const writer = vi.fn(async () => GENERATED_LAYERS);
+    const japanese = {
+      series: "",
+      title1: "幅広の甲",
+      title2: "そのまま履ける",
+      dek: "織りの中敷き",
+      points: [
+        { main: "幅広", sub: "縦の織り" },
+        { main: "中敷き", sub: "細かい織り" },
+        { main: "縁取り", sub: "底を囲む" },
+      ],
+    };
+    const writer = vi.fn(async () => japanese);
     const res = await generateDetailPack({
       ...posterInput("lifestyle", { title: " ", series: "", dek: "", tags: [] }),
       targetLanguage: "ja",
@@ -273,9 +285,52 @@ describe("poster text is drawn on the detail image", () => {
     expect(created).toHaveLength(1);
     expect(created[0].generationMeta?.market).toBe("ja");
     expect(created[0].generationMeta?.generatedCopy).toBe(true);
-    expect(created[0].generationMeta?.copy?.title).toBe("宽条纹鞋面\n开口直接套入");
+    expect(created[0].generationMeta?.copy?.title).toBe("幅広の甲\nそのまま履ける");
     expect(created[0].generationMeta?.copy?.series ?? "").toBe("");
     expect(created.some((row) => row.generationMeta?.posterRole === "poster")).toBe(false);
+  });
+
+  it("does not draw generated copy that is not the target language", async () => {
+    const writer = vi.fn(async () => GENERATED_LAYERS);
+    const res = await generateDetailPack({
+      ...posterInput("lifestyle", { title: " ", series: "", dek: "", tags: [] }),
+      targetLanguage: "en",
+      poster: {
+        enabled: true,
+        template: "B",
+        market: "zh",
+        copy: { title: " ", series: "", dek: "", tags: [] },
+      },
+      sellingPointWriter: writer,
+    });
+    const json = await res.json();
+    expect(writer).toHaveBeenCalledTimes(2);
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.generated[0].unlettered).toBe(true);
+    expect(json.posterFailed?.[0]?.reason).toBe("selling_point_copy_unqualified");
+    const created = vi.mocked(db.generatedImage.create).mock.calls[0][0].data;
+    expect(created.generationMeta?.copy).toBeUndefined();
+  });
+
+  it("does not draw or translate user copy that is not the target language", async () => {
+    const writer = vi.fn(async () => GENERATED_LAYERS);
+    const copy = { title: "金色细圈耳饰\n光面弧线清楚", dek: "贴耳佩戴，轮廓干净", tags: [{ en: "金色圈面", cn: "光面反光" }] };
+    const res = await generateDetailPack({
+      ...posterInput("scene_atmosphere", copy),
+      targetLanguage: "en",
+      poster: { enabled: true, template: "B", market: "zh", copy },
+      sellingPointWriter: writer,
+    });
+    const json = await res.json();
+    expect(writer).not.toHaveBeenCalled();
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.generated[0].unlettered).toBe(true);
+    const created = vi.mocked(db.generatedImage.create).mock.calls[0][0].data;
+    expect(created.generationMeta?.copy).toBeUndefined();
+    expect(JSON.stringify(created.generationMeta ?? {})).not.toContain("金色细圈耳饰");
+    expect(JSON.stringify(created.generationMeta ?? {})).not.toContain("Gold");
   });
 
   it("uses the merchant copy when the title is filled, and the font follows the target language", async () => {

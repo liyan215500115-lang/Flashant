@@ -117,9 +117,9 @@ describe("poster re-overlay", () => {
           title: "柔软鞋面，室内好走",
           dek: "轻便不累脚",
           tags: [
-            { en: "SOFT", cn: "柔软" },
-            { en: "WARM", cn: "保暖" },
-            { en: "LIGHT", cn: "轻便" },
+            { en: "柔软鞋面", cn: "贴脚" },
+            { en: "保暖内里", cn: "室内" },
+            { en: "轻便鞋底", cn: "好走" },
           ],
         },
       }),
@@ -135,6 +135,27 @@ describe("poster re-overlay", () => {
     expect(String(update?.data.generationMeta?.copy?.title ?? "")).toContain("柔软鞋面");
     expect(String(update?.data.generationMeta?.copy?.title ?? "")).toContain("室内好走");
     expect(update?.data.generationMeta?.copy?.series ?? "").toBe("");
+    expect(getProvider).not.toHaveBeenCalled();
+  });
+
+  it("does not draw or translate user copy that is not the target language", async () => {
+    const res = await POST(new Request("http://localhost/api/generated-images/gen_original/poster", {
+      method: "POST",
+      body: JSON.stringify({
+        template: "B",
+        targetLanguage: "en",
+        copy: {
+          title: "金色细圈耳饰\n光面弧线清楚",
+          dek: "贴耳佩戴，轮廓干净",
+          tags: [{ en: "金色圈面", cn: "光面反光" }],
+        },
+      }),
+    }), { params: Promise.resolve({ id: "gen_original" }) });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ error: "poster_copy_language_mismatch" });
+    expect(uploadBuffer).not.toHaveBeenCalled();
+    expect(db.generatedImage.update).not.toHaveBeenCalled();
+    expect(db.generatedImage.create).not.toHaveBeenCalled();
     expect(getProvider).not.toHaveBeenCalled();
   });
 
