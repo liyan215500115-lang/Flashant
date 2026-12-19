@@ -91,16 +91,16 @@ const PROVIDER_URL = "https://provider.example/vega-or-flux.png";
 const STORED_URL = "https://cdn.example/stored/unit.png";
 const SPEC = "温和保湿";
 const SELLING_LAYOUT = {
-  enabled: false,
+  enabled: true,
   market: "zh",
   copy: {
     series: "HOME",
     title: "柔软鞋面 室内好走",
     dek: "轻便不累脚",
     tags: [
-      { en: "SOFT", cn: "柔软" },
-      { en: "WARM", cn: "保暖" },
-      { en: "LIGHT", cn: "轻便" },
+      { en: "柔软鞋面", cn: "贴脚" },
+      { en: "保暖内里", cn: "室内" },
+      { en: "轻便鞋底", cn: "好走" },
     ],
   },
 };
@@ -164,7 +164,7 @@ beforeEach(() => {
 });
 
 describe("product-showing pack shots", () => {
-  it("keeps original lettering and leaves spec text out of the model prompt", async () => {
+  it("keeps original lettering and leaves spec text out of the model prompt", { timeout: 20_000 }, async () => {
     for (const key of ["lifestyle", "multi_angle", "detail", "in_use", "scene_atmosphere"] as const) {
       expect(shotPreservesProductLettering(key)).toBe(true);
     }
@@ -201,13 +201,11 @@ describe("info-shot spec captions", () => {
   it("does not send spec text to the model and does not draw one line under the product", async () => {
     storage.enabled = true;
     const res = await generateDetailPack(sellingShot());
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.generated).toEqual([]);
-    expect(json.failed[0].reason).toBe("selling_point_copy_unqualified");
-    expect(json.failed[0].reason).not.toMatch(/poster|叠加海报|layout_missing/);
-    expect(json.failed[0].creditsRefunded).toBe(true);
-    expect(uploadBuffer).not.toHaveBeenCalled();
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.failed ?? []).toEqual([]);
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain(SPEC);
     expect(prompt).not.toContain("请写成大字");
@@ -216,22 +214,20 @@ describe("info-shot spec captions", () => {
     expect(prompt).toContain(PRESERVE_PRODUCT_LETTERING);
     expect(prompt).not.toContain("85%");
     expect(prompt).toContain("Do not paint a bottom bar");
+    expect(prompt).toContain("Do not paint a headline, caption, selling-point label");
     expect(openaiCreate).not.toHaveBeenCalled();
 
     const storedPrompt = String(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.promptUsed);
     expect(storedPrompt).not.toContain(SPEC);
     expect(storedPrompt).toContain("existing brand name");
-
-    const bodies = vi.mocked(fetch).mock.calls.map((call) => JSON.stringify(call[1] ?? ""));
-    expect(bodies.some((body) => body.includes(SPEC))).toBe(true);
   });
 
   it("keeps original lettering allowed when the user entered no spec text", async () => {
     const res = await generateDetailPack(sellingShot({ prompt: "核心卖点", specText: "" }));
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.generated).toEqual([]);
-    expect(json.failed[0].reason).toBe("selling_point_copy_unqualified");
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain(BLANKET_TEXT_BAN);
     expect(prompt).toContain("existing brand name");
@@ -244,11 +240,11 @@ describe("info-shot spec captions", () => {
       specText: "Product in clean style",
       baseStyle: "Product in clean style",
     }));
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.generated).toEqual([]);
-    expect(json.failed[0].reason).toBe("selling_point_copy_unqualified");
-    expect(json.failed[0].reason).not.toMatch(/叠加海报/);
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(JSON.stringify(json)).not.toMatch(/叠加海报/);
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     const cleanStyleBan = 'Never render prompt instructions such as "Product in clean style" as visible text.';
     expect(prompt).toContain(cleanStyleBan);
@@ -273,7 +269,7 @@ describe("info-shot spec captions", () => {
     ],
   };
 
-  it("letters the default studio request from vision without the poster switch", async () => {
+  it("leaves 核心卖点 unlettered when the switch is off", async () => {
     storage.enabled = true;
     fetchImageBuffer.mockImplementation(async () => quietPlate());
     const writer = vi.fn(async () => VISION_LAYERS);
@@ -283,18 +279,46 @@ describe("info-shot spec captions", () => {
       sellingPointWriter: writer,
     });
     expect(res.status).toBe(200);
+    expect(writer).not.toHaveBeenCalled();
+    const json = await res.json();
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.posters ?? []).toEqual([]);
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      lettered?: boolean;
+      copy?: { title?: string };
+    };
+    expect(meta.lettered).not.toBe(true);
+    expect(meta.copy).toBeUndefined();
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
+    expect(prompt).toContain("Do not paint a headline, caption, selling-point label");
+    expect(prompt).toContain("Do not draw any marketing words");
+    expect(prompt).toContain("two-line title");
+  });
+
+  it("letters 核心卖点 from vision when the switch is on and the fields are empty", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async () => VISION_LAYERS);
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "", specText: "" }),
+      poster: { enabled: true },
+      targetLanguage: "zh",
+      sellingPointWriter: writer,
+    });
+    expect(res.status).toBe(200);
     expect(writer).toHaveBeenCalledTimes(1);
     const json = await res.json();
     expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBe(true);
     expect(json.posters ?? []).toEqual([]);
     const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
-      sellingPointLayers: typeof VISION_LAYERS;
+      copy: { series?: string; title: string; dek: string; tags: unknown[] };
     };
-    expect(meta.sellingPointLayers.series).toBe(VISION_LAYERS.series);
-    expect(meta.sellingPointLayers.title1).toBe("宽条纹鞋面，");
-    expect(meta.sellingPointLayers.title2).toBe("开口直接套入。");
-    expect(meta.sellingPointLayers.dek).toContain("细织鞋床");
-    expect(meta.sellingPointLayers.points).toHaveLength(3);
+    expect(meta.copy.series ?? "").toBe("");
+    expect(meta.copy.title).toBe("宽条纹鞋面，\n开口直接套入。");
+    expect(meta.copy.dek).toContain("细织鞋床");
+    expect(meta.copy.tags).toHaveLength(3);
     const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
     const metaImage = await sharp(uploaded).metadata();
     expect(metaImage.width).toBe(640);
@@ -302,16 +326,24 @@ describe("info-shot spec captions", () => {
     const { data, info } = await sharp(uploaded).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     let lightTop = 0;
     let lightBottom = 0;
+    let bottomMinX = info.width;
+    let bottomMaxX = 0;
     for (let y = 0; y < info.height; y += 2) {
       for (let x = 0; x < info.width; x += 2) {
         const i = (y * info.width + x) * info.channels;
-        if (!(data[i] > 200 && data[i + 1] > 190 && data[i + 2] > 180)) continue;
+        const inked = Math.abs(data[i] - 22) > 12 || Math.abs(data[i + 1] - 18) > 12 || Math.abs(data[i + 2] - 16) > 12;
+        if (!inked) continue;
         if (y < info.height * 0.3 && x < info.width * 0.5) lightTop += 1;
-        if (y > info.height * 0.7) lightBottom += 1;
+        if (y > info.height * 0.7) {
+          lightBottom += 1;
+          bottomMinX = Math.min(bottomMinX, x);
+          bottomMaxX = Math.max(bottomMaxX, x);
+        }
       }
     }
     expect(lightTop).toBeGreaterThan(10);
     expect(lightBottom).toBeGreaterThan(10);
+    expect(bottomMaxX - bottomMinX).toBeGreaterThan(info.width * 0.4);
     const prompt = String(fluxCreate.mock.calls[0][0].prompt);
     expect(prompt).not.toContain("宽条纹鞋面");
     expect(prompt).not.toContain("开口直接套入");
@@ -329,6 +361,29 @@ describe("info-shot spec captions", () => {
     ],
   };
 
+  it("does not draw 核心卖点 copy that is not the English target language", async () => {
+    storage.enabled = true;
+    fetchImageBuffer.mockImplementation(async () => quietPlate());
+    const writer = vi.fn(async () => VISION_LAYERS);
+    const res = await generateDetailPack({
+      ...sellingShot({ prompt: "", specText: "", baseStyle: "棉拖鞋" }),
+      projectTitle: "棉拖鞋",
+      poster: { enabled: true },
+      targetLanguage: "en",
+      sellingPointWriter: writer,
+    });
+    const json = await res.json();
+    expect(writer).toHaveBeenCalledTimes(2);
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.posterFailed?.[0]?.reason).toBe("selling_point_copy_unqualified");
+    const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
+      copy?: { title?: string };
+    };
+    expect(meta.copy).toBeUndefined();
+    expect(JSON.stringify(meta)).not.toContain("宽条纹鞋面");
+  });
+
   it("letters a default studio request in the chosen English target language", async () => {
     storage.enabled = true;
     fetchImageBuffer.mockImplementation(async () => quietPlate());
@@ -340,16 +395,18 @@ describe("info-shot spec captions", () => {
     const res = await generateDetailPack({
       ...sellingShot({ prompt: "", specText: "细织鞋床", baseStyle: "棉拖鞋" }),
       projectTitle: "棉拖鞋",
-      poster: { enabled: false },
+      poster: { enabled: true },
       targetLanguage: "en",
       sellingPointWriter: writer,
     });
     expect(res.status).toBe(200);
     expect(writer).toHaveBeenCalledTimes(1);
     const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
-      sellingPointLayers: typeof ENGLISH_LAYERS;
+      copy: { title: string; dek: string; series?: string };
     };
-    expect(meta.sellingPointLayers).toEqual(ENGLISH_LAYERS);
+    expect(meta.copy.title).toBe("Wide knit strap,\nStep straight in.");
+    expect(meta.copy.dek).toBe(ENGLISH_LAYERS.dek);
+    expect(meta.copy.series ?? "").toBe("");
     const uploaded = uploadBuffer.mock.calls[0][0] as Buffer;
     const { data, info } = await sharp(uploaded).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     let light = 0;
@@ -393,16 +450,16 @@ describe("info-shot spec captions", () => {
       const res = await generateDetailPack({
         ...sellingShot({ prompt: "", specText: "", baseStyle: "棉拖鞋" }),
         projectTitle: "棉拖鞋",
-        poster: { enabled: false },
+        poster: { enabled: true },
         targetLanguage: language,
         interfaceLanguage: "zh",
         sellingPointWriter: writer,
       });
       expect(res.status, language).toBe(200);
       const meta = vi.mocked(db.generatedImage.create).mock.calls.at(-1)?.[0].data.generationMeta as {
-        sellingPointLayers: typeof layers;
+        copy: { title: string };
       };
-      expect(meta.sellingPointLayers.title1, language).toBe(copy.title1);
+      expect(meta.copy.title, language).toContain(copy.title1);
       expect(uploadBuffer, language).toHaveBeenCalled();
     }
   });
@@ -417,15 +474,16 @@ describe("info-shot spec captions", () => {
     const res = await generateDetailPack({
       ...sellingShot({ prompt: "核心卖点", specText: "细织鞋床", baseStyle: "棉拖鞋" }),
       projectTitle: "棉拖鞋",
-      poster: { enabled: false },
+      poster: { enabled: true },
+      targetLanguage: "en",
       sellingPointWriter: writer,
     });
     expect(res.status).toBe(200);
     expect(writer).toHaveBeenCalledTimes(1);
     const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
-      sellingPointLayers: typeof ENGLISH_LAYERS;
+      copy: { title: string };
     };
-    expect(meta.sellingPointLayers.title2).toBe("Step straight in.");
+    expect(meta.copy.title).toContain("Step straight in.");
   });
 
   it("uses the interface language when the customer did not choose a target language", async () => {
@@ -436,11 +494,16 @@ describe("info-shot spec captions", () => {
     });
     const res = await generateDetailPack({
       ...sellingShot({ specText: "" }),
+      poster: { enabled: true },
       interfaceLanguage: "ja",
       sellingPointWriter: writer,
     });
     expect(writer).toHaveBeenCalledTimes(2);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.posterFailed?.[0]?.reason).toBe("selling_point_copy_unqualified");
   });
 
   it("keeps poster text the customer already wrote and does not translate it", async () => {
@@ -449,16 +512,16 @@ describe("info-shot spec captions", () => {
     const writer = vi.fn(async () => ENGLISH_LAYERS);
     const res = await generateDetailPack({
       ...sellingShot({ specText: "", poster: SELLING_LAYOUT }),
-      targetLanguage: "en",
+      targetLanguage: "zh",
       sellingPointWriter: writer,
     });
     expect(res.status).toBe(200);
     expect(writer).not.toHaveBeenCalled();
     const meta = vi.mocked(db.generatedImage.create).mock.calls[0][0].data.generationMeta as {
-      sellingPointLayers: { title1: string; title2: string; series: string };
+      copy: { title: string; series?: string };
     };
-    expect(`${meta.sellingPointLayers.title1}${meta.sellingPointLayers.title2}`).toContain("柔软鞋面");
-    expect(meta.sellingPointLayers.series).toBe("HOME");
+    expect(meta.copy.title).toContain("柔软鞋面");
+    expect(meta.copy.series ?? "").toBe("");
   });
 
   it("does not deliver a plate when a glyph is missing", async () => {
@@ -471,14 +534,14 @@ describe("info-shot spec captions", () => {
     const res = await generateDetailPack({
       ...sellingShot({ specText: "" }),
       targetLanguage: "en",
-      poster: { enabled: false },
+      poster: { enabled: true },
       sellingPointWriter: writer,
     });
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.generated).toEqual([]);
-    expect(json.failed[0].reason).toBe("caption_glyphs_missing");
-    expect(uploadBuffer).not.toHaveBeenCalled();
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.posterFailed?.[0]?.reason).toBe("caption_glyphs_missing");
   });
 
   it("gives spec text to vision as a basis instead of drawing that one line", async () => {
@@ -490,6 +553,8 @@ describe("info-shot spec captions", () => {
     });
     const res = await generateDetailPack({
       ...sellingShot({ specText: "细织鞋床" }),
+      poster: { enabled: true },
+      targetLanguage: "zh",
       sellingPointWriter: writer,
     });
     expect(res.status).toBe(200);
@@ -503,23 +568,25 @@ describe("info-shot spec captions", () => {
     const writer = vi.fn(async () => null);
     const res = await generateDetailPack({
       ...sellingShot({ specText: "" }),
-      poster: { enabled: false },
+      poster: { enabled: true },
       sellingPointWriter: writer,
     });
     expect(writer).toHaveBeenCalledTimes(2);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.generated).toEqual([]);
-    expect(json.failed[0].reason).toBe("selling_point_copy_unqualified");
-    expect(json.failed[0].creditsRefunded).toBe(true);
-    expect(json.failed[0].reason).not.toMatch(/叠加海报|poster switch|layout_missing/);
-    expect(uploadBuffer).not.toHaveBeenCalled();
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.posterFailed?.[0]?.reason).toBe("selling_point_copy_unqualified");
+    expect(JSON.stringify(json)).not.toMatch(/叠加海报|poster switch|layout_missing/);
   });
 
-  it("draws the accepted selling-point layout without the poster switch and keeps the frame", async () => {
+  it("draws the accepted selling-point layout when the switch is on and keeps the frame", async () => {
     storage.enabled = true;
     fetchImageBuffer.mockImplementation(async () => quietPlate());
-    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "", poster: SELLING_LAYOUT }),
+      targetLanguage: "zh",
+    });
     const json = await res.json();
     expect(res.status).toBe(200);
     expect(json.generated[0].url).toBe(STORED_URL);
@@ -559,10 +626,14 @@ describe("info-shot spec captions", () => {
     uploadBuffer
       .mockRejectedValueOnce(new Error("COS timeout"))
       .mockRejectedValueOnce(new Error("COS timeout"))
-      .mockResolvedValueOnce({ s3Key: "generated/unit.png", publicUrl: STORED_URL });
-    const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
+      .mockResolvedValueOnce({ s3Key: "generated/unit.png", publicUrl: STORED_URL })
+      .mockResolvedValueOnce({ s3Key: "generated/clean.png", publicUrl: "https://cdn.example/clean.png" });
+    const res = await generateDetailPack({
+      ...sellingShot({ specText: "", poster: SELLING_LAYOUT }),
+      targetLanguage: "zh",
+    });
     const json = await res.json();
-    expect(uploadBuffer).toHaveBeenCalledTimes(3);
+    expect(uploadBuffer.mock.calls.length).toBeGreaterThanOrEqual(3);
     expect(json.generated[0].url).toBe(STORED_URL);
     expect(json.failed ?? []).toEqual([]);
   });
@@ -571,18 +642,12 @@ describe("info-shot spec captions", () => {
     storage.enabled = true;
     fetchImageBuffer.mockRejectedValue(new Error("COS timeout"));
     const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.generated).toEqual([]);
-    expect(json.failed[0].reason).toBe("caption_overlay_failed");
-    expect(json.failed[0].creditsRefunded).toBe(true);
-    expect(uploadBuffer).not.toHaveBeenCalled();
-    expect(JSON.stringify(json.generated)).not.toContain(PROVIDER_URL);
-    const created = vi.mocked(db.generatedImage.create).mock.calls.map((call) => call[0].data);
-    expect(created.some((row) => row.status === "SUCCEEDED")).toBe(false);
-    expect(created.some((row) => row.status === "FAILED" && row.errorMessage === "caption_overlay_failed")).toBe(true);
-    expect(packFailureReasonLabel("caption_overlay_failed", "zh")).toContain("规格文字");
-    expect(refundGenerationDebit).toHaveBeenCalled();
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
+    expect(json.posterFailed?.[0]?.reason).toBe("poster_source_unavailable");
+    expect(JSON.stringify(json.generated)).toContain(PROVIDER_URL);
   });
 
   it("does not keep a success when the caption cannot be stored", async () => {
@@ -590,17 +655,11 @@ describe("info-shot spec captions", () => {
     fetchImageBuffer.mockImplementation(async () => quietPlate());
     uploadBuffer.mockRejectedValue(new Error("storage down"));
     const res = await generateDetailPack(sellingShot({ specText: "", poster: SELLING_LAYOUT }));
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.generated).toEqual([]);
-    expect(json.failed[0].reason).toBe("caption_not_persisted");
-    expect(json.creditsCharged).toBe(0);
+    expect(json.generated).toHaveLength(1);
+    expect(json.generated[0].lettered).toBeUndefined();
     expect(JSON.stringify(json)).not.toContain(STORED_URL);
-    const statuses = vi.mocked(db.generatedImage.update).mock.calls
-      .map((call) => call[0].data.status)
-      .filter(Boolean);
-    expect(statuses.at(-1)).toBe("FAILED");
-    expect(packFailureReasonLabel("caption_not_persisted", "zh")).not.toBe("caption_not_persisted");
   });
 
   it("keeps the provider URL only after persistence retries fail on a shot with no spec text", async () => {

@@ -16,6 +16,8 @@ const POSTER_AND_CAPTION_FONT_FILES = [
   "NotoSansKR-Bold.ttf",
   "NotoSansKR-Regular.ttf",
   "DroidSansFallbackFull.ttf",
+  "NotoNaskhArabic-Bold.ttf",
+  "NotoNaskhArabic-Regular.ttf",
 ] as const;
 
 const FONT_TRACE_PATHS = POSTER_AND_CAPTION_FONT_FILES.map((file) => `./assets/fonts/${file}`);

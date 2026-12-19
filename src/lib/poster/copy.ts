@@ -23,6 +23,11 @@ export interface PosterJob {
   market: PosterLanguage;
   copy: PosterCopy;
   shotKey?: string;
+  /**
+   * Title, the line under it, and the selling points are all empty.
+   * The caller writes selling-point copy from the product photo. User copy is used when this is false.
+   */
+  generatedCopy?: boolean;
 }
 
 /**
@@ -59,40 +64,47 @@ export function normalizePosterCopy(input: unknown): PosterCopy {
     }
   }
   return {
-    series: text(src.series),
+    series: "",
     title: text(src.title),
     dek: text(src.dek),
     tags,
   };
 }
 
-/** Title and every layer above it are empty, so this image gets no poster type. */
+/** Title, the line under it, or a selling point is present. Series names are not drawn. */
 export function posterHasType(copy: PosterCopy): boolean {
-  return Boolean(copy.title || copy.series);
+  return Boolean(copy.title || copy.dek || copy.tags.some((tag) => tag.en || tag.cn));
 }
 
 export function posterCopyLines(input: unknown): string[] {
   const copy = normalizePosterCopy(input);
-  return [copy.series, copy.title, copy.dek, ...copy.tags.flatMap((tag) => [tag.en, tag.cn])]
+  return [copy.title, copy.dek, ...copy.tags.flatMap((tag) => [tag.en, tag.cn])]
     .map((line) => line.trim())
     .filter(Boolean);
 }
 
 /**
- * A poster job exists only when the merchant turned the template on,
- * wrote a title or series, and the shot is allowed to carry type.
+ * A text job exists when the merchant turned the switch on and the shot
+ * may carry type. Empty fields still return a job: the caller writes
+ * selling-point copy from the photo instead of skipping the frame.
+ * `market` overrides the retired poster-language field. Callers pass 目标语种.
  */
-export function parsePosterJob(input: unknown, shotKey?: string): PosterJob | null {
+export function parsePosterJob(input: unknown, shotKey?: string, market?: PosterLanguage): PosterJob | null {
   if (!input || typeof input !== "object") return null;
   const rec = input as Record<string, unknown>;
   if (rec.enabled !== true) return null;
-  const copy = normalizePosterCopy(rec.copy);
-  if (!posterHasType(copy)) return null;
   if (!posterShotEligible(shotKey)) return null;
+  const copy = normalizePosterCopy(rec.copy);
   const template: PosterTemplateChoice = rec.template === "A" || rec.template === "B" || rec.template === "C"
     ? rec.template
     : "auto";
-  return { template, market: posterLanguage(rec.market), copy, shotKey };
+  return {
+    template,
+    market: market ?? posterLanguage(rec.market),
+    copy,
+    shotKey,
+    generatedCopy: !posterHasType(copy),
+  };
 }
 
 export function posterFailureCode(error: unknown): string {

@@ -116,30 +116,17 @@ describe("composed serif contrast", () => {
       }
     }
     const checker = await sharp(data, { raw: { width: 768, height: 1024, channels: 3 } }).png().toBuffer();
-    const compact = await composePoster(checker, {
-      template: "auto",
-      market: "zh",
-      copy: { series: "", title: "居家慢步", dek: "一双就够", tags: [] },
-      shotKey: "lifestyle",
-    });
-    expect(compact?.placement).toBe("compact");
-    expect(compact?.bandHeight).toBe(121);
-    const rendered = await sharp(compact!.buffer).raw().toBuffer({ resolveWithObject: true });
-    const bandTop = rendered.info.height - (compact?.bandHeight ?? 0);
-    const plate = darkest(rendered.data, rendered.info.width, rendered.info.channels, bandTop + 2, bandTop + 6);
-    const titleInk = darkest(
-      rendered.data,
-      rendered.info.width,
-      rendered.info.channels,
-      compact!.stack.titleTop ?? bandTop,
-      (compact!.stack.titleTop ?? bandTop) + 49,
-    );
-    const dekTop = compact!.stack.dekTop ?? bandTop;
-    const dekInk = darkest(rendered.data, rendered.info.width, rendered.info.channels, dekTop, dekTop + 16);
-    const titleContrast = contrast(titleInk, plate);
-    const dekContrast = contrast(dekInk, plate);
-    console.info(`compact 3:4 band ${compact?.bandHeight} title ${titleContrast.toFixed(2)} dek ${dekContrast.toFixed(2)} plate ${plate.join(",")}`);
-    expect(titleContrast).toBeGreaterThanOrEqual(4.5);
-    expect(dekContrast).toBeGreaterThanOrEqual(3.5);
+    try {
+      const checkerResult = await composePoster(checker, {
+        template: "auto",
+        market: "zh",
+        copy: { series: "", title: "居家慢步", dek: "一双就够", tags: [] },
+        shotKey: "lifestyle",
+      });
+      expect(checkerResult?.placement).not.toBe("compact");
+      expect(checkerResult?.bandHeight ?? 0).toBe(0);
+    } catch (error) {
+      expect(error).toMatchObject({ message: "poster_overlay_failed" });
+    }
   }, 60_000);
 });

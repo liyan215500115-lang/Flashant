@@ -46,9 +46,41 @@ describe("selling-point copy", () => {
 
   it("rejects vision copy that is only a name, a color, or a claim", () => {
     expect(qualifySellingPointLayers({ ...SLIPPERS, points: [...SLIPPERS.points] }, "棉拖鞋")).toBeTruthy();
-    expect(qualifySellingPointLayers({ ...SLIPPERS, series: "棉拖鞋" }, "棉拖鞋")).toBeNull();
+    expect(qualifySellingPointLayers({ ...SLIPPERS, title1: "棉拖鞋" }, "棉拖鞋")).toBeNull();
     expect(qualifySellingPointLayers({ ...SLIPPERS, dek: "浅色外观" }, "")).toBeNull();
     expect(qualifySellingPointLayers({ ...SLIPPERS, title2: "保湿 8 小时" }, "")).toBeNull();
+    expect(qualifySellingPointLayers({ ...SLIPPERS, points: [...SLIPPERS.points] }, "棉拖鞋", "zh")).toBeTruthy();
+    expect(qualifySellingPointLayers({ ...SLIPPERS, points: [...SLIPPERS.points] }, "棉拖鞋", "en")).toBeNull();
+    expect(qualifySellingPointLayers({
+      title1: "幅広の縞模様",
+      title2: "履き口からそのまま",
+      dek: "織りの中敷き",
+      points: [
+        { main: "幅広の甲", sub: "縦の織り" },
+        { main: "織りの床", sub: "細かい目" },
+        { main: "縁の縄目", sub: "底を囲む" },
+      ],
+    }, "スリッパ", "ja")).toBeTruthy();
+    expect(qualifySellingPointLayers({
+      title1: "幅広の縞模様",
+      title2: "履き口からそのまま",
+      dek: "織りの中敷き",
+      points: [
+        { main: "幅広の甲", sub: "縦の織り" },
+        { main: "織りの床", sub: "細かい目" },
+        { main: "縁の縄目", sub: "底を囲む" },
+      ],
+    }, "スリッパ", "en")).toBeNull();
+    expect(qualifySellingPointLayers({
+      title1: "Wide knit strap",
+      title2: "Step straight in",
+      dek: "Woven footbed",
+      points: [
+        { main: "Wide strap", sub: "Vertical knit" },
+        { main: "Woven bed", sub: "Fine texture" },
+        { main: "Cord edge", sub: "Around the sole" },
+      ],
+    }, "slippers", "en")).toBeTruthy();
     expect(SELLING_POINT_COPY_UNQUALIFIED).not.toMatch(/poster|叠加海报/);
   });
 

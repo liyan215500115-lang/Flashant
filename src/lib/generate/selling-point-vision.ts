@@ -50,7 +50,7 @@ export async function writeSellingPointLayersFromImage(
       thinking: { type: "disabled" },
     } as never);
     const text = response.choices[0]?.message?.content?.trim() ?? "";
-    return qualifySellingPointLayers(text, title);
+    return qualifySellingPointLayers(text, title, input.language);
   } catch {
     return null;
   }
