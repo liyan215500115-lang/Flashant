@@ -15,7 +15,7 @@ export const DETAIL_TYPE_DIRECTION_EN: Record<string, string> = {
   color_variants:
     "Merchandising displays of this SKU on the selected style's background.",
   selling_points:
-    "Hero plate on the selected style's background. Empty space for a two-line title, one line under it, and three short selling points in a row. No series name. No bottom bar. Do not draw text.",
+    "Hero plate on the selected style's background. Leave empty space. Do not paint a headline, caption, or selling-point label. No series name. No bottom bar. Do not draw text.",
   material:
     "Macro material texture on the selected style's ground; empty space for overlay; no drawn text.",
   size:
@@ -38,7 +38,7 @@ export const DETAIL_TYPE_DIRECTION_ZH: Record<string, string> = {
   multi_angle: "多角度·所选风格背景上的单帧另一机位；禁止拼贴宫格；不加原图没有的标。",
   flatlay: "平铺·在所选风格的台面上俯拍。不要换成另一张桌子。",
   color_variants: "颜色款式·在所选风格背景上陈列本 SKU。",
-  selling_points: "核心卖点·背景跟所选风格。留空给两行标题、标题下一行和底部并排的三个卖点。不要系列名。不要底栏。禁止自绘字。",
+  selling_points: "核心卖点·背景跟所选风格。画面留空。不要自绘标题、说明或卖点字。不要系列名。不要底栏。禁止自绘字。",
   material: "材质成分·材质微距，台面跟所选风格；预留叠字；禁止自绘字。",
   size: "尺寸参考·产品加真实参照物，台面跟所选风格；预留叠字；禁止自绘字。",
   craft: "制作工艺·工艺静物，台面跟所选风格；预留叠字；禁止自绘字。",

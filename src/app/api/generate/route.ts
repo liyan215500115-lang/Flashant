@@ -195,7 +195,7 @@ const TYPE_TEMPLATES: Record<string, {
     lighting: "Three-point studio lighting: large softbox key from top-left, subtle fill from front, soft separation from the background, 5500K. No colored glow, under-glow, or decorative rim light that is not in the source photo",
     camera: "f/8 for full product sharpness, 70mm lens, straight-on product photography angle",
     mood: "Clean minimal e-commerce packshot, pure professional presentation",
-    technical: "Photoreal e-commerce product photography. No on-image text.",
+    technical: "Photoreal e-commerce product photography. No on-image text. Do not paint headlines, captions, or selling-point labels.",
   },
   material: {
     composition: "Extreme macro close-up of product material and texture, filling most of the frame, clean light ground, empty margin for text overlay",

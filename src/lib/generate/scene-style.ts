@@ -85,7 +85,7 @@ const SCENE_SETTINGS: Record<string, string> = {
 
 /** Real-font overlay layout for 核心卖点. The image model does not draw this type. */
 export const SELLING_POINTS_LAYOUT =
-  "Leave empty space for a two-line title, one line under the title, and three short selling points in a row. Put that type in empty space. Do not paint a series name, a bottom bar, or a caption panel. Do not draw the type. Do not fall back to a single line under the product.";
+  "Leave empty space for a later two-line title, one line under the title, and three short selling points. Do not paint a headline, caption, selling-point label, series name, bottom bar, or caption panel. Do not draw any marketing words. Do not fall back to a single line under the product.";
 
 /** Compare stays one backdrop. The difference is angle or finish. */
 export const COMPARE_SAME_GROUND =

@@ -468,8 +468,10 @@ export function layoutCompleteStack(
   for (const scale of scales) {
     const titleSize = Math.max(12, Math.round(px(40, shortSide) * scale));
     const dekSize = Math.max(10, Math.round(px(22, shortSide) * scale));
-    const mainSize = Math.max(9, Math.round(px(18, shortSide) * scale));
-    const subSize = Math.max(8, Math.round(px(15, shortSide) * scale));
+    const readablePoints = shortSide >= 640;
+    const pointScale = readablePoints ? Math.max(scale, 0.84) : scale;
+    const mainSize = Math.max(readablePoints ? 22 : 9, Math.round(px(readablePoints ? 28 : 18, shortSide) * pointScale));
+    const subSize = Math.max(readablePoints ? 16 : 8, Math.round(px(readablePoints ? 22 : 15, shortSide) * pointScale));
     const gap = Math.max(4, Math.round(px(10, shortSide) * scale));
     const colGap = Math.max(6, Math.round(px(14, shortSide) * scale));
     const titles: string[][] = [];

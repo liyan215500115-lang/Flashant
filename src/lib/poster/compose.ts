@@ -499,11 +499,13 @@ function faceZones(people: PersonHit, width: number, height: number): Rect[] {
     const boxWidth = Math.max(1, box.right - box.left);
     const boxHeight = Math.max(1, box.bottom - box.top);
     if (boxWidth * boxHeight > 0.7 * width * height) {
+      // Close-up portraits put the cheek on the left edge. Keep the top-left
+      // corner free so a feet shot can still letter above the legs.
       return {
-        left: width * 0.22,
-        top: height * 0.08,
-        right: width * 0.6,
-        bottom: height * 0.58,
+        left: width * 0.02,
+        top: height * 0.16,
+        right: width * 0.72,
+        bottom: height * 0.70,
       };
     }
     const inset = boxWidth * 0.1;
@@ -685,7 +687,7 @@ function placeDetailCopy(
           continue;
         }
         if (!bounds) continue;
-        if (avoid && overlapFraction(bounds, avoid) > 0.02) continue;
+        if (avoid && (overlapFraction(bounds, avoid) > 0.02 || overlapFraction(avoid, bounds) > 0.02)) continue;
         if (faces.some((face) => overlapFraction(bounds, face) > 0.12)) continue;
         if (contrastsPass(placed, source, language, null)) {
           return { runs: placed, bounds, scrim: null as Scrim | null, fallback: null as Plan["fallback"] };

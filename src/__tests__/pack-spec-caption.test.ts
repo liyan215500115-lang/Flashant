@@ -214,6 +214,7 @@ describe("info-shot spec captions", () => {
     expect(prompt).toContain(PRESERVE_PRODUCT_LETTERING);
     expect(prompt).not.toContain("85%");
     expect(prompt).toContain("Do not paint a bottom bar");
+    expect(prompt).toContain("Do not paint a headline, caption, selling-point label");
     expect(openaiCreate).not.toHaveBeenCalled();
 
     const storedPrompt = String(vi.mocked(db.generatedImage.create).mock.calls[0][0].data.promptUsed);
@@ -289,6 +290,10 @@ describe("info-shot spec captions", () => {
     };
     expect(meta.lettered).not.toBe(true);
     expect(meta.copy).toBeUndefined();
+    const prompt = String(fluxCreate.mock.calls[0][0].prompt);
+    expect(prompt).toContain("Do not paint a headline, caption, selling-point label");
+    expect(prompt).toContain("Do not draw any marketing words");
+    expect(prompt).toContain("two-line title");
   });
 
   it("letters 核心卖点 from vision when the switch is on and the fields are empty", async () => {
