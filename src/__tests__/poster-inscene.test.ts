@@ -153,6 +153,47 @@ describe("in-scene decision", () => {
     expect(square?.originY).toBe(1024 - (square?.band ?? 0));
   });
 
+  it("inks each bottom point from the ground under that point", async () => {
+    const light = await flat(640, 640, { r: 214, g: 196, b: 168 });
+    const dark = await sharp({
+      create: { width: 220, height: 140, channels: 3, background: { r: 72, g: 52, b: 38 } },
+    }).png().toBuffer();
+    const image = await sharp(light).composite([{ input: dark, left: 0, top: 500 }]).png().toBuffer();
+    const result = await composePoster(image, job({
+      series: "",
+      title: "金色细圈耳饰\n光面弧线清楚",
+      dek: "贴耳佩戴，轮廓干净",
+      tags: [
+        { en: "金色圈面", cn: "光面反光" },
+        { en: "细圈轮廓", cn: "弧线清楚" },
+        { en: "轻巧耳饰", cn: "贴耳佩戴" },
+      ],
+    }, "scene_atmosphere"));
+    expect(result?.placement).toBe("inscene");
+    expect(result?.bandHeight).toBe(0);
+    expect(result?.painted.filter((line) => line.role === "tagEn")).toHaveLength(3);
+    const { data, info } = await sharp(result!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const inkAt = (x0: number, x1: number) => {
+      let lightInk = 0;
+      let darkInk = 0;
+      for (let y = 560; y < 630; y += 1) {
+        for (let x = x0; x < x1; x += 1) {
+          const i = (y * info.width + x) * info.channels;
+          const luma = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+          if (luma > 200) lightInk += 1;
+          if (luma < 50) darkInk += 1;
+        }
+      }
+      return { lightInk, darkInk };
+    };
+    const left = inkAt(16, 200);
+    const right = inkAt(430, 620);
+    expect(left.lightInk).toBeGreaterThan(20);
+    expect(left.darkInk).toBeLessThan(left.lightInk);
+    expect(right.darkInk).toBeGreaterThan(20);
+    expect(right.lightInk).toBeLessThan(right.darkInk);
+  });
+
   it("keeps the title stack above the bottom points when a face pushes type down", async () => {
     const image = await checker(640, 640);
     const open = await flat(640, 220, { r: 236, g: 226, b: 210 });

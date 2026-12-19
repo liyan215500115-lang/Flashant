@@ -269,6 +269,63 @@ function contrastsPass(runs: Run[], source: PixelSource, language: PosterLanguag
   return true;
 }
 
+function minContrast(runs: Run[], source: PixelSource, language: PosterLanguage): number {
+  let lowest = Infinity;
+  for (const run of runs) {
+    const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
+    const bounds = runBounds(run, shaped);
+    if (!bounds) throw new Error("caption_glyphs_missing");
+    const bg = medianRgb(source, bounds);
+    const fg = blend(hexToRgb(run.color), bg, run.alpha);
+    lowest = Math.min(lowest, contrastRatio(fg, bg));
+  }
+  return lowest;
+}
+
+function lumaOf(color: Rgb): number {
+  return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+}
+
+/** Each bottom selling point takes the ink that reads on the ground under that point. */
+function recolorPointColumns(runs: Run[], source: PixelSource, language: PosterLanguage): Run[] {
+  const groups = new Map<number, Run[]>();
+  for (const run of runs) {
+    if (run.role !== "tagEn" && run.role !== "tagCn") continue;
+    const key = Math.round(run.x);
+    const group = groups.get(key) ?? [];
+    group.push(run);
+    groups.set(key, group);
+  }
+  if (groups.size === 0) return runs;
+  const colors = new Map<number, string>();
+  for (const [key, group] of groups) {
+    const bounds = shapedBounds(group, language);
+    const sampled = bounds ? medianRgb(source, bounds) : { r: 128, g: 128, b: 128 };
+    const choice = inkForLuma(lumaOf(sampled), 140);
+    const primary = group.map((run) => ({ ...run, color: choice.primary.color, alpha: 1 }));
+    if (contrastsPass(primary, source, language, null)) {
+      colors.set(key, choice.primary.color);
+      continue;
+    }
+    const alternate = group.map((run) => ({ ...run, color: choice.alternate.color, alpha: 1 }));
+    if (contrastsPass(alternate, source, language, null)) {
+      colors.set(key, choice.alternate.color);
+      continue;
+    }
+    colors.set(
+      key,
+      minContrast(alternate, source, language) > minContrast(primary, source, language)
+        ? choice.alternate.color
+        : choice.primary.color,
+    );
+  }
+  return runs.map((run) => {
+    if (run.role !== "tagEn" && run.role !== "tagCn") return run;
+    const color = colors.get(Math.round(run.x));
+    return color ? { ...run, color, alpha: 1 } : run;
+  });
+}
+
 function stackMetrics(runs: Run[]): PosterComposeResult["stack"] {
   const top = (role: PosterRole) => {
     const run = runs.find((item) => item.role === role);
@@ -691,14 +748,15 @@ function placeDetailCopy(
         if (avoid && (overlapFraction(bounds, avoid) > 0.02 || overlapFraction(avoid, bounds) > 0.02)) continue;
         if (keepAbove && bounds.bottom + stackGap > keepAbove.top) continue;
         if (faces.some((face) => overlapFraction(bounds, face) > 0.12)) continue;
-        if (contrastsPass(placed, source, language, null)) {
-          return { runs: placed, bounds, scrim: null as Scrim | null, fallback: null as Plan["fallback"] };
+        const colored = recolorPointColumns(placed, source, language);
+        if (contrastsPass(colored, source, language, null)) {
+          return { runs: colored, bounds, scrim: null as Scrim | null, fallback: null as Plan["fallback"] };
         }
-        const swapped = runsFrom(laid.runs, spot.x, spot.y, inks.alternate);
+        const swapped = recolorPointColumns(runsFrom(laid.runs, spot.x, spot.y, inks.alternate), source, language);
         if (contrastsPass(swapped, source, language, null)) {
           return { runs: swapped, bounds, scrim: null as Scrim | null, fallback: "contrast" as Plan["fallback"] };
         }
-        return { runs: placed, bounds, scrim: null as Scrim | null, fallback: "contrast" as Plan["fallback"] };
+        return { runs: colored, bounds, scrim: null as Scrim | null, fallback: "contrast" as Plan["fallback"] };
       }
     }
     return null;
