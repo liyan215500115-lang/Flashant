@@ -36,7 +36,7 @@ import {
 } from "@/lib/generate/pack-picker-copy";
 import { downloadUrl } from "@/lib/download-image";
 import { canvasImageFromViewedShot, viewedShotFileUrl } from "@/lib/viewed-shot";
-import { PosterFields, type PosterTagDraft, type PosterTemplateChoice } from "@/components/studio/poster-fields";
+import { PosterFields, type PosterTagDraft } from "@/components/studio/poster-fields";
 
 const TYPE_GROUPS = [
   {
@@ -153,8 +153,6 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
     market?: string;
   }>>([]);
   const [posterEnabled, setPosterEnabled] = useState(false);
-  const [posterTemplate, setPosterTemplate] = useState<PosterTemplateChoice>("auto");
-  const [posterSeries, setPosterSeries] = useState("");
   const [posterTitle, setPosterTitle] = useState("");
   const [posterDek, setPosterDek] = useState("");
   const [posterTags, setPosterTags] = useState<PosterTagDraft[]>([
@@ -218,8 +216,6 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
         setOpen(draft.open || !!initialResults?.length);
         if (draft.poster) {
           setPosterEnabled(draft.poster.enabled === true);
-          setPosterTemplate(draft.poster.template === "A" || draft.poster.template === "B" || draft.poster.template === "C" ? draft.poster.template : "auto");
-          setPosterSeries(draft.poster.series);
           setPosterTitle(draft.poster.title);
           setPosterDek(draft.poster.dek);
           setPosterTags(draft.poster.tags);
@@ -238,14 +234,14 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
       poster: {
         enabled: posterEnabled,
         language: "zh",
-        template: posterTemplate,
-        series: posterSeries,
+        template: "auto",
+        series: "",
         title: posterTitle,
         dek: posterDek,
         tags: posterTags,
       },
     });
-  }, [projectId, selected, category, lockStyle, lockPerson, perTypeDesc, open, initialResults?.length, posterEnabled, posterTemplate, posterSeries, posterTitle, posterDek, posterTags]);
+  }, [projectId, selected, category, lockStyle, lockPerson, perTypeDesc, open, initialResults?.length, posterEnabled, posterTitle, posterDek, posterTags]);
 
   // Sync initialResults after async load (e.g. when project is fetched from API)
   useEffect(() => {
@@ -334,9 +330,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
         key: shot.key,
         url: shot.url,
         rawUrl: shot.url,
-        label: shot.poster
-          ? `${TYPE_LABELS[shot.key] || shot.label || shot.key} · ${t("studio.poster.badge")}`
-          : (TYPE_LABELS[shot.key] || shot.label || shot.key),
+        label: TYPE_LABELS[shot.key] || shot.label || shot.key,
         id: shot.id,
         unlettered: shot.unlettered,
         lettered: shot.lettered,
@@ -435,9 +429,7 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
           ...(posterEnabled ? {
             poster: {
               enabled: true,
-              template: posterTemplate,
               copy: {
-                series: posterSeries,
                 title: posterTitle,
                 dek: posterDek,
                 tags: posterTags,
@@ -550,10 +542,9 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            template: posterTemplate,
             targetLanguage: targetLanguage?.trim() || undefined,
             interfaceLanguage: (interfaceLanguage ?? locale).trim() || undefined,
-            copy: { series: posterSeries, title: posterTitle, dek: posterDek, tags: posterTags },
+            copy: { title: posterTitle, dek: posterDek, tags: posterTags },
           }),
         });
         const data = await res.json().catch(() => ({} as { error?: string; image?: { id?: string; url?: string } }));
@@ -782,13 +773,9 @@ export function StudioDetailPanel({ projectId, productImageId, basePrompt, produ
           <PosterFields
             enabled={posterEnabled}
             onEnabled={setPosterEnabled}
-            template={posterTemplate}
-            onTemplate={setPosterTemplate}
-            series={posterSeries}
             title={posterTitle}
             dek={posterDek}
             tags={posterTags}
-            onSeries={setPosterSeries}
             onTitle={setPosterTitle}
             onDek={setPosterDek}
             onTag={(index, field, value) => {

@@ -13,12 +13,9 @@ import {
 } from "@/lib/poster/copy";
 import { posterMarketFromLanguage } from "@/lib/poster/options";
 import {
-  layersFromPosterFields,
   posterCopyFromSellingLayers,
   resolveSellingPointLanguage,
-  type SellingPointLayers,
 } from "@/lib/generate/selling-point-copy";
-import { renderSellingPointPlate } from "@/lib/generate/selling-point-plate";
 import { writeSellingPointLayersFromImage } from "@/lib/generate/selling-point-vision";
 import type { Prisma } from "@prisma/client";
 
@@ -91,28 +88,7 @@ export async function POST(
 
     const file = await readObjectBuffer(readableKey);
     let generatedCopy = false;
-    let sellingLayers: SellingPointLayers | null = null;
-    if (shotKey === "selling_points") {
-      sellingLayers = layersFromPosterFields({ copy });
-      if (!sellingLayers && !posterHasType(copy)) {
-        generatedCopy = true;
-        sellingLayers = await writeSellingPointLayersFromImage({
-          image: file.buffer,
-          language: sellingLanguage,
-          productTitle: image.project.title ?? "",
-        });
-        if (!sellingLayers) {
-          sellingLayers = await writeSellingPointLayersFromImage({
-            image: file.buffer,
-            language: sellingLanguage,
-            productTitle: image.project.title ?? "",
-          });
-        }
-      }
-      if (!sellingLayers) {
-        return NextResponse.json({ error: "selling_point_copy_unqualified" }, { status: 422 });
-      }
-    } else if (!posterHasType(copy)) {
+    if (!posterHasType(copy)) {
       generatedCopy = true;
       const layers = await writeSellingPointLayersFromImage({
         image: file.buffer,
@@ -133,19 +109,13 @@ export async function POST(
     let renderedTemplate = template === "auto" ? "A" : template;
     let renderedFallback: string | null = null;
     try {
-      if (shotKey === "selling_points" && sellingLayers) {
-        const plate = await renderSellingPointPlate(file.buffer, sellingLayers, sellingLanguage);
-        renderedBuffer = plate.buffer;
-        renderedTemplate = "A";
-      } else {
-        const rendered = await composePoster(file.buffer, { template, market, copy, shotKey });
-        if (!rendered) {
-          return NextResponse.json({ error: "poster_overlay_failed" }, { status: 422 });
-        }
-        renderedBuffer = rendered.buffer;
-        renderedTemplate = rendered.template;
-        renderedFallback = rendered.fallback;
+      const rendered = await composePoster(file.buffer, { template, market, copy, shotKey });
+      if (!rendered) {
+        return NextResponse.json({ error: "poster_overlay_failed" }, { status: 422 });
       }
+      renderedBuffer = rendered.buffer;
+      renderedTemplate = rendered.template;
+      renderedFallback = rendered.fallback;
     } catch (error) {
       return NextResponse.json({ error: posterFailureCode(error) }, { status: 422 });
     }
@@ -165,7 +135,7 @@ export async function POST(
     };
     delete nextMeta.posterRole;
     delete nextMeta.posterSourceId;
-    if (sellingLayers) nextMeta.sellingPointLayers = sellingLayers;
+    delete nextMeta.sellingPointLayers;
     await db.generatedImage.update({
       where: { id: source.id },
       data: {

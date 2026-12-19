@@ -46,7 +46,7 @@ describe("selling-point copy", () => {
 
   it("rejects vision copy that is only a name, a color, or a claim", () => {
     expect(qualifySellingPointLayers({ ...SLIPPERS, points: [...SLIPPERS.points] }, "棉拖鞋")).toBeTruthy();
-    expect(qualifySellingPointLayers({ ...SLIPPERS, series: "棉拖鞋" }, "棉拖鞋")).toBeNull();
+    expect(qualifySellingPointLayers({ ...SLIPPERS, title1: "棉拖鞋" }, "棉拖鞋")).toBeNull();
     expect(qualifySellingPointLayers({ ...SLIPPERS, dek: "浅色外观" }, "")).toBeNull();
     expect(qualifySellingPointLayers({ ...SLIPPERS, title2: "保湿 8 小时" }, "")).toBeNull();
     expect(SELLING_POINT_COPY_UNQUALIFIED).not.toMatch(/poster|叠加海报/);

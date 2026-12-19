@@ -36,8 +36,9 @@ describe("poster copy", () => {
   it("does not invent merchant copy and drops empty layers", () => {
     expect(normalizePosterCopy(undefined)).toEqual({ series: "", title: "", dek: "", tags: [] });
     expect(parsePosterJob({ enabled: false, copy: COPY })).toBeNull();
-    const empty = parsePosterJob({ enabled: true, copy: { dek: "only a dek", tags: [{ en: "TAG", cn: "" }] } });
+    const empty = parsePosterJob({ enabled: true, copy: { dek: "", tags: [] } });
     expect(empty?.generatedCopy).toBe(true);
+    expect(parsePosterJob({ enabled: true, copy: { dek: "only a dek", tags: [{ en: "TAG", cn: "" }] } })?.generatedCopy).toBe(false);
     expect(empty?.copy.title).toBe("");
     expect(empty?.copy.series).toBe("");
     expect(parsePosterJob({ enabled: true, market: "en", copy: { title: "Hello" } })?.generatedCopy).toBe(false);
@@ -104,8 +105,10 @@ describe("poster layout", () => {
     const withoutDek = await composePoster(image, job({ ...copy, dek: "" }, "B"));
     expect(withDek?.stack.dekTop).not.toBeNull();
     expect(withoutDek?.stack.dekTop).toBeNull();
+    expect(withDek?.stack.dekTop).not.toBeNull();
     expect(withoutDek?.stack.titleTop).toBe(withDek?.stack.titleTop);
-    expect(withoutDek?.stack.tagTop ?? 0).toBeLessThan(withDek?.stack.tagTop ?? 0);
+    expect(withoutDek?.painted.some((line) => line.role === "dek")).toBe(false);
+    expect(withDek?.painted.some((line) => line.role === "dek")).toBe(true);
   });
 
   it("puts type in the quiet part of the photo when the product blocks the top", async () => {
@@ -248,13 +251,14 @@ describe("poster workbench copy", () => {
     expect(zh("studio.poster.tagCn")).toBe("副行");
     expect(en("studio.poster.tagEn")).toBe("Main line");
     expect(zh("studio.poster.tagEn")).not.toBe("英文");
-    expect(zh("studio.poster.offHint")).toContain("核心卖点");
+    expect(zh("studio.poster.offHint")).toContain("都不加文字");
+    expect(zh("studio.poster.offHint")).not.toContain("仍带");
     expect(zh("studio.poster.onHint")).toContain("不再另存");
     expect(zh("studio.poster.onHint")).toContain("使用场景");
     expect(zh("studio.poster.emptyHint")).toContain("目标语种");
     expect(zh("studio.poster.scope")).toContain("留白");
     expect(zh("studio.poster.scope")).toContain("侧栏");
-    expect(en("studio.poster.onHint").toLowerCase()).toContain("no separate poster");
+    expect(en("studio.poster.onHint").toLowerCase()).toContain("no extra image");
     expect(en("studio.poster.emptyHint").toLowerCase()).toContain("target language");
     expect(zh("studio.poster.reapply")).toContain("详情图");
   });

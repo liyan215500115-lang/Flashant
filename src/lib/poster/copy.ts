@@ -24,8 +24,8 @@ export interface PosterJob {
   copy: PosterCopy;
   shotKey?: string;
   /**
-   * Title and series are both empty. The caller writes selling-point copy
-   * from the product photo before drawing. User copy is used when this is false.
+   * Title, the line under it, and the selling points are all empty.
+   * The caller writes selling-point copy from the product photo. User copy is used when this is false.
    */
   generatedCopy?: boolean;
 }
@@ -64,29 +64,29 @@ export function normalizePosterCopy(input: unknown): PosterCopy {
     }
   }
   return {
-    series: text(src.series),
+    series: "",
     title: text(src.title),
     dek: text(src.dek),
     tags,
   };
 }
 
-/** Title and every layer above it are empty, so this image gets no poster type. */
+/** Title, the line under it, or a selling point is present. Series names are not drawn. */
 export function posterHasType(copy: PosterCopy): boolean {
-  return Boolean(copy.title || copy.series);
+  return Boolean(copy.title || copy.dek || copy.tags.some((tag) => tag.en || tag.cn));
 }
 
 export function posterCopyLines(input: unknown): string[] {
   const copy = normalizePosterCopy(input);
-  return [copy.series, copy.title, copy.dek, ...copy.tags.flatMap((tag) => [tag.en, tag.cn])]
+  return [copy.title, copy.dek, ...copy.tags.flatMap((tag) => [tag.en, tag.cn])]
     .map((line) => line.trim())
     .filter(Boolean);
 }
 
 /**
- * A poster job exists when the merchant turned the template on and the shot
- * may carry type. An empty title and series still returns a job: the caller
- * writes selling-point copy from the photo instead of skipping the frame.
+ * A text job exists when the merchant turned the switch on and the shot
+ * may carry type. Empty fields still return a job: the caller writes
+ * selling-point copy from the photo instead of skipping the frame.
  * `market` overrides the retired poster-language field. Callers pass 目标语种.
  */
 export function parsePosterJob(input: unknown, shotKey?: string, market?: PosterLanguage): PosterJob | null {

@@ -7,6 +7,7 @@ import {
   type PosterTemplateChoice,
 } from "@/lib/poster/copy";
 import { shapePosterText, type PosterWeight, type ShapedGlyph } from "@/lib/poster/fonts";
+import { commandsToPath } from "@/lib/generate/selling-point-font";
 import type { PosterLanguage } from "@/lib/poster/options";
 import {
   detectPeople,
@@ -194,7 +195,7 @@ function runsFrom(
   return laid.map((run) => ({
     role: run.role,
     text: run.text,
-    x: originX,
+    x: originX + (run.dx ?? 0),
     baseline: originY + run.top + run.fontSize,
     fontSize: run.fontSize,
     weight: run.weight,
@@ -285,7 +286,8 @@ function svgFor(runs: Run[], width: number, height: number, language: PosterLang
     let x = run.x;
     for (const glyph of shaped) {
       if (glyph.face) {
-        const data = glyph.face.font.getPath(glyph.ch, x, run.baseline, run.fontSize).toPathData(1);
+        const glyphPath = glyph.face.font.getPath(glyph.ch, x, run.baseline, run.fontSize);
+        const data = commandsToPath(glyphPath.commands ?? []);
         if (!data.trim()) throw new Error("caption_glyphs_missing");
         commands.push(data);
         if (glyph.syntheticBold) synthetic = true;
@@ -532,8 +534,8 @@ function regionStats(source: PixelSource, x0: number, y0: number, width: number,
   let count = 0;
   const x1 = Math.min(source.width - 2, x0 + width);
   const y1 = Math.min(source.height - 2, y0 + height);
-  for (let y = Math.max(1, y0); y < y1; y += 6) {
-    for (let x = Math.max(1, x0); x < x1; x += 6) {
+  for (let y = Math.max(1, y0); y < y1; y += 3) {
+    for (let x = Math.max(1, x0); x < x1; x += 3) {
       const at = (px: number, py: number) => {
         const i = (py * source.width + px) * source.channels;
         return (source.data[i] + source.data[i + 1] + source.data[i + 2]) / 3;
@@ -549,8 +551,8 @@ function regionStats(source: PixelSource, x0: number, y0: number, width: number,
 
 /** Quiet corners are where detail type belongs, ahead of a smooth patch on the subject. */
 function cornerOpenRects(source: PixelSource): QuietRect[] {
-  const width = Math.round(source.width * 0.36);
-  const height = Math.round(source.height * 0.34);
+  const width = Math.round(source.width * 0.72);
+  const height = Math.round(source.height * 0.4);
   const spots = [
     [20, 20],
     [source.width - width - 20, 20],
@@ -561,7 +563,7 @@ function cornerOpenRects(source: PixelSource): QuietRect[] {
   for (const [x, y] of spots) {
     if (x < 0 || y < 0) continue;
     const stats = regionStats(source, x, y, width, height);
-    if (stats.edge > 14) continue;
+    if (stats.edge > 10) continue;
     rects.push({
       x, y, w: width, h: height,
       score: 1,
@@ -585,6 +587,36 @@ function cornerOpenRects(source: PixelSource): QuietRect[] {
       lumMedian: frame.luma,
     });
   }
+  const bandH = Math.round(source.height * 0.42);
+  for (const y of [16, Math.max(16, source.height - bandH - 16)]) {
+    const stats = regionStats(source, 16, y, Math.max(1, source.width - 32), bandH);
+    if (stats.edge > 10) continue;
+    rects.push({
+      x: 16,
+      y,
+      w: Math.max(1, source.width - 32),
+      h: bandH,
+      score: 1,
+      productFrac: 0,
+      edgeMean: stats.edge,
+      lumStd: 0,
+      lumMedian: stats.luma,
+    });
+  }
+  const footH = Math.round(source.height * 0.22);
+  const footY = Math.max(16, source.height - footH - 16);
+  const foot = regionStats(source, 16, footY, Math.max(1, source.width - 32), footH);
+  rects.push({
+    x: 16,
+    y: footY,
+    w: Math.max(1, source.width - 32),
+    h: footH,
+    score: 1,
+    productFrac: 0,
+    edgeMean: foot.edge,
+    lumStd: 0,
+    lumMedian: foot.luma,
+  });
   return rects;
 }
 
@@ -611,72 +643,90 @@ function placeDetailCopy(
   const faces = faceZones(people, source.width, source.height);
   const frameEdge = frameEdgeMean(source);
   const personFills = people.boxes.some((box) => (box.right - box.left) * (box.bottom - box.top) > 0.8 * source.width * source.height);
-  for (const rect of rects) {
-    if (personFills && !(rect.edgeMean + 1.5 < frameEdge * 0.85)) continue;
-    const maxWidth = rect.w - inner * 2;
-    const maxHeight = rect.h - inner * 2;
-    const laid = layoutCompleteStack(copy, maxWidth, maxHeight, shortSide, language);
-    if (!laid) continue;
-    const choice = inkForLuma(rect.lumMedian, 140);
-    const inks = {
-      primary: { color: choice.primary.color, softAlpha: 1 },
-      alternate: { color: choice.alternate.color, softAlpha: 1 },
-    };
-    const stackWidth = Math.max(...laid.runs.map((run) => {
-      const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
-      return shaped.reduce((sum, glyph) => sum + glyph.width, 0);
-    }));
-    const spots = [
-      [rect.x + inner, rect.y + inner],
-      [rect.x + rect.w - inner - stackWidth, rect.y + inner],
-      [rect.x + inner, rect.y + rect.h - inner - laid.height],
-      [rect.x + rect.w - inner - stackWidth, rect.y + rect.h - inner - laid.height],
-    ].map(([x, y]) => ({
-      x: Math.max(12, Math.min(x, source.width - stackWidth - 12)),
-      y: Math.max(12, Math.min(y, source.height - laid.height - 12)),
-    }));
-    const cx = source.width / 2;
-    spots.sort((a, b) => a.y - b.y || Math.abs(b.x + stackWidth / 2 - cx) - Math.abs(a.x + stackWidth / 2 - cx));
-    for (const spot of spots) {
-    const originX = spot.x;
-    const originY = spot.y;
-    const placed = runsFrom(laid.runs, originX, originY, inks.primary);
-    let bounds: Rect | null;
-    try {
-      bounds = shapedBounds(placed, language);
-    } catch (error) {
-      if (error instanceof Error && error.message === "caption_glyphs_missing") throw error;
-      continue;
+  const titleCopy: PosterCopy = { series: "", title: copy.title, dek: copy.dek, tags: [] };
+  const pointCopy: PosterCopy = { series: "", title: "", dek: "", tags: copy.tags };
+  const wantsTitle = Boolean(copy.title || copy.dek);
+  const wantsPoints = copy.tags.some((tag) => tag.en || tag.cn);
+
+  const placeBlock = (block: PosterCopy, prefer: "top" | "bottom", avoid: Rect | null) => {
+    const ordered = [...rects].sort((a, b) => prefer === "bottom" ? (b.y + b.h) - (a.y + a.h) : a.y - b.y);
+    for (const rect of ordered) {
+      if (personFills && !(rect.edgeMean + 1.5 < frameEdge * 0.85)) continue;
+      const maxWidth = rect.w - inner * 2;
+      const maxHeight = rect.h - inner * 2;
+      const laid = layoutCompleteStack(block, maxWidth, maxHeight, shortSide, language);
+      if (!laid) continue;
+      const choice = inkForLuma(rect.lumMedian, 140);
+      const inks = {
+        primary: { color: choice.primary.color, softAlpha: 1 },
+        alternate: { color: choice.alternate.color, softAlpha: 1 },
+      };
+      const stackWidth = Math.max(...laid.runs.map((run) => {
+        const shaped = shapePosterText(run.text, run.fontSize, run.weight, run.trackingEm, language);
+        return (run.dx ?? 0) + shaped.reduce((sum, glyph) => sum + glyph.width, 0);
+      }));
+      const spots = [
+        [rect.x + inner, rect.y + inner],
+        [rect.x + rect.w - inner - stackWidth, rect.y + inner],
+        [rect.x + inner, rect.y + rect.h - inner - laid.height],
+        [rect.x + rect.w - inner - stackWidth, rect.y + rect.h - inner - laid.height],
+      ].map(([x, y]) => ({
+        x: Math.max(12, Math.min(x, source.width - stackWidth - 12)),
+        y: Math.max(12, Math.min(y, source.height - laid.height - 12)),
+      }));
+      spots.sort((a, b) => prefer === "bottom" ? b.y - a.y : a.y - b.y);
+      for (const spot of spots) {
+        const placed = runsFrom(laid.runs, spot.x, spot.y, inks.primary);
+        let bounds: Rect | null;
+        try {
+          bounds = shapedBounds(placed, language);
+        } catch (error) {
+          if (error instanceof Error && error.message === "caption_glyphs_missing") throw error;
+          continue;
+        }
+        if (!bounds) continue;
+        if (avoid && overlapFraction(bounds, avoid) > 0.02) continue;
+        if (faces.some((face) => overlapFraction(bounds, face) > 0.12)) continue;
+        if (contrastsPass(placed, source, language, null)) {
+          return { runs: placed, bounds, scrim: null as Scrim | null, fallback: null as Plan["fallback"] };
+        }
+        const swapped = runsFrom(laid.runs, spot.x, spot.y, inks.alternate);
+        if (contrastsPass(swapped, source, language, null)) {
+          return { runs: swapped, bounds, scrim: null as Scrim | null, fallback: "contrast" as Plan["fallback"] };
+        }
+        return { runs: placed, bounds, scrim: null as Scrim | null, fallback: "contrast" as Plan["fallback"] };
+      }
     }
-    if (!bounds) continue;
-    if (faces.some((face) => overlapFraction(bounds, face) > 0.12)) continue;
-    const accept = (runs: Run[], scrim: Scrim | null, fallback: Plan["fallback"]): Plan => ({
-      template: "A",
-      placement: "inscene",
-      fallback,
-      canvas: { width: source.width, height: source.height },
-      plate: null,
-      plateBox: null,
-      scrim,
-      runs,
-      bandHeight: 0,
-    });
-    if (contrastsPass(placed, source, language, null)) return accept(placed, null, null);
-    const swapped = runsFrom(laid.runs, originX, originY, inks.alternate);
-    if (contrastsPass(swapped, source, language, null)) return accept(swapped, null, "contrast");
-    const scrimRect = expand(bounds, px(10, shortSide), source.width, source.height);
-    const scrim: Scrim = {
-      left: scrimRect.left,
-      top: scrimRect.top,
-      width: Math.max(0, scrimRect.right - scrimRect.left),
-      height: Math.max(0, scrimRect.bottom - scrimRect.top),
-      color: rect.lumMedian >= 140 ? PAPER : INK_FIELD,
-      alpha: SCRIM_ALPHA,
-    };
-    if (contrastsPass(placed, source, language, scrim)) return accept(placed, scrim, "scrim");
-    }
+    return null;
+  };
+
+  const titlePlace = wantsTitle ? placeBlock(titleCopy, "top", null) : null;
+  if (wantsTitle && !titlePlace) return null;
+  const pointPlace = wantsPoints ? placeBlock(pointCopy, "bottom", titlePlace?.bounds ?? null) : null;
+  if (wantsPoints && !pointPlace) return null;
+  const runs = [...(titlePlace?.runs ?? []), ...(pointPlace?.runs ?? [])];
+  if (runs.length === 0) return null;
+  const scrims = [titlePlace?.scrim, pointPlace?.scrim].filter((item): item is Scrim => Boolean(item));
+  let scrim: Scrim | null = null;
+  if (scrims.length === 1) scrim = scrims[0];
+  if (scrims.length === 2) {
+    const left = Math.min(scrims[0].left, scrims[1].left);
+    const top = Math.min(scrims[0].top, scrims[1].top);
+    const right = Math.max(scrims[0].left + scrims[0].width, scrims[1].left + scrims[1].width);
+    const bottom = Math.max(scrims[0].top + scrims[0].height, scrims[1].top + scrims[1].height);
+    scrim = { left, top, width: right - left, height: bottom - top, color: scrims[0].color, alpha: scrims[0].alpha };
   }
-  return null;
+  return {
+    template: "A",
+    placement: "inscene",
+    fallback: titlePlace?.fallback ?? pointPlace?.fallback ?? null,
+    canvas: { width: source.width, height: source.height },
+    plate: null,
+    plateBox: null,
+    scrim,
+    runs,
+    bandHeight: 0,
+  };
 }
 
 /**
@@ -698,33 +748,16 @@ export async function composePoster(
   const oriented = await sharp(image).rotate().png().toBuffer();
   const { data, info } = await sharp(oriented).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const source: PixelSource = { data, width: info.width, height: info.height, channels: info.channels };
-  const config = resolveQuietZoneConfig(options?.quietZone);
-  const field = prepareQuietField(source, config);
-  const ratio = source.width / source.height;
-  const band: BandRatio = Math.abs(ratio - 1) <= 0.08
-    ? "square"
-    : ratio > 1
-      ? "landscape_43"
-      : ratio <= 0.62
-        ? "portrait_916"
-        : "portrait_34";
   let people: PersonHit = { present: false, boxes: [], detector: "ssdlite" };
   if (job.shotKey === "in_use") {
     const detect = options?.detectPeople ?? detectPeople;
     people = await detect(source);
   }
-  if (job.shotKey !== "selling_points") {
-    const openPlan = placeDetailCopy(job.copy, source, job.market, people);
-    if (!openPlan) {
-      if (job.shotKey === "in_use" && people.present) return null;
-      throw new Error("poster_overlay_failed");
-    }
-    const openBuffer = await renderPlan(oriented, openPlan, job.market);
-    return resultFrom(job, openPlan, openBuffer);
+  const openPlan = placeDetailCopy(job.copy, source, job.market, people);
+  if (!openPlan) {
+    if (job.shotKey === "in_use" && people.present) return null;
+    throw new Error("poster_overlay_failed");
   }
-  const attempt = tryInScene(job.copy, source, job.market, config, field, people, band);
-  const plan = attempt.plan;
-  if (!plan) throw new Error("poster_overlay_failed");
-  const buffer = await renderPlan(oriented, plan, job.market);
-  return resultFrom(job, plan, buffer);
+  const openBuffer = await renderPlan(oriented, openPlan, job.market);
+  return resultFrom(job, openPlan, openBuffer);
 }

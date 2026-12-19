@@ -9,7 +9,7 @@ import { type PosterLanguage } from "@/lib/poster/options";
  * only. A missing serif file fails closed. Chinese does not borrow Droid,
  * Noto Sans, or JP/KR glyphs. Japanese and Korean keep their Noto faces.
  */
-export type PosterScript = "latn" | "hani" | "jpan" | "kore";
+export type PosterScript = "latn" | "hani" | "jpan" | "kore" | "arab";
 export type PosterWeight = "regular" | "bold";
 
 export interface FontFaceSpec {
@@ -30,6 +30,8 @@ export const POSTER_FONT_FACES: FontFaceSpec[] = [
   { id: "noto-sans-kr-bold", file: "NotoSansKR-Bold.ttf", weight: "bold", scripts: ["kore"] },
   { id: "noto-sans-kr-regular", file: "NotoSansKR-Regular.ttf", weight: "regular", scripts: ["kore"] },
   { id: "droid-sans-fallback", file: "DroidSansFallbackFull.ttf", weight: "regular", scripts: ["hani", "jpan", "kore"] },
+  { id: "noto-naskh-arabic-bold", file: "NotoNaskhArabic-Bold.ttf", weight: "bold", scripts: ["arab"] },
+  { id: "noto-naskh-arabic-regular", file: "NotoNaskhArabic-Regular.ttf", weight: "regular", scripts: ["arab"] },
 ];
 
 interface LoadedFace {
@@ -37,6 +39,7 @@ interface LoadedFace {
   font: {
     getPath(text: string, x: number, y: number, fontSize: number): {
       toPathData(decimalPlaces?: number): string;
+      commands?: Array<Record<string, number | string>>;
       getBoundingBox(): { x1: number; y1: number; x2: number; y2: number };
     };
     getAdvanceWidth(text: string, fontSize: number): number;
@@ -61,10 +64,11 @@ let cache: LoadedFace[] | null = null;
  */
 export function faceIdsForLanguage(language: PosterLanguage): string[] {
   const latin = ["noto-sans-bold", "noto-sans-regular"];
+  const arabic = ["noto-naskh-arabic-bold", "noto-naskh-arabic-regular"];
   if (language === "zh") return ["source-han-serif-cn-bold", "source-han-serif-cn-regular"];
   if (language === "ja") return [...latin, "noto-sans-jp-bold", "noto-sans-jp-regular", "droid-sans-fallback"];
   if (language === "ko") return [...latin, "noto-sans-kr-bold", "noto-sans-kr-regular", "droid-sans-fallback"];
-  return latin;
+  return [...latin, ...arabic];
 }
 
 function loadFaces(): LoadedFace[] {

@@ -2,8 +2,6 @@
 
 import { useT } from "@/components/i18n-provider";
 
-export type PosterTemplateChoice = "auto" | "A" | "B" | "C";
-
 export interface PosterTagDraft {
   en: string;
   cn: string;
@@ -12,20 +10,17 @@ export interface PosterTagDraft {
 const INPUT = "w-full rounded-md border border-zinc-200 px-2 py-1 text-[10px] placeholder:text-zinc-300 focus:border-brand-500 focus:outline-none";
 
 /**
- * Optional type controls in the same quiet style as the spec group.
+ * Optional type controls for detail images.
  * Fields start empty. Placeholders are hints only.
- * The letters follow 目标语种. There is no second language picker.
+ * The letters follow 目标语种. There is no second language picker,
+ * no template choice, and no series name.
  */
 export function PosterFields(props: {
   enabled: boolean;
   onEnabled: (value: boolean) => void;
-  template: PosterTemplateChoice;
-  onTemplate: (value: PosterTemplateChoice) => void;
-  series: string;
   title: string;
   dek: string;
   tags: PosterTagDraft[];
-  onSeries: (value: string) => void;
   onTitle: (value: string) => void;
   onDek: (value: string) => void;
   onTag: (index: number, field: "en" | "cn", value: string) => void;
@@ -34,12 +29,6 @@ export function PosterFields(props: {
   onReapply: () => void;
 }) {
   const { t } = useT();
-  const templates: Array<{ id: PosterTemplateChoice; label: string }> = [
-    { id: "auto", label: t("studio.poster.auto") },
-    { id: "A", label: t("studio.poster.templateA") },
-    { id: "B", label: t("studio.poster.templateB") },
-    { id: "C", label: t("studio.poster.templateC") },
-  ];
 
   return (
     <div className="mb-3 rounded-lg border border-zinc-200 px-2.5 py-2" data-testid="poster-fields">
@@ -59,29 +48,6 @@ export function PosterFields(props: {
       {props.enabled && (
         <div className="mt-2 space-y-2">
           <p className="text-[10px] leading-relaxed text-zinc-400">{t("studio.poster.scope")}</p>
-          <div>
-            <span className="mb-1 block text-[10px] font-medium text-zinc-500">{t("studio.poster.template")}</span>
-            <div className="flex flex-wrap gap-1">
-              {templates.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => props.onTemplate(item.id)}
-                  className={`text-[10px] px-2 py-1 rounded-md border cursor-pointer ${
-                    props.template === item.id
-                      ? "bg-brand-500 text-white border-brand-500"
-                      : "bg-white border-zinc-200 text-zinc-500"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="block">
-            <span className="mb-0.5 block text-[10px] text-zinc-500">{t("studio.poster.series")}</span>
-            <input data-testid="poster-series" value={props.series} onChange={(event) => props.onSeries(event.target.value)} placeholder={t("studio.poster.seriesPlaceholder")} className={INPUT} />
-          </label>
           <label className="block">
             <span className="mb-0.5 block text-[10px] text-zinc-500">{t("studio.poster.fieldTitle")}</span>
             <input data-testid="poster-title" value={props.title} onChange={(event) => props.onTitle(event.target.value)} placeholder={t("studio.poster.titlePlaceholder")} className={INPUT} />
@@ -95,22 +61,28 @@ export function PosterFields(props: {
             <div className="space-y-1">
               {props.tags.map((tag, index) => (
                 <div key={index} className="grid grid-cols-2 gap-1">
-                  <input
-                    data-testid={`poster-tag-en-${index}`}
-                    value={tag.en}
-                    onChange={(event) => props.onTag(index, "en", event.target.value)}
-                    placeholder={t("studio.poster.tagEnPlaceholder")}
-                    aria-label={`${t("studio.poster.tagEn")} ${index + 1}`}
-                    className={INPUT}
-                  />
-                  <input
-                    data-testid={`poster-tag-cn-${index}`}
-                    value={tag.cn}
-                    onChange={(event) => props.onTag(index, "cn", event.target.value)}
-                    placeholder={t("studio.poster.tagCnPlaceholder")}
-                    aria-label={`${t("studio.poster.tagCn")} ${index + 1}`}
-                    className={INPUT}
-                  />
+                  <label className="block">
+                    <span className="mb-0.5 block text-[10px] text-zinc-400">{t("studio.poster.tagEn")}</span>
+                    <input
+                      data-testid={`poster-tag-en-${index}`}
+                      value={tag.en}
+                      onChange={(event) => props.onTag(index, "en", event.target.value)}
+                      placeholder={t("studio.poster.tagEnPlaceholder")}
+                      aria-label={`${t("studio.poster.tagEn")} ${index + 1}`}
+                      className={INPUT}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-0.5 block text-[10px] text-zinc-400">{t("studio.poster.tagCn")}</span>
+                    <input
+                      data-testid={`poster-tag-cn-${index}`}
+                      value={tag.cn}
+                      onChange={(event) => props.onTag(index, "cn", event.target.value)}
+                      placeholder={t("studio.poster.tagCnPlaceholder")}
+                      aria-label={`${t("studio.poster.tagCn")} ${index + 1}`}
+                      className={INPUT}
+                    />
+                  </label>
                 </div>
               ))}
             </div>

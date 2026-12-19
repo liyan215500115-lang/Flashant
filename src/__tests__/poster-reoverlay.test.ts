@@ -132,8 +132,9 @@ describe("poster re-overlay", () => {
     const update = vi.mocked(db.generatedImage.update).mock.calls.at(-1)?.[0];
     expect(update?.where.id).toBe("gen_original");
     expect(update?.data.generationMeta?.posterRole).toBeUndefined();
-    expect(update?.data.generationMeta?.sellingPointLayers?.title1).toContain("柔软鞋面");
-    expect(update?.data.generationMeta?.sellingPointLayers?.title2).toContain("室内好走");
+    expect(String(update?.data.generationMeta?.copy?.title ?? "")).toContain("柔软鞋面");
+    expect(String(update?.data.generationMeta?.copy?.title ?? "")).toContain("室内好走");
+    expect(update?.data.generationMeta?.copy?.series ?? "").toBe("");
     expect(getProvider).not.toHaveBeenCalled();
   });
 

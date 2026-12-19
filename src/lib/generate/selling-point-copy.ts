@@ -57,7 +57,6 @@ export function qualifySellingPointLayers(
   const parsed = parseSellingPointLayers(raw);
   if (!parsed) return null;
   const fields = [
-    parsed.series,
     parsed.title1,
     parsed.title2,
     parsed.dek,
@@ -91,13 +90,13 @@ export function parseSellingPointLayers(raw: unknown): SellingPointLayers | null
     return { main: clean(row.main), sub: clean(row.sub) };
   });
   const layers = {
-    series: clean(record.series),
+    series: "",
     title1: clean(record.title1),
     title2: clean(record.title2),
     dek: clean(record.dek),
     points: mapped as SellingPointLayers["points"],
   };
-  if (!layers.series || !layers.title1 || !layers.title2 || !layers.dek) return null;
+  if (!layers.title1 || !layers.title2 || !layers.dek) return null;
   if (layers.points.some((point) => !point.main || !point.sub)) return null;
   return layers;
 }
@@ -125,7 +124,7 @@ export function splitSellingTitle(title: string): [string, string] | null {
  */
 export function posterCopyFromSellingLayers(layers: SellingPointLayers): PosterCopy {
   return {
-    series: layers.series.trim(),
+    series: "",
     title: `${layers.title1.trim()}\n${layers.title2.trim()}`,
     dek: layers.dek.trim(),
     tags: layers.points.map((point) => ({ en: point.main.trim(), cn: point.sub.trim() })),
@@ -137,11 +136,11 @@ export function layersFromPosterFields(poster: unknown): SellingPointLayers | nu
   const record = poster && typeof poster === "object" ? poster as { copy?: unknown } : {};
   const copy = normalizePosterCopy(record.copy);
   const title = splitSellingTitle(copy.title);
-  if (!copy.series || !title || !copy.dek || copy.tags.length < 3) return null;
+  if (!title || !copy.dek || copy.tags.length < 3) return null;
   const points = copy.tags.slice(0, 3).map((tag) => ({ main: tag.en.trim(), sub: tag.cn.trim() }));
   if (points.some((point) => !point.main || !point.sub)) return null;
   return {
-    series: copy.series,
+    series: "",
     title1: title[0],
     title2: title[1],
     dek: copy.dek,
@@ -242,13 +241,13 @@ export function sellingPointInstruction(input: {
   const basis = input.basis?.trim() ?? "";
   const language = SELLING_POINT_LANGUAGE_NAME[input.language];
   return [
-    "You can see this product photo. Write four selling-point layers about material, structure, or use that is visible.",
-    `Write every layer in ${language} only.`,
-    "series is a small series name. title1 and title2 are both kept; do not drop the text after a comma. dek is one line under the title. points has three items, each with a bold main word and one smaller sub line.",
+    "You can see this product photo. Write selling-point copy about material, structure, or use that is visible.",
+    `Write every line in ${language} only.`,
+    "Do not write a series name. title1 and title2 are two separate title lines; do not drop the text after a comma. dek is one line under the title. points has three items, each with a bold main word and one smaller sub line.",
     basis ? `The merchant wrote this note. Use it as one basis, and do not output only that one line: ${basis}` : "There is no merchant note. Do not answer with only the product name.",
     title ? `Do not answer with only the product name "${title}".` : "Do not answer with only the product name.",
     "Do not answer with only a color. Do not invent parameters, certifications, efficacy, or any numbers.",
-    "Output only JSON: {\"series\":\"\",\"title1\":\"\",\"title2\":\"\",\"dek\":\"\",\"points\":[{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"}]}",
+    "Output only JSON: {\"title1\":\"\",\"title2\":\"\",\"dek\":\"\",\"points\":[{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"}]}",
   ].join("\n");
 }
 

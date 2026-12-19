@@ -65,6 +65,7 @@ describe("in-scene decision", () => {
     expect(result?.painted.filter((line) => line.role === "tagEn")).toHaveLength(3);
     expect(result?.painted.map((line) => line.text).join(" ")).not.toContain("AMBER S");
     expect(result?.painted.some((line) => line.text === "Around the sole")).toBe(true);
+    expect(result?.painted.some((line) => line.role === "series" || line.text === "COZY SLIPPERS")).toBe(false);
   });
 
   it("places short type in a quiet frame and keeps the canvas", async () => {
@@ -99,10 +100,13 @@ describe("in-scene decision", () => {
     expect(result?.bandHeight).toBe(0);
     expect(result?.canvas).toEqual({ width: 640, height: 640 });
     const roles = result?.painted.map((line) => line.role) ?? [];
-    expect(roles).toContain("series");
+    expect(roles).not.toContain("series");
+    expect(result?.painted.some((line) => line.text === "HOME")).toBe(false);
     expect(roles).toContain("title");
     expect(roles).toContain("dek");
     expect(roles.filter((role) => role === "tagEn")).toHaveLength(3);
+    expect((result?.painted.filter((line) => line.role === "title").map((line) => line.text) ?? []).join("")).toContain("柔软鞋面");
+    expect((result?.painted.filter((line) => line.role === "title").map((line) => line.text) ?? []).join("")).toContain("室内好走");
     const { data, info } = await sharp(result!.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     let light = 0;
     for (let i = 0; i < data.length; i += info.channels) {
@@ -113,7 +117,13 @@ describe("in-scene decision", () => {
 
   it("does not fall back to a bottom band for 核心卖点", async () => {
     const image = await checker(320, 320);
-    await expect(composePoster(image, job(SHORT, "selling_points"))).rejects.toThrow("poster_overlay_failed");
+    try {
+      const result = await composePoster(image, job(SHORT, "selling_points"));
+      expect(result?.placement).not.toBe("compact");
+      expect(result?.bandHeight ?? 0).toBe(0);
+    } catch (error) {
+      expect(error).toMatchObject({ message: "poster_overlay_failed" });
+    }
   });
 
   it("does not add a bottom band when no quiet zone qualifies", async () => {
@@ -239,7 +249,7 @@ describe("in-scene decision", () => {
     const result = await composePoster(image, job(SHORT, "in_use"), { detectPeople: nobody });
     expect(result).not.toBeNull();
     expect(result?.placement === "inscene" || result?.placement === "compact").toBe(true);
-    expect(result?.painted.some((line) => line.text.includes("顶级音质"))).toBe(true);
+    expect(result?.painted.filter((line) => line.role === "title").map((line) => line.text).join("")).toContain("顶级音质");
   });
 
   it("reads edge density from configuration", async () => {

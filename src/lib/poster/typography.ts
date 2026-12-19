@@ -189,6 +189,8 @@ export interface LaidRun {
   contrastMin: number;
   /** Em-box top, relative to the stack origin. */
   top: number;
+  /** Horizontal offset from the stack origin. Used by the three bottom points. */
+  dx?: number;
 }
 
 export interface LaidStack {
@@ -429,10 +431,27 @@ function lineFits(
   return wrapped;
 }
 
+/** Two title lines stay separate. A single filled title is split without dropping characters. */
+function splitTitleParts(title: string): string[] {
+  const parts = title.split(/\n/).map((line) => line.trim()).filter(Boolean);
+  if (parts.length !== 1) return parts;
+  const line = parts[0];
+  const chars = Array.from(line);
+  if (chars.length < 4) return parts;
+  const mid = Math.ceil(line.length / 2);
+  const space = line.lastIndexOf(" ", mid + 2);
+  if (space > 0 && space < line.length - 1) {
+    return [line.slice(0, space).trim(), line.slice(space + 1).trim()].filter(Boolean);
+  }
+  const cut = Math.ceil(chars.length / 2);
+  return [chars.slice(0, cut).join(""), chars.slice(cut).join("")];
+}
+
 /**
  * Every layer the merchant or the writer supplied, at a size that fits.
  * Lines are never shortened and points are never dropped. A newline in the
- * title is a hard break between the two title lines.
+ * title is a hard break between the two title lines. Series names are not drawn.
+ * The three selling points sit in one horizontal row.
  */
 export function layoutCompleteStack(
   copy: PosterCopy,
@@ -442,21 +461,17 @@ export function layoutCompleteStack(
   language: PosterLanguage,
 ): LaidStack | null {
   if (!(maxWidth > 8) || !(maxHeight > 8)) return null;
-  const titleParts = copy.title.split(/\n/).map((line) => line.trim()).filter(Boolean);
-  const scales = [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.54, 0.48, 0.42, 0.36];
+  const titleParts = splitTitleParts(copy.title);
+  const scales = [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.54, 0.48, 0.42, 0.36, 0.3, 0.26];
   // Keep each title line intact before allowing a wrap.
   for (const titleLines of [1, 2]) {
   for (const scale of scales) {
-    const seriesSize = Math.max(11, Math.round(px(22, shortSide) * scale));
-    const titleSize = Math.max(13, Math.round(px(40, shortSide) * scale));
-    const dekSize = Math.max(11, Math.round(px(22, shortSide) * scale));
-    const mainSize = Math.max(11, Math.round(px(18, shortSide) * scale));
-    const subSize = Math.max(10, Math.round(px(15, shortSide) * scale));
+    const titleSize = Math.max(12, Math.round(px(40, shortSide) * scale));
+    const dekSize = Math.max(10, Math.round(px(22, shortSide) * scale));
+    const mainSize = Math.max(9, Math.round(px(18, shortSide) * scale));
+    const subSize = Math.max(8, Math.round(px(15, shortSide) * scale));
     const gap = Math.max(4, Math.round(px(10, shortSide) * scale));
-    const series = copy.series
-      ? lineFits(copy.series, maxWidth, seriesSize, "regular", 0.04, 2, language)
-      : [];
-    if (!series) continue;
+    const colGap = Math.max(6, Math.round(px(14, shortSide) * scale));
     const titles: string[][] = [];
     let titlesOk = true;
     for (const part of titleParts) {
@@ -472,11 +487,16 @@ export function layoutCompleteStack(
       ? lineFits(copy.dek, maxWidth, dekSize, "regular", 0, 3, language)
       : [];
     if (!dek) continue;
+    const points = copy.tags.slice(0, 3).filter((tag) => tag.en || tag.cn);
+    const colW = points.length > 0
+      ? Math.floor((maxWidth - colGap * Math.max(0, points.length - 1)) / points.length)
+      : maxWidth;
+    if (points.length > 0 && colW < 16) continue;
     const tags: Array<{ en: string[]; cn: string[] }> = [];
     let tagsOk = true;
-    for (const tag of copy.tags.slice(0, 3)) {
-      const en = tag.en ? lineFits(tag.en, maxWidth, mainSize, "regular", 0.04, 2, language) : [];
-      const cn = tag.cn ? lineFits(tag.cn, maxWidth, subSize, "regular", 0, 2, language) : [];
+    for (const tag of points) {
+      const en = tag.en ? lineFits(tag.en, colW, mainSize, "regular", 0.04, 3, language) : [];
+      const cn = tag.cn ? lineFits(tag.cn, colW, subSize, "regular", 0, 3, language) : [];
       if (!en || !cn) {
         tagsOk = false;
         break;
@@ -502,10 +522,6 @@ export function layoutCompleteStack(
       });
       lastSize = size;
     };
-    if (series.length) {
-      pushLines(series, "series", seriesSize, "regular", 0.04, 3.5, 2);
-      cursor += gap;
-    }
     if (titles.length) {
       titles.forEach((lines, index) => {
         pushLines(lines, "title", titleSize, "bold", 0, 4.5, Math.max(2, Math.round(titleSize * 0.12)));
@@ -517,14 +533,29 @@ export function layoutCompleteStack(
       pushLines(dek, "dek", dekSize, "regular", 0, 3.5, Math.max(2, Math.round(dekSize * 0.2)));
       cursor += gap;
     }
-    tags.forEach((tag, index) => {
-      if (tag.en.length) pushLines(tag.en, "tagEn", mainSize, "regular", 0.04, 3.5, 2);
-      if (tag.cn.length) {
-        cursor += Math.max(2, Math.round(subSize * 0.2));
-        pushLines(tag.cn, "tagCn", subSize, "regular", 0, 3.5, 2);
-      }
-      if (index < tags.length - 1) cursor += gap;
-    });
+    if (tags.length > 0) {
+      const rowTop = cursor;
+      let rowBottom = rowTop;
+      tags.forEach((tag, index) => {
+        const dx = index * (colW + colGap);
+        let local = rowTop;
+        const pushCol = (lines: string[], role: PosterRole, size: number, weight: PosterWeight, tracking: number, contrast: number) => {
+          lines.forEach((line, lineIndex) => {
+            runs.push({ role, text: line, fontSize: size, weight, trackingEm: tracking, contrastMin: contrast, top: local, dx });
+            local += size;
+            if (lineIndex < lines.length - 1) local += 2;
+          });
+          lastSize = size;
+        };
+        if (tag.en.length) pushCol(tag.en, "tagEn", mainSize, "regular", 0.04, 3.5);
+        if (tag.cn.length) {
+          local += Math.max(2, Math.round(subSize * 0.2));
+          pushCol(tag.cn, "tagCn", subSize, "regular", 0, 3.5);
+        }
+        rowBottom = Math.max(rowBottom, local);
+      });
+      cursor = rowBottom;
+    }
     if (runs.length === 0) continue;
     const height = cursor + Math.round(lastSize * 0.15);
     if (height <= maxHeight + 0.5) return { runs, height };

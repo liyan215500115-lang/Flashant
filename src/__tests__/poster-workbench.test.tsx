@@ -75,9 +75,12 @@ describe("poster workbench fields", () => {
     expect(toggle.checked).toBe(false);
     await act(async () => { toggle.click(); });
     const title = input("poster-title");
-    const series = input("poster-series");
     expect(title.value).toBe("");
-    expect(series.value).toBe("");
+    expect(container?.querySelector("[data-testid='poster-series']")).toBeNull();
+    expect(container?.textContent).toContain("详情图加文字");
+    expect(container?.textContent).not.toContain("海报");
+    expect(container?.textContent).not.toContain("系列名");
+    expect(container?.textContent).not.toContain("核心卖点仍带卖点文字");
     expect(title.placeholder).toBe(zh.studio.poster.titlePlaceholder);
     expect(title.value).not.toBe(title.placeholder);
 
@@ -91,7 +94,6 @@ describe("poster workbench fields", () => {
 
     expect(container?.querySelector("[data-testid='poster-language']")).toBeNull();
     expect(input("poster-title").value).toBe(typed);
-    expect(input("poster-series").value).toBe("");
 
     const generate = [...(container?.querySelectorAll("button") ?? [])].find((item) => item.textContent?.includes("生成"));
     if (!generate) throw new Error("generate button missing");
@@ -102,7 +104,7 @@ describe("poster workbench fields", () => {
     const body = JSON.parse(String(generateCall?.[1]?.body));
     expect(body.poster).toMatchObject({
       enabled: true,
-      copy: { title: typed, series: "", dek: "" },
+      copy: { title: typed, dek: "" },
     });
     expect(body.poster.market).toBeUndefined();
     expect(container?.textContent).not.toContain("海报语言");

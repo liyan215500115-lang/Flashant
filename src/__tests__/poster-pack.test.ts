@@ -240,8 +240,9 @@ describe("poster text is drawn on the detail image", () => {
       detailTypes: [{ key: "selling_points", prompt: "", specText: "" }],
     });
     const emptyJson = await empty.json();
-    expect(emptyJson.generated).toEqual([]);
-    expect(emptyJson.failed[0].reason).toBe("selling_point_copy_unqualified");
+    expect(emptyJson.generated).toHaveLength(1);
+    expect(emptyJson.generated[0].lettered).toBeUndefined();
+    expect(emptyJson.posterFailed?.[0]?.reason).toBe("selling_point_copy_unqualified");
     expect(emptyJson.posters).toBeUndefined();
     expect(openaiCreate).not.toHaveBeenCalled();
     expect(String(fluxCreate.mock.calls.at(-1)?.[0].prompt)).not.toContain(TITLE);
@@ -273,6 +274,7 @@ describe("poster text is drawn on the detail image", () => {
     expect(created[0].generationMeta?.market).toBe("ja");
     expect(created[0].generationMeta?.generatedCopy).toBe(true);
     expect(created[0].generationMeta?.copy?.title).toBe("宽条纹鞋面\n开口直接套入");
+    expect(created[0].generationMeta?.copy?.series ?? "").toBe("");
     expect(created.some((row) => row.generationMeta?.posterRole === "poster")).toBe(false);
   });
 
