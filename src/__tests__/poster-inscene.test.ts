@@ -233,6 +233,230 @@ describe("in-scene decision", () => {
     expect(right.lightInk).toBeLessThan(right.darkInk);
   });
 
+  it("inks each character from the ground under that character", async () => {
+    const light = await flat(640, 640, { r: 214, g: 196, b: 168 });
+    const stripe = await sharp({
+      create: { width: 18, height: 180, channels: 3, background: { r: 92, g: 74, b: 58 } },
+    }).png().toBuffer();
+    const gold = await sharp({
+      create: { width: 160, height: 90, channels: 3, background: { r: 214, g: 168, b: 72 } },
+    }).png().toBuffer();
+    const cyan = await sharp({
+      create: { width: 28, height: 220, channels: 3, background: { r: 72, g: 196, b: 214 } },
+    }).png().toBuffer();
+    const striped = await sharp(light).composite([
+      { input: stripe, left: 168, top: 0 },
+      { input: stripe, left: 214, top: 0 },
+      { input: gold, left: 250, top: 18 },
+    ]).png().toBuffer();
+    const title = await composePoster(striped, {
+      template: "auto",
+      market: "en",
+      copy: {
+        series: "",
+        title: "Wide striped upper\nEasy slip-on opening",
+        dek: "Fine woven footbed",
+        tags: [
+          { en: "Wide strap", cn: "Vertical knit" },
+          { en: "Woven bed", cn: "Fine texture" },
+          { en: "Cord edge", cn: "Around the sole" },
+        ],
+      },
+      shotKey: "detail",
+    });
+    expect(title?.placement).toBe("inscene");
+    const titleRaw = await sharp(title!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const titleTop = Math.floor(title?.stack.titleTop ?? 20);
+    let darkOnLight = 0;
+    let lightOnLight = 0;
+    for (let y = titleTop; y < titleTop + 40; y += 1) {
+      for (let x = 20; x < 160; x += 1) {
+        const i = (y * titleRaw.info.width + x) * titleRaw.info.channels;
+        const luma = 0.2126 * titleRaw.data[i] + 0.7152 * titleRaw.data[i + 1] + 0.0722 * titleRaw.data[i + 2];
+        if (luma < 50) darkOnLight += 1;
+        if (luma > 200) lightOnLight += 1;
+      }
+    }
+    expect(darkOnLight).toBeGreaterThan(40);
+    expect(lightOnLight).toBeLessThan(darkOnLight);
+
+    const framed = await sharp({
+      create: { width: 640, height: 640, channels: 3, background: { r: 28, g: 26, b: 24 } },
+    }).composite([
+      { input: cyan, left: 16, top: 0 },
+    ]).png().toBuffer();
+    const dek = await composePoster(framed, {
+      template: "auto",
+      market: "en",
+      copy: {
+        series: "",
+        title: "Matte charging case\nEarbuds sit secure",
+        dek: "Open the lid to use",
+        tags: [
+          { en: "Matte shell", cn: "Fine surface" },
+          { en: "Secure seat", cn: "Lid stays shut" },
+          { en: "Light body", cn: "Easy to carry" },
+        ],
+      },
+      shotKey: "lifestyle",
+    });
+    expect(dek?.placement).toBe("inscene");
+    const dekRaw = await sharp(dek!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const dekTop = Math.floor(dek?.stack.dekTop ?? 80);
+    let lightOnDark = 0;
+    for (let y = dekTop; y < dekTop + 24; y += 1) {
+      for (let x = 56; x < 220; x += 1) {
+        const i = (y * dekRaw.info.width + x) * dekRaw.info.channels;
+        const luma = 0.2126 * dekRaw.data[i] + 0.7152 * dekRaw.data[i + 1] + 0.0722 * dekRaw.data[i + 2];
+        if (luma > 180) lightOnDark += 1;
+      }
+    }
+    expect(lightOnDark).toBeGreaterThan(20);
+
+    const midGold = await flat(640, 640, { r: 168, g: 118, b: 52 });
+    const goldLabel = await composePoster(midGold, {
+      template: "auto",
+      market: "en",
+      copy: {
+        series: "",
+        title: "Gold thin hoop\nClear polished curve",
+        dek: "Sits close, clean outline",
+        tags: [
+          { en: "Light jewel", cn: "Close fit" },
+          { en: "Thin hoop", cn: "Clear curve" },
+          { en: "Gold face", cn: "Polished shine" },
+        ],
+      },
+      shotKey: "detail",
+    });
+    expect(goldLabel?.placement).toBe("inscene");
+    const goldRaw = await sharp(goldLabel!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const tagTop = Math.floor(goldLabel?.stack.tagTop ?? 560);
+    let lightOnGold = 0;
+    let darkOnGold = 0;
+    for (let y = tagTop; y < tagTop + 28; y += 1) {
+      for (let x = 24; x < 220; x += 1) {
+        const i = (y * goldRaw.info.width + x) * goldRaw.info.channels;
+        const luma = 0.2126 * goldRaw.data[i] + 0.7152 * goldRaw.data[i + 1] + 0.0722 * goldRaw.data[i + 2];
+        if (luma > 190) lightOnGold += 1;
+        if (luma < 55) darkOnGold += 1;
+      }
+    }
+    expect(lightOnGold).toBeGreaterThan(12);
+    expect(darkOnGold).toBeLessThan(lightOnGold);
+
+    const warmCloth = await flat(640, 640, { r: 138, g: 97, b: 66 });
+    const clothLabel = await composePoster(warmCloth, {
+      template: "auto",
+      market: "en",
+      copy: {
+        series: "",
+        title: "Gold thin hoop\nClear polished curve",
+        dek: "Sits close, clean outline",
+        tags: [
+          { en: "Gold face", cn: "Polished shine" },
+          { en: "Thin hoop", cn: "Clear curve" },
+          { en: "Light jewel", cn: "Close fit" },
+        ],
+      },
+      shotKey: "detail",
+    });
+    expect(clothLabel?.placement).toBe("inscene");
+    const clothRaw = await sharp(clothLabel!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const clothTagTop = Math.floor(clothLabel?.stack.tagTop ?? 560);
+    let lightOnCloth = 0;
+    let darkOnCloth = 0;
+    for (let y = clothTagTop; y < clothTagTop + 36; y += 1) {
+      for (let x = 16; x < 200; x += 1) {
+        const i = (y * clothRaw.info.width + x) * clothRaw.info.channels;
+        const luma = 0.2126 * clothRaw.data[i] + 0.7152 * clothRaw.data[i + 1] + 0.0722 * clothRaw.data[i + 2];
+        if (luma > 190) lightOnCloth += 1;
+        if (luma < 55) darkOnCloth += 1;
+      }
+    }
+    expect(darkOnCloth).toBeGreaterThan(12);
+    expect(lightOnCloth).toBeLessThan(darkOnCloth);
+
+    const darkField = await flat(640, 640, { r: 16, g: 20, b: 28 });
+    const glow = await sharp({
+      create: { width: 90, height: 36, channels: 3, background: { r: 40, g: 190, b: 220 } },
+    }).png().toBuffer();
+    const darkBesideGlow = await sharp(darkField).composite([
+      { input: glow, left: 210, top: 560 },
+    ]).png().toBuffer();
+    const beside = await composePoster(darkBesideGlow, {
+      template: "auto",
+      market: "en",
+      copy: {
+        series: "",
+        title: "Matte charging case\nEarbuds sit secure",
+        dek: "Open the lid to use",
+        tags: [
+          { en: "Matte shell", cn: "Fine surface" },
+          { en: "Secure seat", cn: "Lid stays shut" },
+          { en: "Light body", cn: "Easy to carry" },
+        ],
+      },
+      shotKey: "detail",
+    });
+    expect(beside?.placement).toBe("inscene");
+    const besideRaw = await sharp(beside!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const besideTagTop = Math.floor(beside?.stack.tagTop ?? 560);
+    let lightOnDarkBeside = 0;
+    for (let y = besideTagTop; y < besideTagTop + 28; y += 1) {
+      for (let x = 16; x < 180; x += 1) {
+        const i = (y * besideRaw.info.width + x) * besideRaw.info.channels;
+        const luma = 0.2126 * besideRaw.data[i] + 0.7152 * besideRaw.data[i + 1] + 0.0722 * besideRaw.data[i + 2];
+        if (luma > 190) lightOnDarkBeside += 1;
+      }
+    }
+    expect(lightOnDarkBeside).toBeGreaterThan(20);
+
+    const midCyan = await sharp({
+      create: { width: 36, height: 220, channels: 3, background: { r: 15, g: 148, b: 205 } },
+    }).png().toBuffer();
+    const cyanEdge = await sharp(darkField).composite([
+      { input: midCyan, left: 48, top: 0 },
+    ]).png().toBuffer();
+    const crossed = await composePoster(cyanEdge, {
+      template: "auto",
+      market: "zh",
+      copy: {
+        series: "",
+        title: "哑光充电盒\n耳机稳妥收纳",
+        dek: "开盖即可取出使用",
+        tags: [
+          { en: "Matte shell", cn: "哑光盒身" },
+          { en: "Secure seat", cn: "稳妥卡位" },
+          { en: "Light body", cn: "轻巧机身" },
+        ],
+      },
+      shotKey: "detail",
+    });
+    expect(crossed?.placement).toBe("inscene");
+    const crossedRaw = await sharp(crossed!.buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const crossedTop = Math.floor(crossed?.stack.titleTop ?? 28);
+    let darkOnCyan = 0;
+    let lightOnCyan = 0;
+    let lightOnDarkEdge = 0;
+    for (let y = crossedTop; y < crossedTop + 36; y += 1) {
+      for (let x = 48; x < 84; x += 1) {
+        const i = (y * crossedRaw.info.width + x) * crossedRaw.info.channels;
+        const luma = 0.2126 * crossedRaw.data[i] + 0.7152 * crossedRaw.data[i + 1] + 0.0722 * crossedRaw.data[i + 2];
+        if (luma < 55) darkOnCyan += 1;
+        if (luma > 190) lightOnCyan += 1;
+      }
+      for (let x = 96; x < 180; x += 1) {
+        const i = (y * crossedRaw.info.width + x) * crossedRaw.info.channels;
+        const luma = 0.2126 * crossedRaw.data[i] + 0.7152 * crossedRaw.data[i + 1] + 0.0722 * crossedRaw.data[i + 2];
+        if (luma > 190) lightOnDarkEdge += 1;
+      }
+    }
+    expect(darkOnCyan).toBeGreaterThan(12);
+    expect(lightOnCyan).toBeLessThan(darkOnCyan);
+    expect(lightOnDarkEdge).toBeGreaterThan(12);
+  });
+
   it("keeps a long English title off the face on an in-use frame", async () => {
     const busy = await checker(1024, 1024);
     const strip = await flat(280, 420, { r: 214, g: 176, b: 148 });
