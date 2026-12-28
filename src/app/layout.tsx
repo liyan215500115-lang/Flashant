@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,7 @@ export default async function RootLayout({
     <html lang={locale} className="scroll-smooth" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" }}>
       <body className="min-h-screen flex flex-col">
         <Providers locale={locale} messages={messages}>{children}</Providers>
+        <Analytics />
       </body>
     </html>
   );
