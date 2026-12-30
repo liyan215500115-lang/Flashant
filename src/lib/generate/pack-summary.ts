@@ -67,29 +67,29 @@ const CAPTION_LABEL: Record<AppLocale, string> = {
 };
 
 const POSTER_LABEL: Record<AppLocale, string> = {
-  zh: "海报没有叠加上去，无字原图仍在",
-  en: "The poster could not be added. The original image is unchanged.",
-  ja: "ポスターを重ねられませんでした。文字なしの元画像はそのままです。",
-  ko: "포스터를 올리지 못했습니다. 글자 없는 원본은 그대로입니다.",
-  es: "No se pudo añadir el póster. La imagen original no cambió.",
-  fr: "L'affiche n'a pas pu être ajoutée. L'image d'origine est inchangée.",
-  de: "Das Poster konnte nicht gesetzt werden. Das Originalbild ist unverändert.",
-  "pt-BR": "Não foi possível adicionar o pôster. A imagem original não mudou.",
-  it: "Non è stato possibile aggiungere il poster. L'immagine originale è invariata.",
-  ar: "تعذر إضافة الملصق. الصورة الأصلية لم تتغير.",
+  zh: "文字没有叠到详情图上，无字原图仍在",
+  en: "The text could not be placed on the detail image. The original image is unchanged.",
+  ja: "文字を詳細画像に重ねられませんでした。文字なしの元画像はそのままです。",
+  ko: "상세 이미지에 글자를 올리지 못했습니다. 글자 없는 원본은 그대로입니다.",
+  es: "No se pudo poner el texto en la imagen de detalle. La imagen original no cambió.",
+  fr: "Le texte n'a pas pu être placé sur l'image de détail. L'image d'origine est inchangée.",
+  de: "Der Text konnte nicht auf das Detailbild gesetzt werden. Das Originalbild ist unverändert.",
+  "pt-BR": "Não foi possível colocar o texto na imagem de detalhe. A imagem original não mudou.",
+  it: "Non è stato possibile mettere il testo sull'immagine di dettaglio. L'immagine originale è invariata.",
+  ar: "تعذر وضع النص على صورة التفاصيل. الصورة الأصلية لم تتغير.",
 };
 
 const GLYPH_LABEL: Record<AppLocale, string> = {
-  zh: "海报缺字，没有叠加上去。无字原图仍在。",
-  en: "A glyph is missing, so the poster was not created. The original image is unchanged.",
-  ja: "文字がないためポスターは作られませんでした。文字なしの元画像はそのままです。",
-  ko: "글리프가 없어 포스터를 만들지 못했습니다. 글자 없는 원본은 그대로입니다.",
-  es: "Falta un glifo, así que no se creó el póster. La imagen original no cambió.",
-  fr: "Un glyphe manque, donc l'affiche n'a pas été créée. L'image d'origine est inchangée.",
-  de: "Eine Glyphe fehlt, daher wurde kein Poster erzeugt. Das Originalbild ist unverändert.",
-  "pt-BR": "Falta um glifo, então o pôster não foi criado. A imagem original não mudou.",
-  it: "Manca un glifo, quindi il poster non è stato creato. L'immagine originale è invariata.",
-  ar: "هناك حرف ناقص، لذا لم يُنشأ الملصق. الصورة الأصلية لم تتغير.",
+  zh: "缺字，文字没有叠到详情图上。无字原图仍在。",
+  en: "A glyph is missing, so the text was not placed. The original image is unchanged.",
+  ja: "文字がないため、詳細画像に文字を重ねられませんでした。文字なしの元画像はそのままです。",
+  ko: "글리프가 없어 상세 이미지에 글자를 올리지 못했습니다. 글자 없는 원본은 그대로입니다.",
+  es: "Falta un glifo, así que el texto no se colocó. La imagen original no cambió.",
+  fr: "Un glyphe manque, donc le texte n'a pas été placé. L'image d'origine est inchangée.",
+  de: "Eine Glyphe fehlt, daher wurde der Text nicht gesetzt. Das Originalbild ist unverändert.",
+  "pt-BR": "Falta um glifo, então o texto não foi colocado. A imagem original não mudou.",
+  it: "Manca un glifo, quindi il testo non è stato messo. L'immagine originale è invariata.",
+  ar: "هناك حرف ناقص، لذا لم يُوضع النص. الصورة الأصلية لم تتغير.",
 };
 
 const NO_OUTPUT_LABEL: Record<AppLocale, string> = {

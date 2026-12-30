@@ -1,6 +1,6 @@
 import { isStyleBoilerplateCaption, captionSpecText } from "@/lib/generate/info-shots";
 import { matchSelectedStyle } from "@/lib/generate/scene-style";
-import { normalizePosterCopy } from "@/lib/poster/copy";
+import { normalizePosterCopy, posterCopyLines, type PosterCopy } from "@/lib/poster/copy";
 
 /**
  * Four layers for the 核心卖点 plate.
@@ -45,25 +45,67 @@ function fieldOk(value: string, productTitle: string): boolean {
   return true;
 }
 
+const HAN = /\p{Script=Han}/u;
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HANGUL = /\p{Script=Hangul}/u;
+const ARABIC = /\p{Script=Arabic}/u;
+const LATIN = /\p{Script=Latin}/u;
+
+/**
+ * Overlay copy matches 目标语种 only when its script belongs to that language.
+ * A Latin target rejects Chinese. A Chinese target rejects Latin. Mixed lines fail.
+ */
+export function textMatchesSellingLanguage(text: string, language: SellingPointLanguage): boolean {
+  const value = text.trim();
+  if (!value) return true;
+  const hasHan = HAN.test(value);
+  const hasKana = KANA.test(value);
+  const hasHangul = HANGUL.test(value);
+  const hasArabic = ARABIC.test(value);
+  const hasLatin = LATIN.test(value);
+  if (language === "zh") return hasHan && !hasLatin && !hasKana && !hasHangul && !hasArabic;
+  if (language === "ja") return (hasHan || hasKana) && !hasLatin && !hasHangul && !hasArabic;
+  if (language === "ko") return hasHangul && !hasLatin && !hasHan && !hasKana && !hasArabic;
+  if (language === "ar") return hasArabic && !hasLatin && !hasHan && !hasKana && !hasHangul;
+  return hasLatin && !hasHan && !hasKana && !hasHangul && !hasArabic;
+}
+
+export function layersMatchSellingLanguage(layers: SellingPointLayers, language: SellingPointLanguage): boolean {
+  const fields = [
+    layers.title1,
+    layers.title2,
+    layers.dek,
+    ...layers.points.flatMap((point) => [point.main, point.sub]),
+  ];
+  return fields.every((field) => textMatchesSellingLanguage(field, language));
+}
+
+export function posterCopyMatchesLanguage(copy: PosterCopy, language: SellingPointLanguage): boolean {
+  const lines = posterCopyLines(copy);
+  return lines.length > 0 && lines.every((line) => textMatchesSellingLanguage(line, language));
+}
+
 /**
  * Vision output is qualified only when every layer is present and each line
  * describes something other than a bare name, a bare color, a number, or a claim
- * the photo cannot show. User-typed poster copy does not pass through this.
+ * the photo cannot show. When a language is given, every line must be that language.
+ * User-typed poster copy does not pass through this.
  */
 export function qualifySellingPointLayers(
   raw: unknown,
   productTitle = "",
+  language?: SellingPointLanguage,
 ): SellingPointLayers | null {
   const parsed = parseSellingPointLayers(raw);
   if (!parsed) return null;
   const fields = [
-    parsed.series,
     parsed.title1,
     parsed.title2,
     parsed.dek,
     ...parsed.points.flatMap((point) => [point.main, point.sub]),
   ];
   if (fields.some((field) => !fieldOk(field, productTitle))) return null;
+  if (language && !layersMatchSellingLanguage(parsed, language)) return null;
   return parsed;
 }
 
@@ -91,13 +133,13 @@ export function parseSellingPointLayers(raw: unknown): SellingPointLayers | null
     return { main: clean(row.main), sub: clean(row.sub) };
   });
   const layers = {
-    series: clean(record.series),
+    series: "",
     title1: clean(record.title1),
     title2: clean(record.title2),
     dek: clean(record.dek),
     points: mapped as SellingPointLayers["points"],
   };
-  if (!layers.series || !layers.title1 || !layers.title2 || !layers.dek) return null;
+  if (!layers.title1 || !layers.title2 || !layers.dek) return null;
   if (layers.points.some((point) => !point.main || !point.sub)) return null;
   return layers;
 }
@@ -119,16 +161,29 @@ export function splitSellingTitle(title: string): [string, string] | null {
   return [chars.slice(0, mid).join(""), chars.slice(mid).join("")];
 }
 
+/**
+ * Four selling-point layers, drawn as in-scene poster lines.
+ * Both title lines are kept. Each point keeps its main word and its smaller line.
+ */
+export function posterCopyFromSellingLayers(layers: SellingPointLayers): PosterCopy {
+  return {
+    series: "",
+    title: `${layers.title1.trim()}\n${layers.title2.trim()}`,
+    dek: layers.dek.trim(),
+    tags: layers.points.map((point) => ({ en: point.main.trim(), cn: point.sub.trim() })),
+  };
+}
+
 /** Poster fields the merchant already filled. Incomplete copy is not a layout. */
 export function layersFromPosterFields(poster: unknown): SellingPointLayers | null {
   const record = poster && typeof poster === "object" ? poster as { copy?: unknown } : {};
   const copy = normalizePosterCopy(record.copy);
   const title = splitSellingTitle(copy.title);
-  if (!copy.series || !title || !copy.dek || copy.tags.length < 3) return null;
+  if (!title || !copy.dek || copy.tags.length < 3) return null;
   const points = copy.tags.slice(0, 3).map((tag) => ({ main: tag.en.trim(), sub: tag.cn.trim() }));
   if (points.some((point) => !point.main || !point.sub)) return null;
   return {
-    series: copy.series,
+    series: "",
     title1: title[0],
     title2: title[1],
     dek: copy.dek,
@@ -229,13 +284,13 @@ export function sellingPointInstruction(input: {
   const basis = input.basis?.trim() ?? "";
   const language = SELLING_POINT_LANGUAGE_NAME[input.language];
   return [
-    "You can see this product photo. Write four selling-point layers about material, structure, or use that is visible.",
-    `Write every layer in ${language} only.`,
-    "series is a small series name. title1 and title2 are both kept; do not drop the text after a comma. dek is one line under the title. points has three items, each with a bold main word and one smaller sub line.",
+    "You can see this product photo. Write selling-point copy about material, structure, or use that is visible.",
+    `Write every line in ${language} only.`,
+    "Do not write a series name. title1 and title2 are two separate title lines; do not drop the text after a comma. dek is one line under the title. points has three items, each with a bold main word and one smaller sub line.",
     basis ? `The merchant wrote this note. Use it as one basis, and do not output only that one line: ${basis}` : "There is no merchant note. Do not answer with only the product name.",
     title ? `Do not answer with only the product name "${title}".` : "Do not answer with only the product name.",
     "Do not answer with only a color. Do not invent parameters, certifications, efficacy, or any numbers.",
-    "Output only JSON: {\"series\":\"\",\"title1\":\"\",\"title2\":\"\",\"dek\":\"\",\"points\":[{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"}]}",
+    "Output only JSON: {\"title1\":\"\",\"title2\":\"\",\"dek\":\"\",\"points\":[{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"},{\"main\":\"\",\"sub\":\"\"}]}",
   ].join("\n");
 }
 
